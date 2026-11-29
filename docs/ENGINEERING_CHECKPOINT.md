@@ -1,3 +1,46 @@
+# November 29 — Same-order delivery acceptance and dispatch recovery
+
+Base `0354fe651f8a37fa8cfa29976a975d5603237755` was previously CI verified.
+Two isolated workflows exercised the same order within each test. The browser
+runner used the application UI, actual API and a migrated disposable PGlite
+database with simulated Clerk and sandbox payment. The relational suite ran
+the API and workers against a disposable database. Checkout creation and
+provider balance evidence were mocked. The webhook was signed locally and
+passed through the actual endpoint and inbox worker.
+
+| Stage | Local acceptance | Hosted or physical evidence still needed |
+| --- | --- | --- |
+| Customer checkout and payment | Browser selected modifiers, saved an address, quoted and placed the order. API queued checkout, saved the simulated session and accepted a signed fixture webhook for the exact amount. | Repeat with invited Clerk roles and real Stripe TEST Checkout on the approved staging revision. |
+| Restaurant acceptance | Browser accepted, prepared and marked the paid order ready. Restaurant pause, closed hours and availability outage recovery also passed. | Supervised acceptance on the approved hosted revision. |
+| Dispatch and assignment | Browser driver claimed. Administrator fetched fresh assignment data, released and reassigned the order. The API suite covers eligibility, competing claims and stale updates. | Confirm the dispatcher and driver see the same assignment on the hosted test and only one driver can take custody. |
+| Pickup and delivery | Browser and API confirmed arrival, pickup, customer-code handoff and the delivery receipt. Browser checked the customer navigation destination link. | Confirm the handoff and tracking in the supervised exercise. Native device and navigation-provider acceptance are separate. |
+| Accounting and reconciliation | Browser verified balanced journals, zero missing payment baselines and both exact earnings amounts. The delivered API order reconciled exact mocked fee/net evidence, rejected pending and conflicting evidence, and posted the provider-fee journal once across replay. | Obtain actual available USD Stripe fee/net evidence and compare it with the per-order ledger. Connect transfers and bank payouts require separate acceptance. |
+| Cancellation, refund and support | Browser guest support, administrator decision, guest reply and unpaid cancellation passed with polling paused. Relational checks covered paid cancellation, partial and remaining full refunds, late payments, replay and recovery with fixtures. | Real hosted refund/dispute and failure acceptance requires separate authorization. |
+
+The dispatch form's refresh action previously copied cached assignment values.
+With polling paused after a driver claim it sent no GET. Commit
+`24db0bd0d4e958d6834081d3ba8174e03c792711` makes the action fetch current
+dispatch data before resetting the form. The same browser order continued
+through release, reassignment, pickup and handoff after the fix.
+
+Local app/API validation passed 310 tests with one PostgreSQL-only skip. The
+full browser workflow, shared library and API/website typechecks, and production
+API and website builds passed. These local commits require branch CI before
+serving as a staging release candidate. Read-only staging checks confirmed
+`c07e20053b35a663155d969a27b98dc6999e852e`, the private staging flag,
+closed public and private ordering, and disabled live charges.
+
+The owner reported one real $19.19 Stripe TEST delivery on historical
+`374477b`, with a processed signed webhook, customer-code handoff and a
+balanced operational ledger. Actual available fee/net settlement for that
+order remains open. Start with separately authorized owner inspection of its
+existing Stripe TEST balance transaction. When the exact evidence is available,
+separately authorize recording it against the same order in Operations. For a
+repeat, approve deployment of an exact CI-green revision, verify it with both
+ordering switches closed, and separately authorize one supervised private
+TEST window with invited roles. Close that window immediately after the run
+and verify the gates again. See [private TEST acceptance](PRIVATE_TEST_DELIVERY.md).
+
 # November 29 — Provisioning batches continue past reconciliation holds
 
 Aged Connect provisioning jobs already move to reconciliation after the

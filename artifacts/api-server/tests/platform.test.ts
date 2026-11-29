@@ -4520,9 +4520,75 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await processFinancialOperation(async job=>{assert.equal(job.id,id);return{id:`re_after_hold_${request.id}`,status:'succeeded'};});assert.equal((await db.select().from(partialRefundsTable).where(eq(partialRefundsTable.id,request.id)))[0].status,'succeeded');
     }finally{process.env.PAYMENT_PROVIDER='sandbox';delete process.env.STRIPE_SECRET_KEY;delete process.env.STRIPE_WEBHOOK_SECRET;await api('/driver/availability',driver,'PUT',{available:false});}
   });
-  await t.test("verified charge reconciliation records exact immutable fee/net evidence without provider I/O locks",async()=>{
-    const order=await create();await pay(order.id);const pi=`pi_reconcile_${order.id}`,ch=`ch_${order.id}`,id=`txn_charge_${order.id}`;
-    await db.update(paymentsTable).set({provider:'stripe_test',providerPaymentId:pi}).where(eq(paymentsTable.orderId,order.id));
+  await t.test("signed fixture payment through dispatch and delivery reconciles exact immutable charge evidence", async () => {
+    const order = await create();
+    const pi = `pi_reconcile_${order.id}`, ch = `ch_${order.id}`, id = `txn_charge_${order.id}`;
+    const session = `cs_reconcile_${order.id}`, eventId = `evt_reconcile_${order.id}`;
+    const fixturePriority = new Date("1900-01-01T00:00:00Z");
+    const originalWebhook = process.env.STRIPE_WEBHOOK_SECRET;
+    await db.update(paymentsTable).set({ provider: "stripe_test" }).where(eq(paymentsTable.orderId, order.id));
+    process.env.PAYMENT_PROVIDER = "stripe_test";
+    process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_fixture";
+    try {
+      const checkout = await api(`/orders/${order.id}/checkout`, ids.customer, "POST");
+      assert.equal(checkout.status, 202);
+      await db.update(financialOperationsTable).set({ createdAt: fixturePriority, nextAttemptAt: fixturePriority })
+        .where(eq(financialOperationsTable.id, checkout.data.operationId));
+      assert.equal(await processFinancialOperation(async (job) => {
+        assert.equal(job.id, checkout.data.operationId);
+        return { id: session, status: "open" };
+      }), true);
+      const payload = JSON.stringify({
+        id: eventId, type: "checkout.session.completed", livemode: false,
+        data: { object: {
+          id: session, payment_status: "paid", payment_intent: pi, currency: "usd",
+          metadata: { orderId: order.id }, client_reference_id: order.id, amount_total: order.totalCents,
+        } },
+      });
+      const stripe = new Stripe("sk_test_fixture");
+      const ingest = await fetch(`${origin}/api/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_fixture" }),
+        },
+        body: payload,
+      });
+      assert.equal(ingest.status, 202);
+      await db.update(webhookInboxTable).set({ receivedAt: fixturePriority }).where(eq(webhookInboxTable.id, eventId));
+      assert.equal(await processWebhookInbox(), true);
+      assert.equal((await db.select().from(webhookInboxTable).where(eq(webhookInboxTable.id, eventId)))[0].state, "processed");
+      const [payment] = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, order.id));
+      assert.equal(payment.status, "succeeded");
+      assert.equal(payment.providerPaymentId, pi);
+    } finally {
+      process.env.PAYMENT_PROVIDER = "sandbox";
+      delete process.env.STRIPE_SECRET_KEY;
+      if (originalWebhook === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = originalWebhook;
+    }
+    for (const status of ["accepted", "preparing", "ready_for_pickup"]) {
+      assert.equal((await api(`/orders/${order.id}`, ids.restaurant, "PATCH", { status })).status, 200);
+    }
+    const courier = randomUUID();
+    await db.insert(profilesTable).values({
+      id: courier, clerkUserId: courier, displayName: "Reconciled delivery fixture", role: "driver", driverApproved: true,
+    });
+    assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+    const assignment = await api(`/admin/orders/${order.id}/assignment`, ids.admin, "POST", {
+      driverProfileId: courier, expectedDriverProfileId: null, expectedAssignedAt: null,
+      reason: "Assign the local reconciliation fixture",
+    });
+    assert.equal(assignment.status, 200);
+    assert.equal(assignment.data.driverProfileId, courier);
+    assert.equal((await api(`/driver/orders/${order.id}/arrive`, courier, "POST")).status, 200);
+    assert.equal((await api(`/driver/orders/${order.id}/pickup`, courier, "POST")).status, 200);
+    const handoff = await api(`/orders/${order.id}/delivery-code`, ids.customer, "POST");
+    assert.equal(handoff.status, 200);
+    assert.equal((await api(`/driver/orders/${order.id}/deliver`, courier, "POST", { code: handoff.data.code })).status, 200);
+    assert.equal((await api(`/orders/${order.id}`, ids.customer)).data.status, "delivered");
+    assert.equal((await api("/driver/availability", courier, "PUT", { available: false })).status, 200);
     const [actor]=await db.select().from(profilesTable).where(eq(profilesTable.id,ids.admin));
     const [historical] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
     await db.update(ordersTable).set({ addressSnapshot: { ...historical.addressSnapshot, city: 'Kingston', postalCode: '37763' } }).where(eq(ordersTable.id, order.id));
@@ -4561,6 +4627,13 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await reconcilePayment(order.id,actor,'Replay original settled charge evidence',async()=>proof);
     const entries=await db.select().from(providerBalanceEntriesTable).where(eq(providerBalanceEntriesTable.orderId,order.id));assert.equal(entries.length,1);
     const journals=await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id));assert.equal(journals.filter(j=>j.kind==='provider_fee').length,1);
+    const ledger = await api(`/admin/ledger?orderId=${order.id}`, ids.admin);
+    assert.equal(ledger.status, 200);
+    assert.equal(ledger.data.balanced, true);
+    assert.equal(Number(ledger.data.missingPaymentBaselines), 0);
+    const earnings = await db.select().from(payoutsTable).where(eq(payoutsTable.orderId, order.id));
+    assert.equal(earnings.length, 2);
+    assert.equal(earnings.find((entry) => entry.kind === "driver")?.recipientProfileId, courier);
     await assert.rejects(()=>reconcilePayment(order.id,actor,'Reject conflicting immutable fee evidence',async()=>({...proof,balance:{...proof.balance,feeCents:101,netCents:order.totalCents-101}})));
     await assert.rejects(engine.exec(`UPDATE provider_balance_entries SET fee_cents=1 WHERE id='${id}'`));await assert.rejects(engine.exec(`DELETE FROM provider_balance_entries WHERE id='${id}'`));await assert.rejects(engine.exec('TRUNCATE provider_balance_entries'));
   });

@@ -1,3 +1,29 @@
+# November 29 — Complete delivery acceptance
+
+The isolated browser workflow completed checkout, restaurant preparation,
+driver claim, administrator release and reassignment, pickup and customer-code
+handoff, receipt and both earnings records with simulated identity and payment.
+It also passed the guest support and unpaid cancellation paths. The dispatch
+refresh defect reproduced with polling paused and now has a passing regression.
+The relational suite connects a signed fixture payment and dispatched delivery
+to exact, replay-safe fee/net reconciliation for the same order. Paid refunds
+and failure-recovery checks passed with simulated provider evidence.
+
+Local validation passed 310 app/API tests with one PostgreSQL-only skip, the
+browser workflow, typechecks and both production builds. Staging read checks
+confirmed `c07e200` with ordering and live charges disabled. The prior owner
+reported real $19.19 TEST delivery on `374477b` remains useful historical evidence.
+Actual available fee/net reconciliation for that payment and repeat acceptance
+on the current candidate are open. See the [stage-by-stage checkpoint](ENGINEERING_CHECKPOINT.md#november-29--same-order-delivery-acceptance-and-dispatch-recovery).
+
+Next milestone: separately authorize the owner to inspect the existing $19.19
+Stripe TEST balance transaction and, once available, authorize exact fee/net
+recording. Approve a specific CI-green staging release and one supervised test
+window separately before repeating delivery, following the
+[private TEST runbook](PRIVATE_TEST_DELIVERY.md#complete-the-actual-business-workflow).
+Current hosted authentication, signed device and wider provider acceptance
+remain open.
+
 # November 29 — Provisioning batches continue past reconciliation holds
 
 Aged Connect provisioning jobs already move to reconciliation after the
