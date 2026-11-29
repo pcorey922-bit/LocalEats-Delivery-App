@@ -1,23 +1,34 @@
 import { processOrderTiming } from "./order-timing";
 import { processReservationExpiry, ReservationExpiryConflict } from "./reservation-expiry";
+import { orderWorkerComponents } from "./worker-heartbeat";
 
 export async function runOrderWorkerTick(
   stopping: () => boolean,
-  progress: () => Promise<void>,
+  heartbeat: (component: typeof orderWorkerComponents[keyof typeof orderWorkerComponents]) => Promise<void>,
 ) {
   const failures: unknown[] = [];
   const conflictedOrders: string[] = [];
-  for (const process of [() => processReservationExpiry(conflictedOrders), processOrderTiming]) {
+  const phases = [
+    [orderWorkerComponents.reservations, () => processReservationExpiry(conflictedOrders)],
+    [orderWorkerComponents.timing, processOrderTiming],
+  ] as const;
+  for (const [component, process] of phases) {
+    const failuresBefore = failures.length;
     for (let i = 0; i < 50 && !stopping(); i++) {
       try {
         if (!(await process())) break;
-        // Finish useful work after an error without renewing the shared heartbeat.
-        if (failures.length === 0) await progress();
       } catch (error) {
         failures.push(error);
         if (!(error instanceof ReservationExpiryConflict)) break;
         // The failed transaction has rolled back. Retry this order next tick.
         conflictedOrders.push(error.orderId);
+      }
+    }
+    if (!stopping() && failures.length === failuresBefore) {
+      try {
+        await heartbeat(component);
+      } catch (error) {
+        failures.push(error);
       }
     }
   }

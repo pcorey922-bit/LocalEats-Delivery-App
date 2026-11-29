@@ -1,3 +1,25 @@
+# November 29 — Separate reservation and timing readiness
+
+A local database trigger forced timing review to roll back after successful
+reservation expiry. Before the fix, expiry progress renewed the shared orders
+heartbeat and `/readyz` reported the worker ready. The orders tick now records
+separate reservation-expiry and timing-review heartbeats after clean phase passes.
+Readiness requires both within the existing freshness window. A phase failure is
+reported after independent work runs, and the healthy phase can renew its own
+heartbeat. The legacy shared heartbeat no longer satisfies readiness.
+
+Regression coverage confirms two reservations expired while timing repeatedly
+failed, readiness stayed false once the timing heartbeat was stale, and repair
+restored readiness with one restaurant incident. The reverse case confirms
+timing can renew its heartbeat and escalate while reservation expiry fails.
+Existing transaction, custody, timeout and reservation rules are preserved.
+Local validation passed 309 app/API tests with one PostgreSQL-only skip.
+Shared-library and API typechecks and the API build passed.
+
+Next backend candidate: a provisioning job that ages past the idempotency
+window transitions to reconciliation but signals that the batch is empty.
+Check whether this delays fresh provisioning jobs in a disposable fixture.
+
 # November 29 — Maintenance failure isolation and worker readiness
 
 Resumed from verified GitHub commit `cbe71728ba7609b118009d8a29bad89be19ede01`

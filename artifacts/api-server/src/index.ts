@@ -16,6 +16,10 @@ const port = Number(process.env.PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer from 1 to 65535");
 const instanceId = randomUUID();
+function reportWorkerFailure(component: string) {
+  logger.error({ component }, "Worker failed; saved jobs remain recoverable");
+}
+
 function worker(
   component: string,
   intervalMs: number,
@@ -27,16 +31,17 @@ function worker(
   return startWorkerLoop({
     intervalMs,
     run,
-    onError: () =>
-      logger.error(
-        { component },
-        "Worker failed; saved jobs remain recoverable",
-      ),
+    onError: () => reportWorkerFailure(component),
     onSuccess: () => recordWorkerHeartbeat(`${instanceId}:${component}`, component),
   });
 }
 const loops = [
-  worker("orders", 15000, runOrderWorkerTick),
+  startWorkerLoop({
+    intervalMs: 15000,
+    run: (stopping) => runOrderWorkerTick(stopping, (component) =>
+      recordWorkerHeartbeat(`${instanceId}:${component}`, component)),
+    onError: () => reportWorkerFailure("orders"),
+  }),
   worker("webhooks", 2000, async (stopping, progress) => {
     if (paymentMode() !== "stripe_test") return;
     for (let i = 0; i < 20 && !stopping(); i++) {

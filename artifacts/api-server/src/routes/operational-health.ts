@@ -22,6 +22,7 @@ import { getActiveProfile, requireRole } from "../lib/current-profile";
 import { requireAuth } from "../middlewares/require-auth";
 import { readPricing, audit } from "../lib/commerce";
 import { CommerceError, paymentMode } from "../lib/commerce-policy";
+import { orderWorkerComponents } from "../lib/worker-heartbeat";
 export const readiness: RequestHandler = async (_req, res) => {
   try {
     await db.execute(sql`select 1`);
@@ -40,7 +41,7 @@ export const readiness: RequestHandler = async (_req, res) => {
           lte(workerHeartbeatsTable.lastSuccessAt, sql`now()`),
         ),
       );
-    const workerReady = ["finance", "webhooks", "onboarding", "push", "orders"].every(
+    const workerReady = ["finance", "webhooks", "onboarding", "push", ...Object.values(orderWorkerComponents)].every(
       (component) => workers.some((w) => w.component === component),
     );
     const authReady = Boolean(

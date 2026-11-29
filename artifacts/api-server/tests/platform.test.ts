@@ -9,7 +9,7 @@ import { runOrderWorkerTick } from "../src/lib/order-worker";
 import { recordPayment } from "../src/lib/commerce";
 import { pruneDriverLocations } from "../src/lib/duty-location";
 import { runMaintenanceTick } from "../src/lib/maintenance-worker";
-import { recordWorkerHeartbeat } from "../src/lib/worker-heartbeat";
+import { orderWorkerComponents, recordWorkerHeartbeat } from "../src/lib/worker-heartbeat";
 import assert from "node:assert/strict";
 import { before, after, test, type TestContext } from "node:test";
 import { readFile, readdir } from "node:fs/promises";
@@ -1232,9 +1232,9 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     },
   );
   await t.test("worker readiness rejects a future heartbeat until a fresh replacement", async () => {
-    const components = ["finance", "webhooks", "onboarding", "push", "orders"];
+    const components = ["finance", "webhooks", "onboarding", "push", ...Object.values(orderWorkerComponents)];
     const workers = components.map((component) => ({ workerId: randomUUID(), component }));
-    const orders = workers[4].workerId;
+    const orders = workers.find(({ component }) => component === orderWorkerComponents.timing)!.workerId;
     const ready = async () => (await (await fetch(`${origin}/readyz`)).json()).workerReady;
     try {
       await db.insert(workerHeartbeatsTable).values(workers);
@@ -1245,7 +1245,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await db.update(workerHeartbeatsTable).set({ lastSuccessAt: sql`now() + interval '1 day'` })
         .where(eq(workerHeartbeatsTable.workerId, orders));
       assert.equal(await ready(), false, "A future heartbeat must not certify a worker as ready");
-      await recordWorkerHeartbeat(orders, "orders");
+      await recordWorkerHeartbeat(orders, orderWorkerComponents.timing);
       assert.equal(await ready(), true);
     } finally {
       await db.delete(workerHeartbeatsTable).where(inArray(workerHeartbeatsTable.workerId, workers.map((worker) => worker.workerId)));
@@ -4057,6 +4057,51 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     }finally{process.env.PAYMENT_PROVIDER='sandbox';delete process.env.STRIPE_SECRET_KEY;await db.update(menuItemsTable).set({stockOnHand:null}).where(eq(menuItemsTable.id,ids.item));}
   });
 
+  await t.test("successful reservations cannot hide repeated timing review failures from readiness", async () => {
+    const waiting = await create();
+    await pay(waiting.id);
+    const expired = [await create(), await create()];
+    const overdue = new Date("1900-01-02T00:00:00Z");
+    const workers = ["finance", "webhooks", "onboarding", "push", "orders", ...Object.values(orderWorkerComponents)]
+      .map((component) => ({ workerId: randomUUID(), component }));
+    const timing = workers.find(({ component }) => component === orderWorkerComponents.timing)!;
+    const ready = async () => (await (await fetch(`${origin}/readyz`)).json()).workerReady;
+    const tick = () => runOrderWorkerTick(() => false, (component) =>
+      recordWorkerHeartbeat(workers.find((worker) => worker.component === component)!.workerId, component));
+    await db.insert(workerHeartbeatsTable).values(workers);
+    await db.update(ordersTable).set({ timingReviewAt: overdue }).where(eq(ordersTable.id, waiting.id));
+    await db.update(paymentsTable).set({ processedAt: overdue }).where(eq(paymentsTable.orderId, waiting.id));
+    await engine.exec(`CREATE FUNCTION test_timing_review_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'injected timing review failure'; END $$;
+      CREATE TRIGGER test_timing_review_failure BEFORE UPDATE OF timing_review_at ON orders
+      FOR EACH ROW WHEN (OLD.timing_review_at = TIMESTAMPTZ '1900-01-02 00:00:00+00')
+      EXECUTE FUNCTION test_timing_review_failure();`);
+    try {
+      await db.update(workerHeartbeatsTable).set({ lastSuccessAt: sql`now() - interval '91 seconds'` })
+        .where(eq(workerHeartbeatsTable.workerId, timing.workerId));
+      assert.equal(await ready(), false);
+      for (const order of expired) {
+        await db.update(ordersTable).set({ reservationExpiresAt: overdue }).where(eq(ordersTable.id, order.id));
+        await assert.rejects(tick, (error) => String((error as Error).cause ?? error).includes("injected timing review failure"));
+        const [state] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
+        assert.equal(state.status, "cancelled");
+        assert.equal(await ready(), false, "Reservation success cannot renew a failed timing review heartbeat");
+      }
+      assert.deepEqual(await db.select().from(orderIncidentsTable).where(eq(orderIncidentsTable.orderId, waiting.id)), []);
+      await engine.exec("DROP TRIGGER test_timing_review_failure ON orders");
+      await tick();
+      assert.equal(await ready(), true);
+      const incidents = await db.select().from(orderIncidentsTable).where(eq(orderIncidentsTable.orderId, waiting.id));
+      assert.equal(incidents.length, 1);
+      assert.equal(incidents[0].kind, "restaurant_response");
+    } finally {
+      await engine.exec("DROP TRIGGER IF EXISTS test_timing_review_failure ON orders; DROP FUNCTION test_timing_review_failure()");
+      await db.delete(workerHeartbeatsTable).where(inArray(workerHeartbeatsTable.workerId, workers.map(({ workerId }) => workerId)));
+      for (const order of [waiting, ...expired]) {
+        await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close order readiness fixture" });
+      }
+    }
+  });
   await t.test("a rolled-back reservation expiry does not stop unrelated escalation in the same tick", async () => {
     const expiring = await create();
     const otherExpiring = await create();
@@ -4078,14 +4123,14 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const expiryEvents = (orderId: string) => db.select().from(orderEventsTable).where(and(
       eq(orderEventsTable.orderId, orderId), eq(orderEventsTable.note, "Unpaid reservation expired"),
     ));
-    let progress = 0;
-    const tick = () => runOrderWorkerTick(() => false, async () => { progress++; });
+    const heartbeats: string[] = [];
+    const tick = () => runOrderWorkerTick(() => false, async (component) => { heartbeats.push(component); });
     try {
       await assert.rejects(tick, /Financial operation parameters conflict/);
       const [unpaid] = await db.select().from(ordersTable).where(eq(ordersTable.id, expiring.id));
       assert.equal(unpaid.status, "placed");
       assert.deepEqual(await expiryEvents(expiring.id), []);
-      assert.equal(progress, 0, "A failed tick must not record successful progress after the error");
+      assert.deepEqual(heartbeats, [orderWorkerComponents.timing]);
       const [incident] = await incidents();
       assert.equal(incident?.kind, "restaurant_response");
       const [unrelated] = await db.select().from(ordersTable).where(eq(ordersTable.id, otherExpiring.id));
