@@ -25,10 +25,16 @@ through release, reassignment, pickup and handoff after the fix.
 
 Local app/API validation passed 310 tests with one PostgreSQL-only skip. The
 full browser workflow, shared library and API/website typechecks, and production
-API and website builds passed. These local commits require branch CI before
-serving as a staging release candidate. Read-only staging checks confirmed
+API and website builds passed. The remote feature branch includes both delivery
+commits. All three workflows passed at tip `84277a1456689c7c35f1f8dd31fd18f87b5ca6ea`.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46234217847)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46234221194)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46234221182)
+
+Read-only staging checks confirmed
 `c07e20053b35a663155d969a27b98dc6999e852e`, the private staging flag,
-closed public and private ordering, and disabled live charges.
+closed public and private ordering, and disabled live charges and TEST payouts.
+Staging deployment and the supervised window await separate approvals.
 
 The owner reported one real $19.19 Stripe TEST delivery on historical
 `374477b`, with a processed signed webhook, customer-code handoff and a
@@ -39,7 +45,13 @@ separately authorize recording it against the same order in Operations. For a
 repeat, approve deployment of an exact CI-green revision, verify it with both
 ordering switches closed, and separately authorize one supervised private
 TEST window with invited roles. Close that window immediately after the run
-and verify the gates again. See [private TEST acceptance](PRIVATE_TEST_DELIVERY.md).
+and verify the gates again. The runbook now specifies the [read-only payment
+inspection](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment) and
+the [supervised single-delivery checklist](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist).
+Inspection matches the saved order and PaymentIntent to the paid charge and
+its exact available USD balance transaction. Record the actual fee and net in
+cents privately. Pending, missing or mismatched evidence leaves settlement open.
+Recording the evidence in Operations requires separate approval.
 
 # November 29 — Provisioning batches continue past reconciliation holds
 

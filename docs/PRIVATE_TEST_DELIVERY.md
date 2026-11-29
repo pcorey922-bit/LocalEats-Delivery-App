@@ -458,6 +458,94 @@ Use https://localeats-delivery-app.onrender.com/ with real Clerk sessions and th
 persistent staging database. This procedure must not be replaced with the old demo
 or the component fixtures. Keep live keys, real bank details and paid services out.
 
+## Inspect the existing $19.19 TEST payment
+
+The next owner action is to review the existing payment in the original Stripe
+sandbox after separate authorization for the dashboard inspection. The order
+was reported delivered on November 13 UTC, with a processed signed webhook and
+a balanced operational ledger. This review is read-only. Keep both ordering
+switches closed and leave reconciliation pending while gathering evidence.
+
+1. Sign in to the existing staging service as the invited administrator. In
+   **Operations → Manage Orders** (`/operations#orders`), locate the historical
+   delivered order using its original private order ID or receipt. Check that
+   the saved total is **$19.19 USD**. If needed, open the authenticated same-origin
+   `GET /api/orders/<ORDER_ID>/payment` in that browser to read
+   `payment.orderId`, `provider`, `providerPaymentId`, `checkoutSessionId`,
+   `amountCents`, `currency`, `status` and `processedAt`. Confirm the original
+   collected payment is `stripe_test` and belongs to that order. If access is
+   denied or records are ambiguous, stop and recover the original receipt or
+   reference through the authorized owner session.
+2. Open the Stripe Dashboard in the **same TEST sandbox** used for that order.
+   In **Payments**, search the exact recorded PaymentIntent ID (`pi_…`) and
+   open its details. Use the original Checkout session (`cs_…`) and order
+   metadata as a cross-check. Require a succeeded TEST PaymentIntent for the
+   exact order with **1,919 USD cents received**, and open its linked paid
+   charge (`ch_…`). The charge must reference that PaymentIntent and have the
+   same gross amount and currency. The dollar amount alone cannot identify
+   the payment.
+3. From the charge details, open its linked balance transaction (`txn_…`). If
+   Stripe shows the reference separately, open the corresponding entry in
+   **Balances → Transactions** using that exact reference. Record the
+   transaction ID, source charge, gross amount, fee, net, currency and current
+   availability status with the observation time. For this charge, require
+   the source to be the linked `ch_…`, gross to be **1,919 USD cents**, fee to
+   be a nonnegative integer number of cents, and `netCents = 1919 − feeCents`.
+   Use Stripe's reported fee and net. Keep exact order, session, payment,
+   charge and balance transaction references together in private acceptance
+   notes.
+4. Require Stripe to show the balance entry as **available** before proposing
+   settlement evidence for recording. For pending evidence, note Stripe's
+   indicated availability date and leave the item open until its actual status
+   changes. For missing, ambiguous or mismatched evidence, record the gap and
+   stop. Leave the original order and its payment intact. In **Operations →
+   Payments and Earnings → Operational ledger**, filter by the exact order ID
+   and record the balanced trial balance and zero missing payment baselines.
+
+After separate approval to record available evidence, enter a **Review reason**
+of at least ten characters for that same order and select **Reconcile Stripe
+test charge** in Operations.
+This action reads Stripe and writes an immutable provider balance entry and an
+audit record. A nonzero fee adds one provider-fee journal. Match the recorded
+fee and net to the original Stripe balance transaction and rerun the order's
+ledger filter. This approval is separate from dashboard inspection, payouts,
+refunds, and Stripe connection diagnostics.
+[Stripe balance transaction fields](https://docs.stripe.com/api/balance_transactions/object)
+
+## Supervised single-delivery checklist
+
+For a future session with separate approval for the exact staging release and
+one bounded private test window. Assign a named owner to supervise and close
+the window, with a stop time agreed before checkout.
+
+- **Preflight.** Verify all required CI for the approved SHA, then confirm it
+  on `/livez` and run the existing read-only staging verifier with both
+  ordering switches closed. Confirm the invited customer, restaurant,
+  administrator acting as dispatcher, and eligible driver can sign in and
+  have the expected roles.
+  Review the existing Test Kitchen menu, stock, hours and approved service
+  address. Use the existing Stripe TEST account and credentials.
+- **Open only for the authorized run.** The approved change is limited to
+  `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED` for that window. Run the staging
+  verifier with `--private-test-window` and confirm an uninvited identity is
+  denied. Keep public ordering, live charges, TEST payouts and push sending
+  disabled.
+- **Place and pay once.** Save the exact quote and order ID. Complete one
+  Stripe TEST checkout using test payment details. Match the saved session,
+  PaymentIntent, amount and currency to the processed signed webhook and
+  collected payment in RoCoEats.
+- **Fulfill one order.** Restaurant accepts, prepares and marks ready.
+  Dispatcher assigns one eligible online driver or confirms a single driver
+  claim. Driver records arrival and pickup. Customer and dispatcher confirm
+  current tracking. Use the customer handoff code at completion and verify
+  the delivered receipt and expected restaurant and driver earnings.
+- **Close and check.** At completion, failure or cutoff, close hosted private
+  ordering and verify public/private ordering and live charges are off on the
+  expected SHA. Preserve the order and inspect its ledger with zero missing
+  baselines. Record fee/net only under its separate approval when the exact
+  balance evidence is available. Capture failures and stop the run before
+  any repeat checkout, refund, transfer, push or diagnostic action.
+
 ## Website release to the existing service (approval required)
 
 Do not create another service, deploy the paid root `render.yaml`, reset Neon,

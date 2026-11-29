@@ -10,17 +10,21 @@ to exact, replay-safe fee/net reconciliation for the same order. Paid refunds
 and failure-recovery checks passed with simulated provider evidence.
 
 Local validation passed 310 app/API tests with one PostgreSQL-only skip, the
-browser workflow, typechecks and both production builds. Staging read checks
-confirmed `c07e200` with ordering and live charges disabled. The prior owner
+browser workflow, typechecks and both production builds. Both delivery commits
+are on the remote feature branch and all three workflows passed at `84277a1`.
+Staging read checks confirmed `c07e200` with ordering, live charges and TEST
+payouts disabled. The prior owner
 reported real $19.19 TEST delivery on `374477b` remains useful historical evidence.
 Actual available fee/net reconciliation for that payment and repeat acceptance
 on the current candidate are open. See the [stage-by-stage checkpoint](ENGINEERING_CHECKPOINT.md#november-29--same-order-delivery-acceptance-and-dispatch-recovery).
 
-Next milestone: separately authorize the owner to inspect the existing $19.19
-Stripe TEST balance transaction and, once available, authorize exact fee/net
-recording. Approve a specific CI-green staging release and one supervised test
-window separately before repeating delivery, following the
-[private TEST runbook](PRIVATE_TEST_DELIVERY.md#complete-the-actual-business-workflow).
+Next milestone: authorize the owner to inspect the existing $19.19 Stripe TEST
+balance transaction using the [read-only inspection steps](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment).
+Match order, PaymentIntent, paid charge, and the available USD balance transaction.
+Keep settlement open while evidence is pending, missing or mismatched. Recording
+the exact available fee and net in Operations requires separate approval.
+A repeat delivery requires separate approval for an exact CI-green release and
+one bounded private ordering window. Use the [supervised checklist](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist).
 Current hosted authentication, signed device and wider provider acceptance
 remain open.
 
