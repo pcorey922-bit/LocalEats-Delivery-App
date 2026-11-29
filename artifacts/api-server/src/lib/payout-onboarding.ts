@@ -169,7 +169,7 @@ export async function processPayoutProvisioning(
       .set({
         state:
           error instanceof CommerceError ||
-          (error as { statusCode?: number }).statusCode === 500
+          (error as { statusCode?: number } | null | undefined)?.statusCode === 500
             ? "reconciliation"
             : "queued",
         errorCode: "PROVISIONING_UNCONFIRMED",

@@ -2770,6 +2770,48 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     },
   );
   await t.test(
+    "provisioning releases its lease after a provider rejects without an error object",
+    async () => {
+      for (const rejection of [null, undefined]) {
+        const profileId = randomUUID();
+        await db.insert(profilesTable).values({
+          id: profileId, clerkUserId: profileId, role: "restaurant", displayName: "Provisioning retry fixture",
+        });
+        await db.insert(payoutProvisioningTable).values({ profileId });
+        const savedJob = async () => (await db.select().from(payoutProvisioningTable)
+          .where(eq(payoutProvisioningTable.profileId, profileId)))[0];
+        try {
+          assert.equal(await processPayoutProvisioning(async (id) => {
+            assert.equal(id, profileId);
+            throw rejection;
+          }), true);
+          const saved = await savedJob();
+          assert.equal(saved.state, "queued");
+          assert.equal(saved.attempts, 1);
+          assert.equal(saved.leaseToken, null);
+          assert.equal(saved.leaseExpiresAt, null);
+          assert.equal(saved.errorCode, "PROVISIONING_UNCONFIRMED");
+          assert.ok(saved.nextAttemptAt > await databaseNow());
+          const accounts = () => db.select().from(connectedAccountsTable)
+            .where(eq(connectedAccountsTable.profileId, profileId));
+          assert.deepEqual(await accounts(), []);
+          await db.update(payoutProvisioningTable).set({ nextAttemptAt: new Date(0) })
+            .where(eq(payoutProvisioningTable.profileId, profileId));
+          assert.equal(await processPayoutProvisioning(async (id) => {
+            assert.equal(id, profileId);
+            return `acct_retry_${profileId}`;
+          }), true);
+          assert.equal((await savedJob()).state, "succeeded");
+          assert.equal((await savedJob()).attempts, 2);
+          assert.equal((await accounts()).length, 1);
+        } finally {
+          await db.delete(payoutProvisioningTable).where(eq(payoutProvisioningTable.profileId, profileId));
+          await db.delete(connectedAccountsTable).where(eq(connectedAccountsTable.profileId, profileId));
+        }
+      }
+    },
+  );
+  await t.test(
     "aged provisioning jobs do not stop the batch before fresh partner work",
     async () => {
       const profiles = Array.from({ length: 5 }, () => randomUUID());

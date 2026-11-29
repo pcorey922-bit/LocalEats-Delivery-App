@@ -1,3 +1,18 @@
+# November 29 — Stripe inspection awaiting sign-in and provisioning recovery
+
+The owner authorized read-only review of the historical $19.19 TEST payment.
+The Stripe Dashboard reached its sign-in screen. The exact payment, linked
+charge and balance transaction still need verification after owner sign-in.
+Fee, net and availability remain open, and settlement evidence was left intact.
+
+An adapter rejection with no error object could interrupt Connect provisioning
+recovery while reading the rejection's status code. A disposable fixture
+reproduced the error. The worker now clears the lease, records the unconfirmed
+outcome and applies the existing retry delay for null or undefined rejection.
+The regression verifies one account on simulated retry. Local validation passed
+311 app/API tests with one PostgreSQL-only skip, shared-library and API
+typechecks, and the API build.
+
 # November 29 — Same-order delivery acceptance and dispatch recovery
 
 Base `0354fe651f8a37fa8cfa29976a975d5603237755` was previously CI verified.
