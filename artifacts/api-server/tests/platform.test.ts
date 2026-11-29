@@ -2770,6 +2770,40 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     },
   );
   await t.test(
+    "aged provisioning jobs do not stop the batch before fresh partner work",
+    async () => {
+      const profiles = Array.from({ length: 5 }, () => randomUUID());
+      const aged = profiles.slice(0, 4);
+      const fresh = profiles[4];
+      const past = new Date(0);
+      await db.insert(profilesTable).values(profiles.map((id) => ({
+        id, clerkUserId: id, role: "restaurant", displayName: "Provisioning batch fixture",
+      })));
+      await db.insert(payoutProvisioningTable).values([
+        ...aged.map((profileId) => ({ profileId, attempts: 1, firstAttemptAt: past, createdAt: past, nextAttemptAt: past })),
+        { profileId: fresh },
+      ]);
+      const attempted: string[] = [];
+      try {
+        for (let i = 0; i < 5; i++) {
+          if (!(await processPayoutProvisioning(async (profileId) => {
+            attempted.push(profileId);
+            return `acct_${profileId}`;
+          }))) break;
+        }
+        assert.deepEqual(attempted, [fresh]);
+        const jobs = await db.select().from(payoutProvisioningTable).where(inArray(payoutProvisioningTable.profileId, profiles));
+        const held = jobs.filter((job) => job.profileId !== fresh);
+        assert.equal(held.length, 4);
+        assert.ok(held.every((job) => job.state === "reconciliation" && job.attempts === 1 && job.errorCode === "IDEMPOTENCY_WINDOW_EXPIRED"));
+        assert.equal(jobs.find((job) => job.profileId === fresh)?.state, "succeeded");
+      } finally {
+        await db.delete(payoutProvisioningTable).where(inArray(payoutProvisioningTable.profileId, profiles));
+        await db.delete(connectedAccountsTable).where(inArray(connectedAccountsTable.profileId, profiles));
+      }
+    },
+  );
+  await t.test(
     "webhook recovery is restricted, audited and does not expose signed payloads",
     async () => {
       assert.equal(

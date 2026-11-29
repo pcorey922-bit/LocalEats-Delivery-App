@@ -98,7 +98,7 @@ export async function processPayoutProvisioning(
           leaseExpiresAt: null,
         })
         .where(eq(jobs.profileId, row.profileId));
-      return null;
+      return "held_for_reconciliation" as const;
     }
     const [claimed] = await tx
       .update(jobs)
@@ -114,6 +114,8 @@ export async function processPayoutProvisioning(
     return claimed;
   });
   if (!job) return false;
+  // Holding an aged job is work. Let the bounded batch check the next job.
+  if (job === "held_for_reconciliation") return true;
   try {
     const accountId = await execute(job.profileId);
     await db.transaction(async (tx) => {

@@ -1,3 +1,17 @@
+# November 29 — Provisioning batches continue past reconciliation holds
+
+Aged Connect provisioning jobs already move to reconciliation after the
+idempotency window. The worker treated that transition like an empty queue,
+ending the current batch and leaving newer jobs waiting. It now reports the
+committed hold as work, so the existing five-job batch can continue.
+
+The local fixture placed four aged jobs ahead of fresh partner work. It
+confirmed all four went to reconciliation with their attempts preserved and
+the fresh job completed within the same batch. The fresh job was the only
+one passed to the simulated provider.
+Local validation passed 310 app/API tests with one PostgreSQL-only skip.
+Shared-library and API typechecks and the API build passed.
+
 # November 29 — Separate reservation and timing readiness
 
 A local database trigger forced timing review to roll back after successful
@@ -15,10 +29,6 @@ timing can renew its heartbeat and escalate while reservation expiry fails.
 Existing transaction, custody, timeout and reservation rules are preserved.
 Local validation passed 309 app/API tests with one PostgreSQL-only skip.
 Shared-library and API typechecks and the API build passed.
-
-Next backend candidate: a provisioning job that ages past the idempotency
-window transitions to reconciliation but signals that the batch is empty.
-Check whether this delays fresh provisioning jobs in a disposable fixture.
 
 # November 29 — Maintenance failure isolation and worker readiness
 
