@@ -4,7 +4,7 @@ import { testPayoutsEnabled } from "../lib/commerce-policy";
 import { databaseNow } from '../lib/database-clock';
 import { notificationPushDeadline, pushLifetime } from '../lib/push-expiry';
 import { geographicReadiness } from "../lib/municipal-delivery";
-import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, lte, sql } from "drizzle-orm";
 import { Router, type IRouter, type RequestHandler } from "express";
 import { z } from "zod";
 import {
@@ -35,9 +35,9 @@ export const readiness: RequestHandler = async (_req, res) => {
       .select()
       .from(workerHeartbeatsTable)
       .where(
-        lt(
-          sql`now()-interval '90 seconds'`,
-          workerHeartbeatsTable.lastSuccessAt,
+        and(
+          lt(sql`now() - interval '90 seconds'`, workerHeartbeatsTable.lastSuccessAt),
+          lte(workerHeartbeatsTable.lastSuccessAt, sql`now()`),
         ),
       );
     const workerReady = ["finance", "webhooks", "onboarding", "push", "orders"].every(

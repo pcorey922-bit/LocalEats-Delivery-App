@@ -1,16 +1,7 @@
-import { compactProcessedCheckoutWebhooks } from "./lib/webhook-retention";
-import { pruneDriverLocations } from "./lib/duty-location";
+import { runMaintenanceTick } from "./lib/maintenance-worker";
 import { runOrderWorkerTick } from "./lib/order-worker";
 import { randomUUID } from "node:crypto";
-import { lt, sql } from "drizzle-orm";
-import {
-  db,
-  pool,
-  workerHeartbeatsTable,
-  requestLimitsTable,
-  driverOfferDeclinesTable,
-  mobileAuthFlowsTable,
-} from "@workspace/db";
+import { pool } from "@workspace/db";
 import app from "./app";
 import { processWebhookInbox } from "./lib/webhook-worker";
 import { processFinancialOperation } from "./lib/financial-operations";
@@ -18,6 +9,7 @@ import { processPayoutProvisioning } from "./lib/payout-onboarding";
 import { drainPushBatch } from "./lib/push";
 import { paymentMode } from "./lib/commerce-policy";
 import { runWorkerBatch, startWorkerLoop } from "./lib/worker-loop";
+import { recordWorkerHeartbeat } from "./lib/worker-heartbeat";
 import { logger } from "./lib/logger";
 paymentMode();
 const port = Number(process.env.PORT);
@@ -40,16 +32,7 @@ function worker(
         { component },
         "Worker failed; saved jobs remain recoverable",
       ),
-    onSuccess: async () => {
-      const workerId = `${instanceId}:${component}`;
-      await db
-        .insert(workerHeartbeatsTable)
-        .values({ workerId, component })
-        .onConflictDoUpdate({
-          target: workerHeartbeatsTable.workerId,
-          set: { lastSuccessAt: new Date() },
-        });
-    },
+    onSuccess: () => recordWorkerHeartbeat(`${instanceId}:${component}`, component),
   });
 }
 const loops = [
@@ -81,23 +64,7 @@ const loops = [
   worker("push", 15000, async (stopping, progress) => {
     await drainPushBatch(stopping, progress);
   }),
-  worker("maintenance", 60000, async () => {
-    await compactProcessedCheckoutWebhooks();
-    await pruneDriverLocations();
-    await db.delete(mobileAuthFlowsTable).where(lt(mobileAuthFlowsTable.expiresAt,new Date(Date.now()-86400000)));
-    await db.delete(driverOfferDeclinesTable).where(lt(driverOfferDeclinesTable.expiresAt,sql`now()-interval '1 day'`));
-    await db
-      .delete(requestLimitsTable)
-      .where(lt(requestLimitsTable.expiresAt, new Date()));
-    await db
-      .delete(workerHeartbeatsTable)
-      .where(
-        lt(
-          workerHeartbeatsTable.lastSuccessAt,
-          new Date(Date.now() - 86400000),
-        ),
-      );
-  }),
+  worker("maintenance", 60000, runMaintenanceTick),
 ];
 const server = app.listen(port, () =>
   logger.info({ port }, "Server listening"),

@@ -8,6 +8,8 @@ import { processReservationExpiry } from "../src/lib/reservation-expiry";
 import { runOrderWorkerTick } from "../src/lib/order-worker";
 import { recordPayment } from "../src/lib/commerce";
 import { pruneDriverLocations } from "../src/lib/duty-location";
+import { runMaintenanceTick } from "../src/lib/maintenance-worker";
+import { recordWorkerHeartbeat } from "../src/lib/worker-heartbeat";
 import assert from "node:assert/strict";
 import { before, after, test, type TestContext } from "node:test";
 import { readFile, readdir } from "node:fs/promises";
@@ -23,6 +25,7 @@ import {
   telephoneConfirmationsTable,
   profilesTable,
   requestLimitsTable,
+  workerHeartbeatsTable,
   restaurantsTable,
   menuCategoriesTable,
   menuItemsTable,
@@ -1228,6 +1231,56 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       );
     },
   );
+  await t.test("worker readiness rejects a future heartbeat until a fresh replacement", async () => {
+    const components = ["finance", "webhooks", "onboarding", "push", "orders"];
+    const workers = components.map((component) => ({ workerId: randomUUID(), component }));
+    const orders = workers[4].workerId;
+    const ready = async () => (await (await fetch(`${origin}/readyz`)).json()).workerReady;
+    try {
+      await db.insert(workerHeartbeatsTable).values(workers);
+      assert.equal(await ready(), true);
+      await db.update(workerHeartbeatsTable).set({ lastSuccessAt: sql`now() - interval '91 seconds'` })
+        .where(eq(workerHeartbeatsTable.workerId, orders));
+      assert.equal(await ready(), false);
+      await db.update(workerHeartbeatsTable).set({ lastSuccessAt: sql`now() + interval '1 day'` })
+        .where(eq(workerHeartbeatsTable.workerId, orders));
+      assert.equal(await ready(), false, "A future heartbeat must not certify a worker as ready");
+      await recordWorkerHeartbeat(orders, "orders");
+      assert.equal(await ready(), true);
+    } finally {
+      await db.delete(workerHeartbeatsTable).where(inArray(workerHeartbeatsTable.workerId, workers.map((worker) => worker.workerId)));
+    }
+  });
+  await t.test("a failed webhook compaction does not prevent independent maintenance", async (t) => {
+    const drivers = [randomUUID(), randomUUID()];
+    const expired = new Date(0);
+    const bucketKey = randomUUID();
+    await db.insert(profilesTable).values(drivers.map((id) => ({
+      id, clerkUserId: id, role: "driver", displayName: "Maintenance fixture",
+    })));
+    await db.insert(driverDutyLocationsTable).values(drivers.map((profileId, i) => {
+      const time = i === 0 ? expired : new Date();
+      return { profileId, latitude: 36, longitude: -84, accuracyMeters: 8, observedAt: time, receivedAt: time };
+    }));
+    await db.insert(requestLimitsTable).values({ bucketKey, expiresAt: expired });
+    const originalGate = process.env.ROCOEATS_WEBHOOK_RETENTION_ENABLED;
+    process.env.ROCOEATS_WEBHOOK_RETENTION_ENABLED = "true";
+    const failure = new Error("Injected webhook compaction failure");
+    const execute = t.mock.method(db, "execute", async () => { throw failure; });
+    try {
+      await assert.rejects(() => runMaintenanceTick(() => false), (error) => error === failure);
+      const remaining = await db.select({ profileId: driverDutyLocationsTable.profileId })
+        .from(driverDutyLocationsTable).where(inArray(driverDutyLocationsTable.profileId, drivers));
+      assert.deepEqual(remaining.map(({ profileId }) => profileId), [drivers[1]]);
+      assert.deepEqual(await db.select().from(requestLimitsTable).where(eq(requestLimitsTable.bucketKey, bucketKey)), []);
+    } finally {
+      execute.mock.restore();
+      if (originalGate === undefined) delete process.env.ROCOEATS_WEBHOOK_RETENTION_ENABLED;
+      else process.env.ROCOEATS_WEBHOOK_RETENTION_ENABLED = originalGate;
+      await db.delete(profilesTable).where(inArray(profilesTable.id, drivers));
+      await db.delete(requestLimitsTable).where(eq(requestLimitsTable.bucketKey, bucketKey));
+    }
+  });
   await t.test('readiness reports geographic setup safely without querying a provider or changing data', async () => {
     const prior={...process.env},originalFetch=globalThis.fetch;
     let providerCalls=0;

@@ -1,3 +1,27 @@
+# November 29 — Maintenance failure isolation and worker readiness
+
+Resumed from verified GitHub commit `cbe71728ba7609b118009d8a29bad89be19ede01`
+with a clean checkout. Two regressions reproduced maintenance and readiness
+failures before the fixes.
+
+- A webhook compaction exception left stale driver locations and expired
+  rate-limit rows in place. Independent maintenance steps now continue after
+  an error and report failures after the remaining steps. Cleanup still uses
+  the existing retention windows, and shutdown stops admission of new steps.
+- A future-dated worker heartbeat made `/readyz` report the worker as healthy.
+  Heartbeats and their cleanup now use database time. Readiness accepts
+  timestamps in the existing 90-second window through the current database
+  time. The regression covers fresh, stale and future heartbeats and verifies
+  recovery when the worker writes a fresh heartbeat.
+
+Local app/API validation passed 308 tests with one PostgreSQL-only test skipped.
+Shared-library and API typechecks and the API build passed. The compaction
+fault was injected in a disposable database.
+
+Next reliability candidate: sustain a timing-review failure alongside
+successful reservation expiry and check whether expiry progress can keep the
+shared orders heartbeat fresh.
+
 # November 28 — Conflicted reservations no longer block other expiries
 
 The follow-up regression confirmed that the oldest conflicted reservation
