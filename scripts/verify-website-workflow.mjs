@@ -186,7 +186,35 @@ try {
   await driver.goto(origin + '/driver');
   await driver.getByRole('button', { name: 'Go online', exact: true }).click();
   assert.equal(await driver.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Administrator', exact: true }).count(), 0);
+  const admin = await actor('admin');
+  await admin.goto(origin + '/operations#dispatch');
+  const dispatch = admin.locator('#dispatch article').filter({ has: admin.getByRole('combobox', { name: `Driver for order ${order.id}`, exact: true }) });
+  const assignedDriver = dispatch.getByRole('combobox');
+  await assignedDriver.waitFor();
+  assert.equal(await assignedDriver.inputValue(), '');
+  await admin.clock.install({ time: new Date('2026-11-29T00:00:00Z') });
+  await admin.clock.pauseAt(new Date('2026-11-29T00:00:01Z'));
   await driver.getByRole('button', { name: 'Claim delivery', exact: true }).click();
+  await driver.getByRole('button', { name: 'I’m at the restaurant', exact: true }).waitFor();
+  const dispatchRefresh = admin.waitForResponse(r => r.url().endsWith('/api/admin/dispatch') && r.request().method() === 'GET', { timeout: 3000 });
+  await dispatch.getByRole('button', { name: 'Refresh assignment values', exact: true }).click();
+  assert.ok((await dispatchRefresh).ok(), 'Assignment refresh must request current dispatch data');
+  await admin.clock.resume();
+  await dispatch.getByText(/driver assigned/).first().waitFor();
+  await dispatch.locator(`option[value="${ids.driver}"]:checked`).waitFor({ state: 'attached' });
+  await assignedDriver.selectOption('');
+  await dispatch.getByLabel('Reason for dispatch change').fill('Verify release before pickup');
+  const assignment = () => admin.waitForResponse(r => r.url().endsWith(`/api/admin/orders/${order.id}/assignment`) && r.request().method() === 'POST');
+  const released = assignment();
+  await dispatch.getByRole('button', { name: 'Release assignment', exact: true }).click();
+  assert.ok((await released).ok());
+  await dispatch.getByText(/no driver assigned/).first().waitFor();
+  await assignedDriver.selectOption(ids.driver);
+  await dispatch.getByLabel('Reason for dispatch change').fill('Assign eligible driver for delivery');
+  const assigned = assignment();
+  await dispatch.getByRole('button', { name: 'Assign driver', exact: true }).click();
+  assert.equal((await (await assigned).json()).driverProfileId, ids.driver);
+  await driver.reload();
   await driver.getByRole('button', { name: 'I’m at the restaurant', exact: true }).click();
   await driver.getByRole('button', { name: 'Confirm pickup', exact: true }).click();
   const nav = driver.getByRole('region', { name: 'Navigate to Customer', exact: true });
@@ -214,7 +242,6 @@ try {
   assert.equal(payouts.find(p => p.kind === 'driver').amountCents, 699);
   assert.equal(payouts.find(p => p.kind === 'restaurant').amountCents, 1035);
   for (const journal of ledger.journals) assert.equal(journal.lines.reduce((sum, line) => sum + line.amountCents, 0), 0);
-  const admin = await actor('admin');
   await admin.goto(origin + '/admin');
   await admin.getByRole('button', { name: 'Menu', exact: true }).click();
   await admin.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Driver', exact: true }).click();
@@ -286,7 +313,7 @@ try {
   await verifyGuestService({ actor, api, origin, ids });
   await verifyPublicInformation({ actor, origin });
   assert.deepEqual(browserErrors, []);
-  console.log(`PASS: real website/API/PGlite workflow: search, modifiers, cart/address/quote, simulator payment, restaurant acceptance/preparation, driver availability/claim/navigation/pickup/handoff, delivery receipt, balanced ledger and two earnings records; guest browsing/session/cart. Simulated Clerk and payment only. Screenshots: ${web}`);
+  console.log(`PASS: local website/API/PGlite delivery: checkout, simulator payment, restaurant preparation, driver claim, dispatch refresh/release/reassignment, pickup, customer-code handoff, receipt, balanced ledger and both earnings records. Clerk and payment were simulated. Screenshots: ${web}`);
   console.log('PASS: live restaurant hours, paused/closed status, weekly hours and availability outage recovery. Only the outage response was intercepted.');
   }
   }

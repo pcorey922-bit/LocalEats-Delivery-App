@@ -310,9 +310,11 @@ type AssignmentOrder = {
 function AssignmentControls({
   order,
   drivers,
+  refreshOrder,
 }: {
   order: AssignmentOrder;
   drivers: DispatchDriver[];
+  refreshOrder: () => Promise<AssignmentOrder | undefined>;
 }) {
   const [driverId, setDriverId] = useState(order.driverProfileId ?? "");
   const [reason, setReason] = useState("");
@@ -341,10 +343,24 @@ function AssignmentControls({
       void client.invalidateQueries({ queryKey: ["admin-dispatch"] });
     },
   });
+  const refresh = useMutation({
+    mutationFn: refreshOrder,
+    onSuccess: (latest) => {
+      if (!latest) return;
+      setObserved(latest);
+      setDriverId(latest.driverProfileId ?? "");
+      setReason("");
+      mutation.reset();
+    },
+  });
+  const busy = mutation.isPending || refresh.isPending;
+  const error = refresh.error ?? mutation.error;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy) return;
+        refresh.reset();
         mutation.mutate();
       }}
     >
@@ -353,7 +369,7 @@ function AssignmentControls({
         <select
           aria-label={`Driver for order ${order.orderId}`}
           value={driverId}
-          disabled={mutation.isPending}
+          disabled={busy}
           onChange={(event) => setDriverId(event.target.value)}
         >
           <option value="">Unassigned</option>
@@ -377,7 +393,7 @@ function AssignmentControls({
           minLength={5}
           maxLength={500}
           value={reason}
-          disabled={mutation.isPending}
+          disabled={busy}
           onChange={(event) => setReason(event.target.value)}
         />
       </label>
@@ -385,7 +401,7 @@ function AssignmentControls({
         className="roco-button"
         type="submit"
         disabled={
-          mutation.isPending ||
+          busy ||
           reason.trim().length < 5 ||
           (driverId || null) === order.driverProfileId
         }
@@ -396,7 +412,7 @@ function AssignmentControls({
             ? "Assign driver"
             : "Release assignment"}
       </button>
-      {mutation.error && <p role="alert">{mutation.error.message}</p>}
+      {error && <p role="alert">{error.message}</p>}
       {(observed.driverProfileId !== order.driverProfileId ||
         observed.assignedAt !== order.assignedAt) && (
         <p role="status">
@@ -406,15 +422,10 @@ function AssignmentControls({
       <button
         type="button"
         className="roco-button"
-        disabled={mutation.isPending}
-        onClick={() => {
-          setObserved(order);
-          setDriverId(order.driverProfileId ?? "");
-          setReason("");
-          mutation.reset();
-        }}
+        disabled={busy}
+        onClick={() => refresh.mutate()}
       >
-        Refresh assignment values
+        {refresh.isPending ? "Refreshing assignment values…" : "Refresh assignment values"}
       </button>
       {mutation.isSuccess && <p role="status">Assignment updated.</p>}
       <p className="roco-meta">
@@ -500,6 +511,10 @@ export function DispatchOperations() {
               key={order.orderId}
               order={order}
               drivers={dispatch.data?.drivers ?? []}
+              refreshOrder={async () => {
+                const { data } = await dispatch.refetch({ throwOnError: true });
+                return data?.orders.find((latest) => latest.orderId === order.orderId);
+              }}
             />
           )}
           <OrderTracking orderId={order.orderId} />
