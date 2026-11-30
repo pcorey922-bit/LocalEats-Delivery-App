@@ -1,3 +1,20 @@
+# November 30 — Active owner handoff blockers
+
+1. On the owner's Windows laptop, verify the exact balance-transaction source
+   for the existing $19.19 Stripe TEST payment. Then confirm the current
+   order-filtered ledger and obtain approval to record the existing charge.
+   Keep both ordering gates closed. [Laptop procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+2. Preserve the completed Render preflight and Android Chrome owner check.
+   Verify hosted non-owner denial once an invited account is available.
+3. Preserve the scoped Samsung Customer208 and Driver240 results. Android
+   provider OAuth is already confirmed. FCM validation and a controlled
+   physical receipt remain open. iOS still needs signing, sandbox APNs setup
+   and physical-device acceptance.
+4. Keep production recovery and commercial launch gates open in the backlog
+   until their required evidence is available. The PR remains draft.
+
+[Current engineering checkpoint](ENGINEERING_CHECKPOINT.md#november-30--windows-laptop-continuation)
+
 # November 30 — Staging live, protected acceptance pending
 
 The owner manually deployed `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` and

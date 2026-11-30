@@ -464,11 +464,13 @@ The owner authorized this read-only review and reported the original Stripe
 sandbox balance entry as a `charge` in USD with 1,919 cents gross, 86 cents fee,
 1,833 cents net and status `available`. The order was reported delivered on
 November 13 UTC, with a processed signed webhook and a balanced operational
-ledger. The identifier comparison remains open. Keep both ordering switches
-closed while gathering evidence.
+ledger. The owner subsequently matched the saved PaymentIntent to the paid
+TEST payment and found its charge. The exact balance-transaction source match
+is pending. Resume at step 3. Keep both ordering switches closed while
+gathering evidence.
 
-1. In Android Chrome, use two tabs for the already authorized staging and
-   Stripe sessions. Sign in to staging as the invited administrator. In
+1. On the owner's laptop, use two browser tabs for the authorized staging and
+   Stripe sessions. Sign in to staging as the configured owner. In
    **Operations → Manage Orders** (`/operations#orders`), locate the historical
    delivered order using its original private order ID or receipt. Check that
    the saved total is **$19.19 USD**. On a revision with the owner inspection
@@ -526,8 +528,10 @@ of at least ten characters for that same order and select **Reconcile Stripe
 test charge** in Operations.
 This action reads Stripe and writes an immutable provider balance entry and an
 audit record. A nonzero fee adds one provider-fee journal. Match the recorded
-fee and net to the original Stripe balance transaction and rerun the order's
-ledger filter. This approval is separate from dashboard inspection, payouts,
+fee and net to the original Stripe balance transaction and check the order's
+ledger report. On staging revision `09ac98d`, reopen the inspection panel and
+use the ledger's **Refresh** button if either view was already open.
+This approval is separate from dashboard inspection, payouts,
 refunds, and Stripe connection diagnostics.
 [Stripe balance transaction fields](https://docs.stripe.com/api/balance_transactions/object)
 

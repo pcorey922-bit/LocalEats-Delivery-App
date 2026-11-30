@@ -266,30 +266,50 @@ try {
   await inspection.getByText('No Stripe TEST payment is saved for this order.').waitFor();
   await inspection.getByRole('button', { name: 'Close inspection' }).click();
   await inspection.getByRole('region', { name: 'Saved payment evidence' }).waitFor({ state: 'hidden' });
+  let recorded = false;
   const previewEvidence = route => route.fulfill({ json: {
     payment: { paymentIntentId: 'pi_browser_fixture', amountCents: 1919, currency: 'USD', status: 'succeeded' },
-    charges: [{
+    charges: recorded ? [{
       chargeId: 'ch_browser_fixture', balanceTransactionId: 'txn_browser_fixture', amountCents: 1919,
       feeCents: 86, netCents: 1833, currency: 'usd', recordedAt: '2026-11-30T00:00:00Z',
       feeJournal: { id: 'provider_fee:txn_browser_fixture', amountCents: 86, postedAt: '2026-11-30T00:00:00Z' },
-    }],
+    }] : [],
   } });
   await admin.route(`**${verificationPath}`, previewEvidence);
   await inspection.getByLabel('Payment verification order ID').fill(order.id);
   await inspection.getByRole('button', { name: 'Inspect saved payment' }).click();
+  await inspection.getByText('No Stripe charge or balance transaction has been recorded for this order.').waitFor();
+  assert.deepEqual(reviewReads, ['GET', 'GET']);
+  await admin.getByLabel('Filter by order ID', { exact: true }).fill(order.id);
+  await admin.getByRole('button', { name: 'Apply filter', exact: true }).click();
+  await admin.getByText(/Trial balance is balanced/).waitFor();
+  const reconciliationPath = `/api/admin/orders/${order.id}/reconcile-payment`;
+  const simulateRecording = route => {
+    assert.equal(route.request().method(), 'POST');
+    assert.deepEqual(route.request().postDataJSON(), { reason: 'Verify the fixture charge and fee' });
+    recorded = true;
+    return route.fulfill({ json: { feeCents: 86, netCents: 1833 } });
+  };
+  await admin.route(`**${reconciliationPath}`, simulateRecording);
+  const refreshLedger = admin.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/admin/ledger' && url.searchParams.get('orderId') === order.id;
+  });
+  const orderCard = admin.locator('#orders article').filter({ hasText: order.id });
+  await orderCard.getByLabel('Review reason', { exact: true }).fill('Verify the fixture charge and fee');
+  await orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' }).click();
+  assert.ok((await refreshLedger).ok());
   for (const text of ['pi_browser_fixture', 'ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
     await inspection.getByText(text, { exact: true }).waitFor();
   }
-  assert.deepEqual(reviewReads, ['GET', 'GET']);
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'POST', 'GET']);
+  await admin.unroute(`**${reconciliationPath}`, simulateRecording);
   await admin.unroute(`**${verificationPath}`, previewEvidence);
   admin.off('request', captureReview);
   await inspection.getByRole('button', { name: 'Close inspection' }).click();
   await admin.getByText('Test payouts are disabled. Earnings remain recorded; no transfers can be started.', {exact:true}).waitFor();
   await admin.getByRole('button', {name:'Transfer test earnings',exact:true}).first().waitFor();
   for(const button of await admin.getByRole('button', {name:'Transfer test earnings',exact:true}).all()) assert.equal(await button.isDisabled(),true);
-  await admin.getByLabel('Filter by order ID', { exact: true }).fill(order.id);
-  await admin.getByRole('button', { name: 'Apply filter', exact: true }).click();
-  await admin.getByText(/Trial balance is balanced/).waitFor();
   for (const [index, page] of pages.entries()) {
     if (page.isClosed()) continue;
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `No mobile overflow for actor ${index}`);

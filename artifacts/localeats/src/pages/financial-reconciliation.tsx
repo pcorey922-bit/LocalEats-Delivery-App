@@ -16,10 +16,11 @@ type SavedPaymentEvidence = {
   }>;
 };
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const savedPaymentKey = (orderId: string) => ["saved-payment-verification", orderId];
 
 export function SavedPaymentVerification({ orderId }: { orderId: string }) {
   const result = useQuery({
-    queryKey: ["saved-payment-verification", orderId],
+    queryKey: savedPaymentKey(orderId),
     queryFn: ({ signal }) => customFetch<SavedPaymentEvidence>(
       `/api/admin/orders/${encodeURIComponent(orderId)}/payment-verification`,
       { signal },
@@ -62,6 +63,7 @@ export function SavedPaymentVerification({ orderId }: { orderId: string }) {
 }
 
 export function PaymentReconciliation({ orderId }: { orderId: string }) {
+  const client = useQueryClient();
   const [reason, setReason] = useState("");
   const check = useMutation({
     mutationFn: () =>
@@ -69,6 +71,10 @@ export function PaymentReconciliation({ orderId }: { orderId: string }) {
         `/api/admin/orders/${orderId}/reconcile-payment`,
         { method: "POST", body: JSON.stringify({ reason }) },
       ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: savedPaymentKey(orderId) });
+      void client.invalidateQueries({ queryKey: ["admin-ledger"] });
+    },
   });
   const evidence = (check.error as { data?: { code?: string; error?: string; availableOn?: string } } | null)?.data;
   const waiting = evidence?.code === 'STRIPE_BALANCE_PENDING' || evidence?.code === 'STRIPE_BALANCE_MISSING';

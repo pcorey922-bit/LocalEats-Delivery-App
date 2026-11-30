@@ -1,3 +1,32 @@
+# November 30 — Windows laptop continuation
+
+Resumed from `c2c7f8f601d4028a38980b017a78522b45bcd877` on draft PR #1.
+GitHub reported successful push and PR Validate runs and successful native
+validation for both customer and driver audiences. The native results include
+Android unsigned release builds and iOS simulator and unsigned device builds.
+Signing and Android emulator jobs were skipped on this run.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46389739087)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46389745655)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46389745653)
+
+| Area | Continuation |
+| --- | --- |
+| Existing Stripe TEST payment | From the original Stripe sandbox on the owner's laptop, compare the balance transaction's **Source** with the charge already matched to the RoCoEats payment. Use only the match result in chat. The historical evidence is $19.19 gross, $0.86 fee and $18.33 net. The source match, the current per-order ledger baseline and approval to record the available balance are outstanding. |
+| Existing Render staging deployment | Preserve the completed `09ac98d` checks, including the verified rollback target and the protected worker, queue and push observations below. Hosted authenticated non-owner denial still needs an invited non-owner session. |
+| Website acceptance | Preserve the passed owner inspection and the local browser delivery evidence. Hosted provider and role acceptance beyond the recorded scope remain open. |
+| Android and push | Preserve the scoped Customer208 and Driver240 physical results. Android OAuth succeeded earlier. FCM validation and actual physical receipt remain open. The protected push gate was off at the last owner check. |
+| iOS and production handoff | Signed iOS device and APNs acceptance require existing Apple signing/provisioning, protected APNs inputs and a physical iOS device. Signed store distribution, production recovery and provider acceptance retain their existing backlog requirements. |
+
+Reconciliation in Operations now refreshes the open payment inspection and
+operational ledger after a successful write. Shared library and website
+typechecks, the production website build and the local website workflow
+passed. The browser regression simulates the write and checks both refreshed
+reads. This change is for a future approved release. The existing staging
+revision can verify a recorded result
+by reopening the inspection and using **Refresh** on the ledger. The live
+scope, closed gates and previous acceptance evidence remain documented below.
+[Laptop inspection procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+
 # November 30 — Approved staging revision live
 
 The owner confirmed the Render repository and feature branch matched and
