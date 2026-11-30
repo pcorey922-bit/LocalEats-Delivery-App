@@ -1,3 +1,29 @@
+# November 30 — Approved staging deploy paused at preflight
+
+The owner approved a controlled deploy of
+`09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`. The feature branch still points to
+that SHA and all three required workflows passed. At 08:35 UTC, all 23 public
+read-only staging checks passed on the still-live
+`c07e20053b35a663155d969a27b98dc6999e852e`. Readiness was healthy, private staging
+admission was in effect, both ordering switches were off, and live charges and
+TEST payouts were disabled. Source comparison again showed no change to the
+schema, migration journal, Render definitions or migration startup code.
+
+The Render dashboard required sign-in, and unauthenticated staging Operations
+and webhook inbox reads returned HTTP 401. The protected push setting, current
+Finance/Webhooks/Connect queue state and unfinished orders, Render configuration
+and rollback availability were therefore unverified. The public health report
+does not establish any of those facts. Deployment stopped at this preflight
+gate. No deploy, rollback, configuration change or provider operation occurred.
+
+Resume with authenticated read-only checks in the existing Render service and
+staging Operations. Confirm the current deploy is selectable for rollback and
+the service settings require no changes. Check that push sending is off and
+that no unexpected queued or in-flight work or expiring checkout could trigger
+provider operations. Recheck public gates immediately before deploying the
+approved SHA. Afterward, verify both individual orders-worker heartbeats and
+authenticated owner inspection using the procedure below.
+
 # November 30 — Closed-gate staging candidate
 
 Candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` is on

@@ -1,3 +1,12 @@
+# November 30 — Approved staging deploy paused at preflight
+
+The owner approved the exact staging candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`.
+The deployed `c07e200` passed 23 public checks with ordering, live charges and
+TEST payouts closed. The deployment is paused until authenticated preflight
+confirms push is off, there is no unexpected resumable work, and the existing
+Render settings and rollback target are verified. Post-deployment checks and
+mobile owner acceptance remain pending. [Preflight evidence](ENGINEERING_CHECKPOINT.md#november-30--approved-staging-deploy-paused-at-preflight)
+
 # November 30 — Closed-gate staging candidate
 
 Candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` includes the owner payment
