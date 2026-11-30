@@ -14,6 +14,7 @@ import { GeocodioPublicTest } from "./geocodio-public-test";
 import {
   FinancialHoldConsole,
   PaymentReconciliation,
+  SavedPaymentVerification,
 } from "./financial-reconciliation";
 import { LedgerReport } from "./ledger-report";
 import { OperationalConsole } from "./operational-console";
@@ -433,6 +434,19 @@ export function OperationsCommerce() {
   const enabled = profile.data?.role === "admin";
   useOwnerAnchor(enabled);
   const config = useCommerce();
+  const ownerAccess = useQuery({
+    queryKey: ["payment-verification-owner"],
+    queryFn: () => customFetch<{ superAdministrator: boolean }>("/api/session/access"),
+    enabled,
+    retry: false,
+  });
+  const canVerifyPayment = !ownerAccess.isError && ownerAccess.data?.superAdministrator === true;
+  const [paymentLookup, setPaymentLookup] = useState("");
+  const [inspectionOrderId, setInspectionOrderId] = useState<string | null>(null);
+  function inspectPayment(orderId: string) {
+    setPaymentLookup(orderId);
+    setInspectionOrderId(orderId);
+  }
   const orders = useQuery({
     queryKey: getListMyOrdersQueryKey(),
     queryFn: () => customFetch<Order[]>("/api/orders/me"),
@@ -543,6 +557,30 @@ export function OperationsCommerce() {
       ))}
       </section>
       <section className="roco-owner-section" id="orders" aria-labelledby="orders-heading"><h2 id="orders-heading">Manage Orders</h2><p>Review each order before using its existing delivery, cancellation or refund controls.</p>
+      {canVerifyPayment && (
+        <section className="roco-card" id="order-payment-verification" aria-labelledby="order-payment-verification-heading">
+          <h3 id="order-payment-verification-heading">Inspect saved Stripe TEST payment</h3>
+          <p>Read saved evidence for an order, including older orders. This review leaves settlement unchanged.</p>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(paymentLookup.trim())) return;
+            inspectPayment(paymentLookup.trim().toLowerCase());
+          }}>
+            <label className="roco-field">
+              Payment verification order ID
+              <input value={paymentLookup} onChange={(event) => setPaymentLookup(event.target.value)}
+                required pattern="[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+                title="Use the order ID from the receipt or order card" autoCapitalize="none" spellCheck={false} />
+            </label>
+            <button className="roco-button" type="submit">Inspect saved payment</button>
+            {inspectionOrderId && <button className="roco-button" type="button" onClick={() => setInspectionOrderId(null)}>Close inspection</button>}
+          </form>
+          {inspectionOrderId && <section aria-label="Saved payment evidence">
+            <p>Order <span style={{ overflowWrap: "anywhere" }}>{inspectionOrderId}</span></p>
+            <SavedPaymentVerification key={inspectionOrderId} orderId={inspectionOrderId} />
+          </section>}
+        </section>
+      )}
       {orders.data?.length === 0 && <p>No orders to display.</p>}
       {orders.data?.map((o) => (
         <article className="roco-card" key={o.id}>
@@ -552,6 +590,9 @@ export function OperationsCommerce() {
           <p>
             {o.id} · {money(o.totalCents)} · test payment {o.paymentStatus}
           </p>
+          {canVerifyPayment && (o.paymentCollected || o.paymentStatus === "refunded") && (
+            <a href="#order-payment-verification" onClick={() => inspectPayment(o.id)}>Inspect saved payment</a>
+          )}
           <OrderActions order={o} />
           {o.paymentCollected && <PaymentReconciliation orderId={o.id} />}
           {o.status === "delivered" && o.paymentStatus === "succeeded" && (

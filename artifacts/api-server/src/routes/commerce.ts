@@ -2,7 +2,7 @@ import { testPayoutsEnabled } from "../lib/commerce-policy";
 import { requireLaunchServiceArea } from '../lib/municipal-delivery';
 import { requireLaunchPostalCodes, launchArea } from '../lib/delivery-area';
 import { requireTelephoneAcceptance } from "../lib/telephone-confirmation";
-import { requireCustomerAuth } from "../lib/guest-access";
+import { requireCustomerAuth, type GuestRequest } from "../lib/guest-access";
 import { isOwnerDriver } from "../lib/owner-access";
 import { restaurantCapacity } from "../lib/restaurant-availability";
 import { expireReservation } from "../lib/reservation-expiry";
@@ -255,6 +255,7 @@ router.get("/orders/:orderId/payment", requireCustomerAuth, async (req, res) => 
     .from(refundsTable)
     .where(eq(refundsTable.orderId, owned.order.id))
     .limit(1);
+  const guest = Boolean((req as GuestRequest).guestSession);
   res.json({
     testMode: true,
     reservationExpiresAt: owned.order.reservationExpiresAt,
@@ -270,8 +271,15 @@ router.get("/orders/:orderId/payment", requireCustomerAuth, async (req, res) => 
       fundingPolicy: r.fundingPolicy,
       createdAt: r.createdAt,
     })),
-    payment,
-    refund: refund ?? null,
+    payment: guest && payment ? {
+      id: payment.id, orderId: payment.orderId, amountCents: payment.amountCents,
+      currency: payment.currency, status: payment.status, provider: payment.provider,
+      processedAt: payment.processedAt, createdAt: payment.createdAt, updatedAt: payment.updatedAt,
+    } : payment,
+    refund: guest && refund ? {
+      id: refund.id, orderId: refund.orderId, amountCents: refund.amountCents,
+      status: refund.status, reason: refund.reason, createdAt: refund.createdAt,
+    } : refund ?? null,
   });
 });
 router.get("/restaurants/:restaurantId/availability", async (req, res) => {
@@ -590,15 +598,22 @@ router.get(
       .where(eq(financialOperationsTable.orderId, owned.order.id))
       .orderBy(desc(financialOperationsTable.createdAt))
       .limit(30);
-    res.json(
-      rows.map((row) => ({
+    const guest = Boolean((req as GuestRequest).guestSession);
+    res.json(rows.map((row) => {
+      const checkout = row.kind === "checkout";
+      const result = checkout && owned.order.status !== "placed"
+        ? { ...row.result, url: null }
+        : row.result;
+      return {
         ...row,
-        result:
-          row.kind === "checkout" && owned.order.status !== "placed"
-            ? { ...row.result, url: null }
-            : row.result,
-      })),
-    );
+        result: guest && result ? {
+          status: result.status,
+          amount: result.amount,
+          currency: result.currency,
+          ...(checkout ? { url: result.url } : {}),
+        } : result,
+      };
+    }));
   },
 );
 router.post(

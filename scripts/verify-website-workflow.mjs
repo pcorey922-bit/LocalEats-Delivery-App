@@ -255,6 +255,35 @@ try {
     assert.equal(denied.status, 403);
   }
   await admin.goto(origin + '/operations');
+  const inspection = admin.getByRole('region', { name: 'Inspect saved Stripe TEST payment' });
+  const verificationPath = `/api/admin/orders/${order.id}/payment-verification`;
+  const reviewReads = [];
+  const captureReview = request => {
+    if (request.url().includes('/payment-verification') || request.url().includes('/reconcile-payment')) reviewReads.push(request.method());
+  };
+  admin.on('request', captureReview);
+  await admin.locator('#orders article').filter({ hasText: order.id }).getByRole('link', { name: 'Inspect saved payment' }).click();
+  await inspection.getByText('No Stripe TEST payment is saved for this order.').waitFor();
+  await inspection.getByRole('button', { name: 'Close inspection' }).click();
+  await inspection.getByRole('region', { name: 'Saved payment evidence' }).waitFor({ state: 'hidden' });
+  const previewEvidence = route => route.fulfill({ json: {
+    payment: { paymentIntentId: 'pi_browser_fixture', amountCents: 1919, currency: 'USD', status: 'succeeded' },
+    charges: [{
+      chargeId: 'ch_browser_fixture', balanceTransactionId: 'txn_browser_fixture', amountCents: 1919,
+      feeCents: 86, netCents: 1833, currency: 'usd', recordedAt: '2026-11-30T00:00:00Z',
+      feeJournal: { id: 'provider_fee:txn_browser_fixture', amountCents: 86, postedAt: '2026-11-30T00:00:00Z' },
+    }],
+  } });
+  await admin.route(`**${verificationPath}`, previewEvidence);
+  await inspection.getByLabel('Payment verification order ID').fill(order.id);
+  await inspection.getByRole('button', { name: 'Inspect saved payment' }).click();
+  for (const text of ['pi_browser_fixture', 'ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
+    await inspection.getByText(text, { exact: true }).waitFor();
+  }
+  assert.deepEqual(reviewReads, ['GET', 'GET']);
+  await admin.unroute(`**${verificationPath}`, previewEvidence);
+  admin.off('request', captureReview);
+  await inspection.getByRole('button', { name: 'Close inspection' }).click();
   await admin.getByText('Test payouts are disabled. Earnings remain recorded; no transfers can be started.', {exact:true}).waitFor();
   await admin.getByRole('button', {name:'Transfer test earnings',exact:true}).first().waitFor();
   for(const button of await admin.getByRole('button', {name:'Transfer test earnings',exact:true}).all()) assert.equal(await button.isDisabled(),true);

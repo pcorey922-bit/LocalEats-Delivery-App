@@ -1,3 +1,37 @@
+# November 30 — Owner payment verification
+
+The feature branch contains `fa516dc6fc0331cf51813bd2ff64f7841320b71a`, the
+read-only API regression and historical payment runbook. All three required
+workflows passed, and PR #1 remains an open draft. [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46380295957)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46380302406)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46380302337)
+
+Operations previously exposed a reconciliation action that writes evidence,
+and the existing ledger report required separate lookup. The new Manage Orders
+panel reads the saved Stripe TEST PaymentIntent, any recorded charge and
+balance transaction, and the exact linked fee journal. The owner can start
+from a recent order card or enter an older order ID from its receipt. The API
+requires an existing active administrator on the configured owner allowlist
+and uses a read-only database transaction with no Stripe access.
+
+The guest payment regression reproduced the existing exposure of provider
+references. Guest payment and refund responses now omit them. Guest operation
+responses preserve status and the usable checkout URL while omitting provider
+references from the receipt payload. Existing registered and administrator
+paths retain their prior behavior.
+
+Local validation passed 311 tests with one PostgreSQL-only skip, shared-library,
+API and website typechecks, and both builds. The mobile-width browser workflow
+used a disposable database with simulated Clerk and payments. It opened and
+closed the inspection, displayed fixture references and amounts, and observed
+only GET requests for inspection. The relational test verified the actual
+read-only API and the ledger association on a disposable delivery.
+
+The historical $19.19 TEST order's exact identifier comparison remains open.
+The owner view can show only already recorded charge evidence. Use the
+original Stripe sandbox to confirm the actual charge and balance transaction
+and request separate approval to record settlement. [Owner inspection procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+
 # November 30 — Stripe balance observed and Connect fix verified on GitHub
 
 The owner inspected the actual balance transaction in the original Stripe

@@ -1,3 +1,12 @@
+# November 30 — Owner payment verification
+
+Operations now has a local owner-only inspection panel for recent orders and
+historical orders found by receipt ID. It shows the saved Stripe TEST
+PaymentIntent, recorded charge and balance transaction, and the fee journal
+linked to that balance entry. It reads RoCoEats records through a read-only
+endpoint. Hosted use requires a separately authorized release and owner
+acceptance. [Owner inspection procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+
 # November 30 — Match available Stripe TEST evidence to the historical order
 
 The owner inspected the original Stripe sandbox balance transaction and

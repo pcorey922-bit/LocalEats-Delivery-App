@@ -668,13 +668,31 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const nextInput={name:"Returning guest",email:"returning@example.test",phone:"8655550100",previousLinkSaved:true};
     assert.equal((await guest("/guest/session/next",token,"POST",nextInput)).status,409);
     assert.equal((await guest(`/orders/${order.id}/checkout`,token,"POST")).status,200);
+    const checkoutUrl = "https://checkout.stripe.test/fixture";
+    await db.insert(financialOperationsTable).values({
+      id: `guest-checkout-fixture:${order.id}`, orderId: order.id, kind: "checkout",
+      resourceId: order.id, provider: "stripe_test", payload: {}, state: "succeeded",
+      result: { id: "cs_guest_fixture", paymentId: "pi_guest_fixture", status: "open", url: checkoutUrl },
+    });
+    const operationsPath = `/orders/${order.id}/financial-operations`;
+    const openCheckout = await guest(operationsPath, token);
+    assert.deepEqual(openCheckout.data[0].result, { status: "open", url: checkoutUrl });
+    assert.equal((await guest(`/admin/orders/${order.id}/payment-verification`, token)).status, 401);
     // Provider and identity adapters are simulated here. Production guests cannot invoke the simulator.
     await db.transaction(tx=>recordPayment(tx,order.id,`sandbox_guest_${order.id}`,order.totalCents,"usd"));
-    assert.equal((await guest(`/orders/${order.id}/payment`,token)).data.payment.status,"succeeded");
+    const guestPayment = await guest(`/orders/${order.id}/payment`, token);
+    assert.equal(guestPayment.data.payment.status, "succeeded");
+    assert.equal("providerPaymentId" in guestPayment.data.payment, false);
+    assert.equal("checkoutSessionId" in guestPayment.data.payment, false);
     const support=await guest("/support/cases",token,"POST",{id:randomUUID(),orderId:order.id,category:"delivery",subject:"Guest question",message:"Please confirm the delivery details."});assert.equal(support.status,201);
     assert.equal((await guest("/support/cases",token)).data.length,1);
     assert.equal((await guest(`/orders/${order.id}/cancel`,token,"POST",{reason:"Guest changed plans before acceptance"})).status,200);
     assert.equal((await guest(`/orders/${order.id}`,token)).data.status,"cancelled");
+    const guestRefund = await guest(`/orders/${order.id}/payment`, token);
+    assert.equal(guestRefund.data.refund.status, "succeeded");
+    assert.equal("providerRefundId" in guestRefund.data.refund, false);
+    const closedCheckout = await guest(operationsPath, token);
+    assert.deepEqual(closedCheckout.data.find((entry: { kind: string }) => entry.kind === "checkout").result, { status: "open", url: null });
     const [payment]=await db.select().from(paymentsTable).where(eq(paymentsTable.orderId,order.id));assert.equal(payment.status,"refunded");
     process.env.ROCOEATS_PRIVATE_STAGING="true";
     const next=await guest("/guest/session/next",token,"POST",nextInput);assert.equal(next.status,201);
@@ -4648,6 +4666,36 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const beforeWait = await snapshots();
     const paymentPath = `/orders/${order.id}/payment`;
     const balancesPath = `/admin/orders/${order.id}/provider-balances`;
+    const verificationPath = `/admin/orders/${order.id}/payment-verification`;
+    const missingProfile = randomUUID();
+    async function inspectWithOwners(owners: string, user: string | null, path = verificationPath) {
+      const previous = process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+      process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = owners;
+      try {
+        const response = await fetch(`${origin}/api${path}`, {
+          headers: user ? { "x-test-user": user } : {},
+        });
+        return { status: response.status, cache: response.headers.get("cache-control"), data: await response.json() };
+      } finally {
+        if (previous === undefined) delete process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+        else process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = previous;
+      }
+    }
+    assert.equal((await inspectWithOwners(ids.admin, null)).status, 401);
+    assert.equal((await inspectWithOwners(ids.admin, ids.customer)).status, 403);
+    assert.equal((await inspectWithOwners("", ids.admin)).status, 403);
+    for (const unqualified of [ids.customer, missingProfile]) {
+      assert.equal((await inspectWithOwners(unqualified, unqualified)).status, 403);
+    }
+    assert.equal((await db.select().from(profilesTable).where(eq(profilesTable.clerkUserId, missingProfile))).length, 0);
+    assert.equal((await db.select().from(profilesTable).where(eq(profilesTable.id, ids.customer)))[0].role, "customer");
+    const inspection = await inspectWithOwners(ids.admin, ids.admin);
+    assert.deepEqual(inspection, { status: 200, cache: "no-store", data: {
+      orderId: order.id,
+      payment: { provider: "stripe_test", paymentIntentId: pi, amountCents: order.totalCents, currency: "USD", status: "succeeded" },
+      charges: [],
+    } });
+    assert.equal((await inspectWithOwners(ids.admin, ids.admin, `/admin/orders/${randomUUID()}/payment-verification`)).status, 404);
     const saved = await api(paymentPath, ids.admin);
     assert.equal(saved.status, 200);
     assert.equal(saved.data.payment.orderId, order.id);
@@ -4698,6 +4746,15 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal(recovered.data[0].currency, proof.balance.currency);
     assert.equal((await api(balancesPath, ids.customer)).status, 403);
     assert.equal((await api(balancesPath, null)).status, 401);
+    const inspectedCharge = await inspectWithOwners(ids.admin, ids.admin);
+    assert.equal(inspectedCharge.status, 200);
+    assert.equal(inspectedCharge.data.payment.paymentIntentId, pi);
+    assert.deepEqual(inspectedCharge.data.charges, [{
+      balanceTransactionId: id, chargeId: ch, amountCents: order.totalCents,
+      feeCents: 100, netCents: order.totalCents - 100, currency: "usd",
+      recordedAt: entries[0].recordedAt.toISOString(),
+      feeJournal: { id: `provider_fee:${id}`, amountCents: 100, postedAt: journals.find(journal => journal.kind === "provider_fee")!.createdAt.toISOString() },
+    }]);
     assert.deepEqual(await snapshots(), afterReconciliation, "Reading recorded evidence must leave financial records intact");
     const ledger = await api(`/admin/ledger?orderId=${order.id}`, ids.admin);
     assert.equal(ledger.status, 200);

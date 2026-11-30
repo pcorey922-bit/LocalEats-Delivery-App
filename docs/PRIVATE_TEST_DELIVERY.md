@@ -471,7 +471,13 @@ closed while gathering evidence.
    Stripe sessions. Sign in to staging as the invited administrator. In
    **Operations → Manage Orders** (`/operations#orders`), locate the historical
    delivered order using its original private order ID or receipt. Check that
-   the saved total is **$19.19 USD**. If needed, open the authenticated same-origin
+   the saved total is **$19.19 USD**. On a revision with the owner inspection
+   panel, select **Inspect saved payment** on the order card or enter its ID in
+   **Inspect saved Stripe TEST payment**. The panel shows the saved
+   PaymentIntent and any recorded charge, balance transaction and fee journal.
+   An empty evidence section means the charge evidence has yet to be recorded
+   in RoCoEats. Use the Stripe sandbox tab to inspect the provider's records.
+   On earlier revisions, open the authenticated same-origin
    `GET /api/orders/<ORDER_ID>/payment` in that browser to read
    `payment.orderId`, `provider`, `providerPaymentId`, `checkoutSessionId`,
    `amountCents`, `currency`, `status` and `processedAt`. Confirm the original
@@ -504,7 +510,8 @@ closed while gathering evidence.
    stop. Leave the original order and its payment intact. In **Operations →
    Payments and Earnings → Operational ledger**, filter by the exact order ID
    and record the balanced trial balance and zero missing payment baselines.
-5. In the same authenticated staging tab, open
+5. In the same authenticated staging tab, check **Fee journal** in the owner
+   panel when the charge is already recorded. On earlier revisions, open
    `GET /api/admin/orders/<ORDER_ID>/provider-balances` with the same order ID.
    This endpoint lists already recorded evidence. If a charge entry exists,
    compare its `id` and `sourceId` against the Stripe balance transaction and

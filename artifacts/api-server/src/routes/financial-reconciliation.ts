@@ -1,14 +1,21 @@
 import { Router } from "express";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
   financialHoldsTable,
+  ledgerLinesTable,
+  ledgerTransactionsTable,
+  ordersTable,
+  paymentsTable,
+  profilesTable,
   providerBalanceEntriesTable,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
-import { requireAuth } from "../middlewares/require-auth";
+import { getAuthenticatedUserId, requireAuth } from "../middlewares/require-auth";
 import { reconcileDispute, reconcilePayment } from "../lib/financial-holds";
+import { CommerceError } from "../lib/commerce-policy";
+import { isConfiguredOwner } from "../lib/owner-access";
 const router = Router(),
   body = z.object({ reason: z.string().trim().min(10).max(1000) }).strict();
 router.get("/admin/financial-holds", requireAuth, async (req, res) => {
@@ -43,6 +50,65 @@ router.post(
     const id = z.string().uuid().parse(req.params.id),
       { reason } = body.parse(req.body);
     res.json(await reconcilePayment(id, p, reason));
+  },
+);
+router.get(
+  "/admin/orders/:id/payment-verification",
+  requireAuth,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const clerkUserId = getAuthenticatedUserId(req);
+    if (!isConfiguredOwner(clerkUserId))
+      throw new CommerceError(403, "Platform owner access is required");
+    const orderId = z.string().uuid().parse(req.params.id);
+    const report = await db.transaction(async (tx) => {
+      // Inspection requires an existing active administrator and cannot bootstrap one.
+      const [owner] = await tx.select({ id: profilesTable.id }).from(profilesTable)
+        .where(and(eq(profilesTable.clerkUserId, clerkUserId), eq(profilesTable.role, "admin"), eq(profilesTable.isActive, true)));
+      if (!owner) throw new CommerceError(403, "Active platform owner access is required");
+
+      const [order] = await tx.select({
+        orderId: ordersTable.id,
+        payment: {
+          provider: paymentsTable.provider,
+          paymentIntentId: paymentsTable.providerPaymentId,
+          amountCents: paymentsTable.amountCents,
+          currency: paymentsTable.currency,
+          status: paymentsTable.status,
+        },
+      }).from(ordersTable)
+        .leftJoin(paymentsTable, and(eq(paymentsTable.orderId, ordersTable.id), eq(paymentsTable.provider, "stripe_test")))
+        .where(eq(ordersTable.id, orderId));
+      if (!order) throw new CommerceError(404, "Order not found");
+
+      const balances = providerBalanceEntriesTable;
+      const journals = ledgerTransactionsTable;
+      const lines = ledgerLinesTable;
+      const charges = order.payment ? await tx.select({
+        balanceTransactionId: balances.id,
+        chargeId: balances.sourceId,
+        amountCents: balances.amountCents,
+        feeCents: balances.feeCents,
+        netCents: balances.netCents,
+        currency: balances.currency,
+        recordedAt: balances.recordedAt,
+        journalId: journals.id,
+        journalPostedAt: journals.createdAt,
+        journalFeeCents: lines.amountCents,
+      }).from(balances)
+        .leftJoin(journals, and(eq(journals.orderId, balances.orderId), eq(journals.kind, "provider_fee"), eq(journals.id, sql`'provider_fee:' || ${balances.id}`)))
+        .leftJoin(lines, and(eq(lines.transactionId, journals.id), eq(lines.account, "provider_fee")))
+        .where(and(eq(balances.orderId, orderId), eq(balances.kind, "charge")))
+        .orderBy(desc(balances.recordedAt), balances.id) : [];
+      return {
+        ...order,
+        charges: charges.map(({ journalId, journalPostedAt, journalFeeCents, ...charge }) => ({
+          ...charge,
+          feeJournal: journalId ? { id: journalId, postedAt: journalPostedAt, amountCents: journalFeeCents } : null,
+        })),
+      };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    res.json(report);
   },
 );
 router.get(

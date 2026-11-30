@@ -1,6 +1,66 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+
+type SavedPaymentEvidence = {
+  payment: { paymentIntentId: string | null; amountCents: number; currency: string; status: string } | null;
+  charges: Array<{
+    chargeId: string;
+    balanceTransactionId: string;
+    amountCents: number;
+    feeCents: number;
+    netCents: number;
+    currency: string;
+    recordedAt: string;
+    feeJournal: { id: string; amountCents: number | null; postedAt: string } | null;
+  }>;
+};
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+export function SavedPaymentVerification({ orderId }: { orderId: string }) {
+  const result = useQuery({
+    queryKey: ["saved-payment-verification", orderId],
+    queryFn: ({ signal }) => customFetch<SavedPaymentEvidence>(
+      `/api/admin/orders/${encodeURIComponent(orderId)}/payment-verification`,
+      { signal },
+    ),
+    gcTime: 0,
+    retry: false,
+  });
+  if (result.isPending) return <p role="status">Loading saved payment evidence…</p>;
+  if (result.isError) return <p role="alert">{result.error.message}</p>;
+  const { payment, charges } = result.data;
+  if (!payment) return <p>No Stripe TEST payment is saved for this order.</p>;
+  return (
+    <div style={{ overflowWrap: "anywhere" }}>
+      <dl>
+        <dt>Stripe PaymentIntent</dt>
+        <dd>{payment.paymentIntentId ? <code>{payment.paymentIntentId}</code> : "No PaymentIntent saved"}</dd>
+        <dt>Order payment</dt>
+        <dd>{usd.format(payment.amountCents / 100)} {payment.currency.toUpperCase()} · {payment.status}</dd>
+      </dl>
+      {charges.length === 0 && <p>No Stripe charge or balance transaction has been recorded for this order.</p>}
+      {charges.map((charge) => (
+        <dl key={charge.balanceTransactionId}>
+          <dt>Stripe charge</dt><dd><code>{charge.chargeId}</code></dd>
+          <dt>Stripe balance transaction</dt><dd><code>{charge.balanceTransactionId}</code></dd>
+          <dt>Recorded gross, fee and net ({charge.currency.toUpperCase()})</dt>
+          <dd>{usd.format(charge.amountCents / 100)} gross · {usd.format(charge.feeCents / 100)} fee · {usd.format(charge.netCents / 100)} net</dd>
+          <dt>Evidence recorded</dt><dd>{new Date(charge.recordedAt).toLocaleString()}</dd>
+          <dt>Fee journal</dt>
+          <dd>{charge.feeJournal ? <>
+            <code>{charge.feeJournal.id}</code> · {new Date(charge.feeJournal.postedAt).toLocaleString()}
+            {charge.feeJournal.amountCents === null
+              ? " · Fee line missing"
+              : ` · ${usd.format(charge.feeJournal.amountCents / 100)} posted${charge.feeJournal.amountCents === charge.feeCents ? "" : " (differs from recorded fee)"}`}
+          </> : charge.feeCents === 0 ? "No journal needed for a zero fee" : "No fee journal recorded"}</dd>
+        </dl>
+      ))}
+      <p>Use the saved PaymentIntent to verify the charge and balance transaction in the original Stripe TEST sandbox.</p>
+    </div>
+  );
+}
+
 export function PaymentReconciliation({ orderId }: { orderId: string }) {
   const [reason, setReason] = useState("");
   const check = useMutation({
