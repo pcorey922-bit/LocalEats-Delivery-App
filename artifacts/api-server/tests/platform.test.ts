@@ -4646,6 +4646,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       journals: await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id)),
     });
     const beforeWait = await snapshots();
+    const paymentPath = `/orders/${order.id}/payment`;
+    const balancesPath = `/admin/orders/${order.id}/provider-balances`;
+    const saved = await api(paymentPath, ids.admin);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.payment.orderId, order.id);
+    assert.equal(saved.data.payment.provider, "stripe_test");
+    assert.equal(saved.data.payment.providerPaymentId, pi);
+    assert.equal(saved.data.payment.checkoutSessionId, session);
+    assert.equal(saved.data.payment.amountCents, order.totalCents);
+    assert.equal(saved.data.payment.currency, "USD");
+    assert.equal(saved.data.payment.status, "succeeded");
+    assert.equal((await api(paymentPath, ids.other)).status, 403);
+    assert.deepEqual(await api(balancesPath, ids.admin), { status: 200, data: [] });
+    assert.deepEqual(await snapshots(), beforeWait, "Inspecting a paid order must leave settlement open");
+
     for (const revoked of [{ role: "driver" }, { isActive: false }] as const) {
       try {
         await assert.rejects(() => reconcilePayment(order.id, actor, "Reject authorization revoked during provider read", async () => {
@@ -4669,6 +4684,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await reconcilePayment(order.id,actor,'Replay original settled charge evidence',async()=>proof);
     const entries=await db.select().from(providerBalanceEntriesTable).where(eq(providerBalanceEntriesTable.orderId,order.id));assert.equal(entries.length,1);
     const journals=await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id));assert.equal(journals.filter(j=>j.kind==='provider_fee').length,1);
+    const afterReconciliation = await snapshots();
+    const recovered = await api(balancesPath, ids.admin);
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.data.length, 1);
+    assert.equal(recovered.data[0].orderId, order.id);
+    assert.equal(recovered.data[0].id, proof.balance.id);
+    assert.equal(recovered.data[0].sourceId, proof.chargeId);
+    assert.equal(recovered.data[0].kind, "charge");
+    assert.equal(recovered.data[0].amountCents, proof.balance.amountCents);
+    assert.equal(recovered.data[0].feeCents, proof.balance.feeCents);
+    assert.equal(recovered.data[0].netCents, proof.balance.netCents);
+    assert.equal(recovered.data[0].currency, proof.balance.currency);
+    assert.equal((await api(balancesPath, ids.customer)).status, 403);
+    assert.equal((await api(balancesPath, null)).status, 401);
+    assert.deepEqual(await snapshots(), afterReconciliation, "Reading recorded evidence must leave financial records intact");
     const ledger = await api(`/admin/ledger?orderId=${order.id}`, ids.admin);
     assert.equal(ledger.status, 200);
     assert.equal(ledger.data.balanced, true);

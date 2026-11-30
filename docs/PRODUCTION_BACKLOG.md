@@ -1,3 +1,16 @@
+# November 30 — Match available Stripe TEST evidence to the historical order
+
+The owner inspected the original Stripe sandbox balance transaction and
+reported a USD `charge` with 1,919 cents gross, 86 cents fee, 1,833 cents net
+and status `available`. Next, use the owner's authenticated sessions to match
+the saved PaymentIntent to the paid charge and then the charge to the balance
+transaction. Check for already recorded balance entries and verify the
+per-order ledger. Keep settlement open until exact links are confirmed and the
+owner separately authorizes the write. [Read-only Android Chrome procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+
+The Connect provisioning recovery fix `9f5499b` is on the remote feature
+branch with all three required workflows successful. [Engineering checkpoint](ENGINEERING_CHECKPOINT.md#november-30--stripe-balance-observed-and-connect-fix-verified-on-github)
+
 # November 29 — Complete delivery acceptance
 
 The isolated browser workflow completed checkout, restaurant preparation,
@@ -18,11 +31,6 @@ reported real $19.19 TEST delivery on `374477b` remains useful historical eviden
 Actual available fee/net reconciliation for that payment and repeat acceptance
 on the current candidate are open. See the [stage-by-stage checkpoint](ENGINEERING_CHECKPOINT.md#november-29--same-order-delivery-acceptance-and-dispatch-recovery).
 
-Next milestone: authorize the owner to inspect the existing $19.19 Stripe TEST
-balance transaction using the [read-only inspection steps](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment).
-Match order, PaymentIntent, paid charge, and the available USD balance transaction.
-Keep settlement open while evidence is pending, missing or mismatched. Recording
-the exact available fee and net in Operations requires separate approval.
 A repeat delivery requires separate approval for an exact CI-green release and
 one bounded private ordering window. Use the [supervised checklist](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist).
 Current hosted authentication, signed device and wider provider acceptance

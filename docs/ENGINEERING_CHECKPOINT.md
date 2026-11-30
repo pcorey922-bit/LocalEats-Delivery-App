@@ -1,9 +1,15 @@
-# November 29 — Stripe inspection awaiting sign-in and provisioning recovery
+# November 30 — Stripe balance observed and Connect fix verified on GitHub
 
-The owner authorized read-only review of the historical $19.19 TEST payment.
-The Stripe Dashboard reached its sign-in screen. The exact payment, linked
-charge and balance transaction still need verification after owner sign-in.
-Fee, net and availability remain open, and settlement evidence was left intact.
+The owner inspected the actual balance transaction in the original Stripe
+sandbox and reported a charge of 1,919 cents gross, 86 cents fee and 1,833 cents
+net in USD, status `available`. The arithmetic agrees. Staging `/livez`
+responded, while unauthenticated order and admin inbox reads returned 401.
+The saved PaymentIntent, Stripe charge and balance transaction still need an
+exact private comparison for the historical order. The presence of internally
+recorded charge evidence remains unknown. This session made no settlement write.
+Use the [read-only Android Chrome steps](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+to confirm the links and inspect any existing provider balance entries and
+the per-order ledger before requesting approval to record settlement.
 
 An adapter rejection with no error object could interrupt Connect provisioning
 recovery while reading the rejection's status code. A disposable fixture
@@ -12,6 +18,21 @@ outcome and applies the existing retry delay for null or undefined rejection.
 The regression verifies one account on simulated retry. Local validation passed
 311 app/API tests with one PostgreSQL-only skip, shared-library and API
 typechecks, and the API build.
+
+GitHub confirmed the interrupted push reached `feature/rocoeats-launch-readiness`
+at `9f5499b25424290dfa8b171c31d42fe8040e4636`. PR #1 remains an open draft.
+All three required workflows passed.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46237539981)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46237544166)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46237544307)
+
+The disposable delivery fixture now exercises both inspection endpoints. It
+checks that an administrator can read the saved payment reference, that the
+balance endpoint starts empty and later returns the exact recorded charge and
+balance identifiers, and that unauthorized reads are denied. Database snapshots
+verify that the GETs leave payment, order, balance, audit and ledger rows intact.
+Local validation passed 311 tests with one PostgreSQL-only skip, shared-library
+and API typechecks, and the API build.
 
 # November 29 — Same-order delivery acceptance and dispatch recovery
 
@@ -53,14 +74,13 @@ Staging deployment and the supervised window await separate approvals.
 
 The owner reported one real $19.19 Stripe TEST delivery on historical
 `374477b`, with a processed signed webhook, customer-code handoff and a
-balanced operational ledger. Actual available fee/net settlement for that
-order remains open. Start with separately authorized owner inspection of its
-existing Stripe TEST balance transaction. When the exact evidence is available,
-separately authorize recording it against the same order in Operations. For a
-repeat, approve deployment of an exact CI-green revision, verify it with both
-ordering switches closed, and separately authorize one supervised private
-TEST window with invited roles. Close that window immediately after the run
-and verify the gates again. The runbook now specifies the [read-only payment
+balanced operational ledger. Settlement for that order remains open pending
+the exact identifier comparison above and approval to record the evidence in
+Operations. For a repeat, approve deployment of an exact CI-green revision,
+verify it with both ordering switches closed, and separately authorize one
+supervised private TEST window with invited roles. Close that window
+immediately after the run and verify the gates again. The runbook specifies the
+[read-only payment
 inspection](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment) and
 the [supervised single-delivery checklist](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist).
 Inspection matches the saved order and PaymentIntent to the paid charge and

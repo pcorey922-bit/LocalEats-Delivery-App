@@ -460,13 +460,15 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Inspect the existing $19.19 TEST payment
 
-The next owner action is to review the existing payment in the original Stripe
-sandbox after separate authorization for the dashboard inspection. The order
-was reported delivered on November 13 UTC, with a processed signed webhook and
-a balanced operational ledger. This review is read-only. Keep both ordering
-switches closed and leave reconciliation pending while gathering evidence.
+The owner authorized this read-only review and reported the original Stripe
+sandbox balance entry as a `charge` in USD with 1,919 cents gross, 86 cents fee,
+1,833 cents net and status `available`. The order was reported delivered on
+November 13 UTC, with a processed signed webhook and a balanced operational
+ledger. The identifier comparison remains open. Keep both ordering switches
+closed while gathering evidence.
 
-1. Sign in to the existing staging service as the invited administrator. In
+1. In Android Chrome, use two tabs for the already authorized staging and
+   Stripe sessions. Sign in to staging as the invited administrator. In
    **Operations → Manage Orders** (`/operations#orders`), locate the historical
    delivered order using its original private order ID or receipt. Check that
    the saved total is **$19.19 USD**. If needed, open the authenticated same-origin
@@ -482,7 +484,8 @@ switches closed and leave reconciliation pending while gathering evidence.
    metadata as a cross-check. Require a succeeded TEST PaymentIntent for the
    exact order with **1,919 USD cents received**, and open its linked paid
    charge (`ch_…`). The charge must reference that PaymentIntent and have the
-   same gross amount and currency. The dollar amount alone cannot identify
+   same gross amount and currency. RoCoEats stores the payment currency as
+   `USD` and Stripe displays `usd`. The dollar amount alone cannot identify
    the payment.
 3. From the charge details, open its linked balance transaction (`txn_…`). If
    Stripe shows the reference separately, open the corresponding entry in
@@ -501,6 +504,15 @@ switches closed and leave reconciliation pending while gathering evidence.
    stop. Leave the original order and its payment intact. In **Operations →
    Payments and Earnings → Operational ledger**, filter by the exact order ID
    and record the balanced trial balance and zero missing payment baselines.
+5. In the same authenticated staging tab, open
+   `GET /api/admin/orders/<ORDER_ID>/provider-balances` with the same order ID.
+   This endpoint lists already recorded evidence. If a charge entry exists,
+   compare its `id` and `sourceId` against the Stripe balance transaction and
+   charge and check currency and gross, fee and net. An empty list means this
+   order has no recorded provider balance entries. Treat access denial as a
+   verification blocker. Report only whether each link matched, whether any
+   charge entry was present, and the amounts and status. Keep full identifiers
+   and screenshots in the owner's private records.
 
 After separate approval to record available evidence, enter a **Review reason**
 of at least ten characters for that same order and select **Reconcile Stripe
