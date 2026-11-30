@@ -1,3 +1,27 @@
+# November 30 — Ledger scope release live on staging
+
+The owner reported Render **Live** for
+`c59c45e7862281bcb4e6d92c588814fe2a248327`, with the existing settings.
+At 5:33 a.m. Eastern, `/livez` confirmed that exact revision and all 23
+post-deployment HTTP checks passed. Dependencies and workers reported ready.
+Private staging remained restricted, public and private TEST ordering were
+closed, and live charges, TEST payouts, webhook payload retention and
+municipal enforcement were disabled. The deployed entry point loaded the
+client bundle containing the applied order label, clear control and response
+scope guard. Anonymous requests to the ledger and owner payment inspection
+returned 401. The hosted Operations route redirected the cloud browser to
+Clerk sign-in. No rollback was indicated by the public checks.
+[Post-deployment HTTP evidence](verification/STAGING_HTTP_2026-11-30_c59c45e.json)
+
+The existing owner session is needed for the protected acceptance. Start
+with the original $19.19 TEST order in the hosted ledger and verify the
+displayed order scope, populated journals, trial balance and missing baseline
+count. Preserve the previously reported **All orders** result and the Stripe
+dashboard's $19.19 gross, $0.86 fee, $18.33 net available and matching
+Description. Those observations remain sufficient for their original scope.
+The hosted per-order result, actual Stripe API source match and reconciliation
+journal are still open. No new payment or reconciliation write was made.
+
 # November 30 — Ledger release candidate and staging handoff
 
 Both Validate runs for `17a1289da059cff6e2533444dd90e17526246cb9` failed in the

@@ -2,9 +2,10 @@
 
 The ledger candidate corrects a missing scope field in the account browser
 fixture and detects unconfirmed scope in the UI. Exact candidate `c59c45e`
-passed all three CI workflows. The manual Render deployment precedes the
-hosted order-specific verification.
-[Release candidate and staging handoff](ENGINEERING_CHECKPOINT.md#november-30--ledger-release-candidate-and-staging-handoff)
+passed all three CI workflows and is now live on staging. All 23 public
+post-deployment checks passed. The hosted order-specific verification and
+Stripe API reconciliation need the existing owner session.
+[Staging evidence](ENGINEERING_CHECKPOINT.md#november-30--ledger-scope-release-live-on-staging)
 
 1. The owner confirmed a balanced trial balance and zero missing payment
    baselines in **All orders**. The order-specific filter appeared unchanged.
