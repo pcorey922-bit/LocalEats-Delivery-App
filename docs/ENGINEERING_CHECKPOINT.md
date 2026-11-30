@@ -1,3 +1,25 @@
+# November 30 — Approved staging revision live
+
+The owner confirmed the Render repository and feature branch matched and
+auto-deploy was off, then manually deployed exactly
+`09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` to the existing staging service.
+Render reported **Deploy live**. At 09:01 UTC, `/livez` independently confirmed
+the full SHA. All 23 read-only staging checks passed. Dependencies were ready,
+private staging was active, and both ordering gates, live charges, TEST
+payouts and webhook retention were off. The owner payment verification route,
+operational-health route and session access route each returned 401 without
+authentication. [Public verification report](verification/STAGING_HTTP_2026-11-30_09ac98d.json)
+
+On this revision, `workerReady: true` requires fresh, non-future database
+heartbeats for both `order-reservations` and `order-timing`, as well as the
+other required workers. Direct protected worker observation, post-deploy push
+status and authenticated owner/non-owner panel acceptance remain pending. The
+previous successful `c07e20053b35a663155d969a27b98dc6999e852e` remains the target
+in the runbook; the owner's post-deploy Render confirmation of the exact
+rollback control is pending. No regression in public checks called for rollback.
+The historical $19.19 TEST payment still requires private identifier matching
+before any separately approved settlement recording.
+
 # November 30 — Android owner-assisted staging preflight
 
 The owner used authenticated Chrome on Android to check staging and Render.

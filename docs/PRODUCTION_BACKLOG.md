@@ -1,3 +1,13 @@
+# November 30 — Staging live, protected acceptance pending
+
+The owner manually deployed `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` and
+the 23 public post-deploy checks passed for the exact SHA. Public and private
+ordering, live charges and TEST payouts remain closed. Next, confirm the named
+order heartbeats and push status in authenticated Operations, verify the owner
+inspection panel and its access control, and confirm Render offers rollback to
+`c07e200`. The historical Stripe identifier comparison and settlement remain
+open. [Post-deploy checkpoint](ENGINEERING_CHECKPOINT.md#november-30--approved-staging-revision-live)
+
 # November 30 — Android owner-assisted staging preflight
 
 The owner confirmed push is disabled, the Finance/Webhooks/Connect queues
