@@ -32,10 +32,10 @@ showed a saved PaymentIntent. It reported no recorded Stripe charge or balance
 transaction and showed no fee journal. The owner kept identifiers private and
 left reconciliation untouched. Hosted authenticated non-owner denial remains
 pending because no invited non-owner account is available. Permissions were
-left unchanged. The previous successful
-`c07e20053b35a663155d969a27b98dc6999e852e` remains the target
-in the runbook; the owner's post-deploy Render confirmation of the exact
-rollback control is pending. No regression in public checks called for rollback.
+left unchanged. After deployment, the owner verified in Render that the
+previous successful `c07e20053b35a663155d969a27b98dc6999e852e` has a visible,
+enabled **Rollback** button and left it untouched. No regression in public
+checks called for rollback.
 The historical $19.19 TEST payment still requires private identifier matching
 before any separately approved settlement recording.
 

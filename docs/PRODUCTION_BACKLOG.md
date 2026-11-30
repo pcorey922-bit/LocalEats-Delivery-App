@@ -7,9 +7,10 @@ recent progress for both named order workers and the other current types, with
 push sending disabled. The authenticated owner inspection passed on Android:
 the $19.19 order showed a saved PaymentIntent and no recorded charge, balance
 transaction or fee journal. Hosted non-owner denial remains pending because
-no invited non-owner account is available. Permissions are unchanged. Next,
-confirm Render offers rollback to `c07e200`. The historical Stripe identifier comparison and settlement remain
-open. [Post-deploy checkpoint](ENGINEERING_CHECKPOINT.md#november-30--approved-staging-revision-live)
+no invited non-owner account is available. Permissions are unchanged. The
+owner confirmed Render offers rollback to `c07e200` and left the control
+untouched. Next, match the historical Stripe identifiers privately. Settlement
+remains open and requires separate approval. [Post-deploy checkpoint](ENGINEERING_CHECKPOINT.md#november-30--approved-staging-revision-live)
 
 # November 30 — Android owner-assisted staging preflight
 
