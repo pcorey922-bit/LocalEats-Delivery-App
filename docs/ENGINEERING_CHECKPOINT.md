@@ -12,8 +12,21 @@ authentication. [Public verification report](verification/STAGING_HTTP_2026-11-3
 
 On this revision, `workerReady: true` requires fresh, non-future database
 heartbeats for both `order-reservations` and `order-timing`, as well as the
-other required workers. Direct protected worker observation, post-deploy push
-status and authenticated owner/non-owner panel acceptance remain pending. The
+other required workers. In authenticated Operations at 4:02:47 AM as displayed,
+the owner confirmed recent progress for all seven current worker types. Both
+order worker heartbeats were timestamped 4:02:43 AM. Finance showed one
+`succeeded` job and Webhooks one `processed` event. Push sending, TEST payouts
+and processed checkout payload retention were disabled. Android push credentials
+were locally valid with provider delivery unverified. iOS sandbox push showed
+configuration required. The owner changed no controls.
+
+Worker IDs include a new process instance ID at startup, so stale rows from
+earlier processes are expected after deploys or restarts. Operations shows
+individual rows, including historical records, while readiness evaluates fresh
+records by required worker type. Maintenance prunes individual heartbeats more
+than one day old. The reported older rows are consistent with that behavior.
+
+Authenticated owner and non-owner panel acceptance remains pending. The
 previous successful `c07e20053b35a663155d969a27b98dc6999e852e` remains the target
 in the runbook; the owner's post-deploy Render confirmation of the exact
 rollback control is pending. No regression in public checks called for rollback.
