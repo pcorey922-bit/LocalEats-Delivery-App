@@ -900,6 +900,14 @@ async function applyResult(
     providerId: result.id ?? null,
   });
 }
+function providerOperationOutcome(status: string) {
+  if (status === "pending" || status === "requires_action")
+    return { state: "pending" as const, errorCode: null, completedAt: null };
+  if (status === "failed" || status === "canceled")
+    return { state: "failed" as const, errorCode: "PROVIDER_REJECTED", completedAt: new Date() };
+  return { state: "succeeded" as const, errorCode: null, completedAt: new Date() };
+}
+
 export async function processFinancialOperation(
   execute: (
     job: FinancialOperation,
@@ -927,18 +935,14 @@ export async function processFinancialOperation(
       )
         return;
       await applyResult(tx, current, result);
-      const pending = ["pending", "requires_action"].includes(result.status);
-      const failed = ["failed", "canceled"].includes(result.status);
       await tx
         .update(operations)
         .set({
-          state: pending ? "pending" : failed ? "failed" : "succeeded",
+          ...providerOperationOutcome(result.status),
           result: { ...result },
-          errorCode: failed ? "PROVIDER_REJECTED" : null,
           leaseToken: null,
           leaseExpiresAt: null,
           nextAttemptAt: new Date((await databaseNow(tx)).getTime() + 30000),
-          completedAt: pending ? null : new Date(),
         })
         .where(eq(operations.id, job.id));
     });
@@ -1146,17 +1150,10 @@ export async function reconcileFinancialOperation(
     const [updated] = await tx
       .update(operations)
       .set({
-        state:
-          receipt.status === "pending"
-            ? "pending"
-            : receipt.status === "failed"
-              ? "failed"
-              : "succeeded",
+        ...providerOperationOutcome(receipt.status),
         result: { ...receipt },
-        errorCode: null,
         leaseToken: null,
         leaseExpiresAt: null,
-        completedAt: receipt.status === "pending" ? null : new Date(),
         nextAttemptAt: new Date((await databaseNow(tx)).getTime() + 30000),
       })
       .where(eq(operations.id, id))

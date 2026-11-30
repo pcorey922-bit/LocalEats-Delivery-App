@@ -4553,8 +4553,14 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
         }), (error: any) => error?.status === 403);
       } finally { await db.update(profilesTable).set({ role: actor.role }).where(eq(profilesTable.id, actor.id)); }
       assert.equal((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id,heldJobId)))[0].state, 'processing');
-      await reconcileFinancialOperation(heldJobId,actor,async job=>{assert.equal(job.id,heldJobId);return {id:`re_after_hold_${request.id}`,status:'pending'};});
-      assert.equal((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id,heldJobId)))[0].state,'pending');
+      const recovered = await reconcileFinancialOperation(heldJobId, actor, async job => {
+        assert.equal(job.id, heldJobId);
+        return { id: `re_after_hold_${request.id}`, status: "requires_action" };
+      });
+      assert.equal(recovered.state, "pending");
+      assert.equal(recovered.completedAt, null);
+      assert.equal((await db.select().from(partialRefundsTable)
+        .where(eq(partialRefundsTable.id, request.id)))[0].status, "requires_action");
       assert.equal((await db.select().from(financialHoldsTable).where(eq(financialHoldsTable.id,holdId)))[0].active,true);
 
       let release!:()=>void,started!:()=>void;const gate=new Promise<void>(r=>release=r),reading=new Promise<void>(r=>started=r);
@@ -4578,6 +4584,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const journals=await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id));assert.equal(journals.filter(j=>j.kind==='dispute').length,2);
       const id=`partial_refund:${request.id}`;await db.update(financialOperationsTable).set({createdAt:new Date(0),nextAttemptAt:new Date(0)}).where(eq(financialOperationsTable.id,id));
       await processFinancialOperation(async job=>{assert.equal(job.id,id);return{id:`re_after_hold_${request.id}`,status:'succeeded'};});assert.equal((await db.select().from(partialRefundsTable).where(eq(partialRefundsTable.id,request.id)))[0].status,'succeeded');
+      const canceledRequest = { ...request, id: randomUUID() };
+      assert.equal((await api(path, ids.admin, "POST", canceledRequest)).status, 202);
+      const cancelJobId = `partial_refund:${canceledRequest.id}`;
+      await db.update(financialOperationsTable).set({ state: "reconciliation" })
+        .where(eq(financialOperationsTable.id, cancelJobId));
+      const canceled = await reconcileFinancialOperation(cancelJobId, actor, async () => ({
+        id: `re_canceled_${canceledRequest.id}`, status: "canceled",
+      }));
+      assert.equal(canceled.state, "failed");
+      assert.equal(canceled.errorCode, "PROVIDER_REJECTED");
+      assert.ok(canceled.completedAt);
+      assert.equal((await db.select().from(partialRefundsTable)
+        .where(eq(partialRefundsTable.id, canceledRequest.id)))[0].status, "canceled");
+      assert.equal((await db.select().from(ledgerTransactionsTable)
+        .where(eq(ledgerTransactionsTable.id, cancelJobId))).length, 0);
     }finally{process.env.PAYMENT_PROVIDER='sandbox';delete process.env.STRIPE_SECRET_KEY;delete process.env.STRIPE_WEBHOOK_SECRET;await api('/driver/availability',driver,'PUT',{available:false});}
   });
   await t.test("signed fixture payment through dispatch and delivery reconciles exact immutable charge evidence", async () => {

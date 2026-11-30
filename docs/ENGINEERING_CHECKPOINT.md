@@ -1,3 +1,22 @@
+# November 30 — Refund recovery outcome and native acceptance runs
+
+Manual recovery previously marked provider `requires_action` and `canceled`
+refund outcomes as successful operations. Worker and manual recovery now use
+the same outcome handling. Action-required refunds remain pending and can be
+polled using the existing refund ID. Canceled refunds are failed operations
+with a provider rejection code, without a refund journal. The disposable
+dispute/recovery fixture covers both paths. All 312 local app and API tests
+passed with one PostgreSQL-only skip. API typecheck and production build
+passed. The exact new commit needs its own GitHub results.
+
+An Android 15 emulator run was started for each existing configured,
+owner-signed APK, Customer257 and Driver258. A separate configured iOS
+simulator run was started for the customer and driver apps. These are
+signed-out install and launch exercises. Physical checks, provider delivery
+and iOS device signing remain open. Inspect the workflow conclusions and
+artifacts before claiming results.
+[Native acceptance runs](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/workflows/native-validation.yml)
+
 # November 30 — Stripe TEST read-only preview and APNs readiness
 
 Staging remains on `c59c45e7862281bcb4e6d92c588814fe2a248327`. The hosted
@@ -28,7 +47,8 @@ device receipt.
 Local validation passed 312 app and API tests with one PostgreSQL-only skip,
 the website and API production builds and typechecks, and the browser delivery
 workflow. The browser preview used provider fixtures. The new commit requires
-its own GitHub CI results before staging deployment.
+its own GitHub CI results before staging deployment. It was saved as
+`7251f22f2ac958fb2cb3d7210f4ffaffb84d7c84`.
 
 Owner acceptance remains grouped. In the existing authenticated Operations
 session, verify the hosted order-specific ledger once. After a separately

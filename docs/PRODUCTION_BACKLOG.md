@@ -1,5 +1,10 @@
 # November 30 — Active owner handoff blockers
 
+Manual refund recovery now preserves action-required and canceled outcomes.
+Configured Android and iOS simulator runs are underway. Physical notification
+receipt and signed iOS device acceptance remain external.
+[Refund and native acceptance checkpoint](ENGINEERING_CHECKPOINT.md#november-30--refund-recovery-outcome-and-native-acceptance-runs)
+
 The branch adds an owner-only Stripe API preview without a financial write,
 replay-safe reconciliation auditing and local iOS sandbox credential validation.
 The preview requires a future approved staging deployment. The current hosted
