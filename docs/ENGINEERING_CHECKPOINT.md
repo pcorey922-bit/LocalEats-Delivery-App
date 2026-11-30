@@ -11,7 +11,7 @@ Signing and Android emulator jobs were skipped on this run.
 
 | Area | Continuation |
 | --- | --- |
-| Existing Stripe TEST payment | The owner reported that the linked balance transaction's **Description** exactly matches the charge ID and Stripe shows $19.19 gross, $0.86 fee and $18.33 net available. The dashboard did not display **Source**. The deployed reconciliation action verifies the API's actual source before recording. Next check the current per-order ledger on the laptop, then obtain separate approval to record the available balance. |
+| Existing Stripe TEST payment | The owner reported that the linked balance transaction's **Description** exactly matches the charge ID and Stripe shows $19.19 gross, $0.86 fee and $18.33 net available. The dashboard did not display **Source**. The owner confirmed a balanced trial balance and zero missing payment baselines in the **All orders** view. The order-specific filter appeared unchanged after submission. Hosted per-order evidence and Stripe API reconciliation remain unverified. |
 | Existing Render staging deployment | Preserve the completed `09ac98d` checks, including the verified rollback target and the protected worker, queue and push observations below. Hosted authenticated non-owner denial still needs an invited non-owner session. |
 | Website acceptance | Preserve the passed owner inspection and the local browser delivery evidence. Hosted provider and role acceptance beyond the recorded scope remain open. |
 | Android and push | Preserve the scoped Customer208 and Driver240 physical results. Android OAuth succeeded earlier. FCM validation and actual physical receipt remain open. The protected push gate was off at the last owner check. |
@@ -80,7 +80,24 @@ transaction and reported that its **Description** exactly matched the charge
 ID. The dashboard did not display a separate **Source** field. The actual API
 source link is still unverified. All identifiers are kept private.
 
-Resume at the current order-filtered ledger baseline. On deployed `09ac98d`,
+On the laptop, the owner confirmed **Trial balance is balanced** and
+**Missing payment baselines: 0** in the **All orders** view. Submitting the
+existing order ID appeared to leave the page unchanged, so the owner could
+not confirm the applied scope. Preserve these results as all-orders evidence.
+The hosted order-specific ledger and actual Stripe API source remain unverified.
+
+The disposable browser test reproduced the ambiguity on the deployed ledger
+implementation. The filter made an authenticated GET for the selected order
+and the API echoed that scope. The fixture had one journal-bearing order, so
+the balances and journals were identical in both views. The pre-fix browser
+assertion failed because the report never displayed the applied order. The
+fix displays the scope returned by the API, adds a clear control and omits a
+balanced verdict for empty reports. Local Chromium verified selection and
+scope on desktop and phone widths, an empty order, and clearing to all orders.
+The production website build and website typecheck passed. This is local
+fixture evidence for a future staging deployment.
+
+On deployed `09ac98d`,
 the reconciliation action retrieves the charge and balance transaction linked
 from the saved TEST PaymentIntent and rejects a missing or mismatched API
 `source` before any balance entry, fee journal or audit record is written.

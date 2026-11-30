@@ -6,6 +6,7 @@ type Report = {
   currency: string;
   notice: string;
   missingPaymentBaselines: string;
+  scope: { orderId: string | null };
   nextCursor: string | null;
   balances: Array<{
     account: string;
@@ -42,11 +43,14 @@ export function LedgerReport() {
         `/api/admin/ledger?limit=20${filter ? `&orderId=${encodeURIComponent(filter)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
       ),
   });
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFilter(String(new FormData(event.currentTarget).get("orderId")).trim());
+  const applyFilter = (orderId: string) => {
+    setFilter(orderId);
     setCursor(null);
     setHistory([]);
+  };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    applyFilter(String(new FormData(event.currentTarget).get("orderId")).trim());
   };
   return (
     <section className="roco-card">
@@ -55,7 +59,7 @@ export function LedgerReport() {
         Immutable journals for test payments, earnings, transfers, refunds and
         recoveries. Positive balances are debits; negative balances are credits.
       </p>
-      <form className="roco-row" onSubmit={submit}>
+      <form className="roco-row" onSubmit={submit} onReset={() => applyFilter("")}>
         <label className="roco-field">
           Filter by order ID
           <input
@@ -64,7 +68,8 @@ export function LedgerReport() {
             placeholder="All orders"
           />
         </label>
-        <button className="roco-button">Apply filter</button>
+        <button type="submit" className="roco-button">Apply filter</button>
+        {filter && <button type="reset" className="roco-button secondary">Clear filter</button>}
         <button
           type="button"
           className="roco-button"
@@ -74,14 +79,24 @@ export function LedgerReport() {
           Refresh
         </button>
       </form>
-      {query.isPending && <p role="status">Loading journals…</p>}
+      {query.isPending && (
+        <p role="status" style={{ overflowWrap: "anywhere" }}>
+          {filter ? <>Loading journals for order <code>{filter}</code>…</> : "Loading journals for all orders…"}
+        </p>
+      )}
       {query.error && <p role="alert">{query.error.message}</p>}
       {query.data && (
         <>
           <p role="status">
-            {query.data.balanced
-              ? "Trial balance is balanced."
-              : "Ledger imbalance requires investigation."}{" "}
+            <span style={{ overflowWrap: "anywhere" }}>
+              {query.data.scope.orderId
+                ? <>Showing journals for order <code>{query.data.scope.orderId}</code>.</>
+                : "Showing journals for all orders."}
+            </span>
+            <br />
+            {query.data.balances.length > 0 && (
+              <>{query.data.balanced ? "Trial balance is balanced." : "Ledger imbalance requires investigation."}{" "}</>
+            )}
             Missing payment baselines: {query.data.missingPaymentBaselines}.
           </p>
           <p>{query.data.notice}</p>

@@ -1,7 +1,9 @@
 # November 30 — Active owner handoff blockers
 
-1. On the owner's Windows laptop, confirm the current order-filtered ledger
-   for the existing $19.19 Stripe TEST payment. The linked Stripe balance
+1. The owner confirmed a balanced trial balance and zero missing payment
+   baselines in **All orders**. The order-specific filter appeared unchanged.
+   The existing $19.19 Stripe TEST payment's per-order ledger remains unverified.
+   The linked Stripe balance
    transaction showed a matching description and $18.33 net available, with
    no separate Source field displayed. Obtain approval to record the existing
    charge. The deployed reconciliation verifies the actual API source.

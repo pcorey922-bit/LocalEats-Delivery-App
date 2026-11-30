@@ -280,9 +280,51 @@ try {
   await inspection.getByRole('button', { name: 'Inspect saved payment' }).click();
   await inspection.getByText('No Stripe charge or balance transaction has been recorded for this order.').waitFor();
   assert.deepEqual(reviewReads, ['GET', 'GET']);
-  await admin.getByLabel('Filter by order ID', { exact: true }).fill(order.id);
-  await admin.getByRole('button', { name: 'Apply filter', exact: true }).click();
-  await admin.getByText(/Trial balance is balanced/).waitFor();
+  const mobileViewport = admin.viewportSize();
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  const ledgerPanel = admin.getByRole('heading', { name: 'Operational ledger' }).locator('..');
+  const orderFilter = ledgerPanel.getByLabel('Filter by order ID', { exact: true });
+  const waitForLedger = orderId => admin.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/admin/ledger' && url.searchParams.get('orderId') === orderId;
+  });
+  const applyLedgerFilter = async orderId => {
+    await orderFilter.fill(orderId);
+    const reply = waitForLedger(orderId);
+    await ledgerPanel.getByRole('button', { name: 'Apply filter', exact: true }).click();
+    return reply;
+  };
+  const allOrders = await api('admin', '/admin/ledger?limit=20');
+  assert.ok(allOrders.journals.length > 0);
+  assert.ok(allOrders.journals.every(journal => journal.orderId === order.id));
+  const filteredLedger = await applyLedgerFilter(order.id);
+  assert.ok(filteredLedger.ok());
+  const filtered = await filteredLedger.json();
+  assert.equal(filtered.scope.orderId, order.id);
+  assert.deepEqual(filtered.journals, allOrders.journals);
+  assert.deepEqual(filtered.balances, allOrders.balances);
+  assert.equal(filtered.missingPaymentBaselines, '0');
+  await ledgerPanel.getByText(/Trial balance is balanced/).waitFor();
+  assert.equal(await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).count(), 1,
+    'The ledger must show the applied order even when the all-orders and filtered results are identical');
+  const unknownOrderId = 'ffffffff-ffff-4fff-afff-ffffffffffff';
+  const emptyLedger = await applyLedgerFilter(unknownOrderId);
+  assert.ok(emptyLedger.ok());
+  assert.equal((await emptyLedger.json()).scope.orderId, unknownOrderId);
+  await ledgerPanel.getByText(`Showing journals for order ${unknownOrderId}.`, { exact: true }).waitFor();
+  await ledgerPanel.getByText('No journals match this filter.', { exact: true }).waitFor();
+  assert.equal(await ledgerPanel.getByText(/Trial balance is balanced/).count(), 0);
+  const clearedLedger = waitForLedger(null);
+  await ledgerPanel.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  const cleared = await clearedLedger;
+  assert.ok(cleared.ok());
+  assert.equal((await cleared.json()).scope.orderId, null);
+  await ledgerPanel.getByText('Showing journals for all orders.', { exact: true }).waitFor();
+  assert.equal(await orderFilter.inputValue(), '');
+  await admin.setViewportSize(mobileViewport);
+  assert.ok((await applyLedgerFilter(order.id)).ok());
+  await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();
+  console.log('PASS: operational ledger confirms the server-applied order scope at desktop and phone widths, handles an empty order, and clears back to all orders.');
   const reconciliationPath = `/api/admin/orders/${order.id}/reconcile-payment`;
   const simulateRecording = route => {
     assert.equal(route.request().method(), 'POST');
@@ -291,10 +333,7 @@ try {
     return route.fulfill({ json: { feeCents: 86, netCents: 1833 } });
   };
   await admin.route(`**${reconciliationPath}`, simulateRecording);
-  const refreshLedger = admin.waitForResponse(response => {
-    const url = new URL(response.url());
-    return url.pathname === '/api/admin/ledger' && url.searchParams.get('orderId') === order.id;
-  });
+  const refreshLedger = waitForLedger(order.id);
   const orderCard = admin.locator('#orders article').filter({ hasText: order.id });
   await orderCard.getByLabel('Review reason', { exact: true }).fill('Verify the fixture charge and fee');
   await orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' }).click();

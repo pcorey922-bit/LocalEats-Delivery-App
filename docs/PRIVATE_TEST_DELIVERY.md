@@ -468,8 +468,9 @@ ledger. The owner subsequently matched the saved PaymentIntent to the paid
 TEST payment and found its charge. The linked balance transaction's
 **Description** matched the charge ID and the dashboard did not display
 **Source**. The deployed reconciliation action can verify the API source
-before recording. Resume at step 4 for the current per-order ledger baseline.
-Keep both ordering switches closed while gathering evidence.
+before recording. The owner confirmed the all-orders ledger was balanced with
+zero missing payment baselines. The hosted order filter still needs distinct
+scope evidence. Keep both ordering switches closed while gathering evidence.
 
 1. On the owner's laptop, use two browser tabs for the authorized staging and
    Stripe sessions. Sign in to staging as the configured owner. In
@@ -515,8 +516,10 @@ Keep both ordering switches closed while gathering evidence.
    indicated availability date and leave the item open until its actual status
    changes. For missing, ambiguous or mismatched evidence, record the gap and
    stop. Leave the original order and its payment intact. In **Operations →
-   Payments and Earnings → Operational ledger**, filter by the exact order ID
-   and record the balanced trial balance and zero missing payment baselines.
+   Payments and Earnings → Operational ledger**, confirm the report shows the
+   exact applied order ID before recording its trial balance and missing
+   payment baselines. The all-orders result and identical totals do not
+   establish which scope was applied.
 5. In the same authenticated staging tab, check **Fee journal** in the owner
    panel when the charge is already recorded. On earlier revisions, open
    `GET /api/admin/orders/<ORDER_ID>/provider-balances` with the same order ID.
