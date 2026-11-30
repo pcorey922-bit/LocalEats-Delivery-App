@@ -1,5 +1,10 @@
 # November 30 — Active owner handoff blockers
 
+The ledger candidate corrects a missing scope field in the account browser
+fixture and detects unconfirmed scope in the UI. Exact candidate CI and the
+manual Render deployment precede the hosted order-specific verification.
+[Release candidate and staging handoff](ENGINEERING_CHECKPOINT.md#november-30--ledger-release-candidate-and-staging-handoff)
+
 1. The owner confirmed a balanced trial balance and zero missing payment
    baselines in **All orders**. The order-specific filter appeared unchanged.
    The existing $19.19 Stripe TEST payment's per-order ledger remains unverified.

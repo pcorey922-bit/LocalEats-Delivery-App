@@ -1,3 +1,44 @@
+# November 30 — Ledger release candidate and staging handoff
+
+Both Validate runs for `17a1289da059cff6e2533444dd90e17526246cb9` failed in the
+account browser fixture. Its ledger response omitted the existing API
+`scope` field, which caused the new report to fail during rendering. The
+fixture now returns the same shape as the API. Operations verifies the
+response matches the requested scope and shows an error if the confirmation
+is absent or mismatched. The local account browser suite and website typecheck
+passed. The candidate needs exact-commit GitHub validation before deployment.
+[Push failure](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398023900)
+· [PR failure](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398035538)
+
+Staging still serves `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`. A fresh
+public preflight passed all 23 read-only checks with dependencies ready.
+The ledger and saved payment inspection each returned 401 to an anonymous
+GET. The release candidate changes only website code, tests and documentation.
+There are no API, database, migration, native-project, Render or Docker
+changes in the candidate. The currently live revision is the rollback
+candidate. The previously recorded Render settings, authenticated worker
+and operating-gate observations remain the protected preflight evidence.
+
+After exact candidate CI passes, use Render's **Manual Deploy → Deploy a
+specific commit** for that SHA. Run the public verifier against the new SHA
+and check **Showing journals for order** for the original order in protected
+Operations. Record the balance and baseline count under that exact scope.
+If separately authorized, run the existing reconciliation once for the same
+order. A matching API source and available balance must be verified before
+the transaction writes. After success, compare the linked evidence and the
+86-cent fee journal, and confirm the order's trial balance remains balanced.
+The existing $19.19 payment is sufficient. No authenticated ledger evidence
+or Stripe API reconciliation was obtained during candidate preparation.
+
+GitHub still retains configured signed Android Customer257 and Driver258
+artifacts through December 25. Keep the prior Customer208 and Driver240
+physical results for their tested scope. FCM validation and physical push
+receipt remain open. iOS signed-device acceptance still needs an existing
+Apple team, signing/provisioning, sandbox APNs inputs and a physical device.
+The pending hosted non-owner denial check requires an invited account.
+[Customer257 artifact](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/45572507792/artifacts/15002014876)
+· [Driver258 artifact](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/45572513366/artifacts/15002144004)
+
 # November 30 — Windows laptop continuation
 
 Resumed from `c2c7f8f601d4028a38980b017a78522b45bcd877` on draft PR #1.

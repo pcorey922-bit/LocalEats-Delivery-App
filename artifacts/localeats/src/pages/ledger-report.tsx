@@ -38,10 +38,16 @@ export function LedgerReport() {
   const [history, setHistory] = useState<Array<string | null>>([]);
   const query = useQuery({
     queryKey: ["admin-ledger", filter, cursor],
-    queryFn: () =>
-      customFetch<Report>(
+    queryFn: async ({ signal }) => {
+      const report = await customFetch<Report>(
         `/api/admin/ledger?limit=20${filter ? `&orderId=${encodeURIComponent(filter)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      ),
+        { signal },
+      );
+      if (report.scope?.orderId !== (filter || null)) {
+        throw new Error("The ledger response did not confirm the requested order filter.");
+      }
+      return report;
+    },
   });
   const applyFilter = (orderId: string) => {
     setFilter(orderId);
