@@ -1,3 +1,15 @@
+# November 30 — Closed-gate staging candidate
+
+Candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` includes the owner payment
+panel, guest privacy fix and accumulated worker and dispatch reliability work.
+All three required CI workflows passed for that SHA.
+The current Render revision is still `c07e20053b35a663155d969a27b98dc6999e852e`.
+Resume with owner approval for the exact closed-gate deployment, confirmation
+of protected push and queue status, and authenticated mobile acceptance. The
+release adds no migrations. A fallback to the existing revision temporarily
+restores its prior guest payment response. Keep settlement and all business
+activation separate. [Release assessment and deployment procedure](ENGINEERING_CHECKPOINT.md#november-30--closed-gate-staging-candidate)
+
 # November 30 — Owner payment verification
 
 Operations now has a local owner-only inspection panel for recent orders and

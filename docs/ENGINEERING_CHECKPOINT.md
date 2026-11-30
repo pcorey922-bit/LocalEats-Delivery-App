@@ -1,3 +1,89 @@
+# November 30 — Closed-gate staging candidate
+
+Candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8` is on
+`feature/rocoeats-launch-readiness`. The current Render revision remains
+`c07e20053b35a663155d969a27b98dc6999e852e`. Its 23 read-only HTTP checks passed,
+including dependency readiness, private staging admission, closed public and
+private ordering, and disabled live charges and TEST payouts. The public
+report cannot verify the protected push setting or authenticated acceptance.
+
+Local validation passed 311 tests with one PostgreSQL-only skip, 18 verifier
+and startup safeguard tests, shared-library/API/website typechecks, both
+builds, the simulated mobile-width delivery and owner inspection workflow,
+and the simulated account and authorization browser suite.
+
+All three required CI workflows passed for the exact candidate, including
+real PostgreSQL tests, backup and restore with ledger guards, packaged migration
+re-run and container startup. Native validation passed its unsigned build checks.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46381700631)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46381709125)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46381709106)
+
+| Area | Release assessment |
+| --- | --- |
+| Database | All migrations, journal metadata, schema definitions and migration startup code are unchanged between the two commits. Both use the same journal through `0029_notification_app_identity`. No migration or data reversal is expected on rollback. |
+| Owner access | Inspection requires Clerk authentication, a currently active administrator profile and a server-configured owner identity. Regression cases deny guests, customers, regular administrators and allowlisted subjects without a qualifying saved profile. The GET has a read-only transaction and no provider call. |
+| Guest privacy | The tests check that guest payment and refund status remain visible, provider identifiers are omitted, and the active checkout URL remains usable. Registered routes retain their existing response. |
+| Owner mobile workflow | The 390px browser workflow verifies selection and receipt-ID lookup, no saved Stripe payment, rendering of fixture references and journal values, and GET-only inspection. Hosted Android Chrome acceptance is pending. |
+| Safeguards | Payment and push configurations, signing checks, and ordering and payout switches are unchanged. Local and staging checks cover the closed gates. Confirm the protected **Provider push sending** card when signed in. |
+| Workers | Tests cover batch drain, claim leases and fencing, Connect retry recovery, independent maintenance and order phases, and database-clock readiness. The candidate needs fresh `order-reservations` and `order-timing` heartbeats in place of `orders`. The existing text columns support both versions. |
+| Website and API | The web and API are built and deployed together. Shared schemas and client packages are unchanged. The new owner GET is additive, the guest UI uses the retained response fields, and the dispatch refresh re-reads current assignment. |
+
+## Owner deployment procedure after separate approval
+
+1. In the existing Render service, confirm auto-deploy is off, its current
+   successful revision is `c07e20053b35a663155d969a27b98dc6999e852e`, and that
+   deploy is selectable as a rollback target. Keep the existing start command,
+   database, identities, credentials, health check, and provider setup. Confirm
+   private staging and Stripe TEST mode, and confirm both ordering switches,
+   payouts, push sending, webhook retention and municipal enforcement are off.
+2. In staging **Operations → System Operations**, verify **Provider push
+   sending** is off and review **Technical work queues and background
+   processing**. Review unfinished orders and pending Finance, Webhooks and
+   Connect provisioning entries. Existing eligible TEST jobs can be resumed
+   by the running workers even with ordering, payouts and push closed. If
+   resumable work or possible checkout expiry is unexpected, defer the release
+   and review it with the owner. Leave diagnostics, retries and reconciliation
+   controls untouched.
+3. Once approved, select **Manual Deploy → Deploy a specific commit** and enter
+   `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`. Wait for **Live**. Check the
+   logs for successful startup and migrations. The existing migration journal
+   should already be current. Investigate any migration error before retrying.
+4. On a phone, open `/livez` to confirm the full revision and `/readyz` to
+   confirm `ready` and `workerReady` are true. Run the read-only verifier with
+   closed ordering and require both `verificationPassed` and
+   `dependenciesReady`, as well as the exact revision.
+
+   ```sh
+   node scripts/verify-staging-http.mjs https://localeats-delivery-app.onrender.com/ 09ac98d7333f1f2e3d7e8b01e962931fcf9904e8
+   ```
+
+5. Allow worker startup and open the protected worker summary. Require fresh
+   `order-reservations` and `order-timing` heartbeats and recheck the closed
+   gates. In Android Chrome, sign in as the configured owner, inspect the
+   historical order by receipt ID and verify that a non-owner session cannot see
+   the panel. Verify any saved references privately. Before settlement, the exact PaymentIntent,
+   charge and balance transaction still require an independent match in the
+   original Stripe TEST sandbox. [Owner procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
+
+## Rollback procedure after separate approval
+
+- Roll back if the exact revision, readiness after worker startup, access or
+  closed-gate checks fail. Capture the revision, observed failure and sanitized
+  logs. In the existing Render service, select the retained successful deploy at
+  `c07e20053b35a663155d969a27b98dc6999e852e` and use **Rollback** after confirming
+  its configuration keeps the gates closed. If the artifact or its configuration
+  is unavailable, use **Deploy a specific commit** with that full SHA and the
+  verified current settings. Leave the database and migration journal intact.
+  A code rollback leaves completed worker actions committed.
+- Repeat the HTTP command with the rollback SHA and require successful checks
+  and ready dependencies. The older version needs a fresh `orders` heartbeat
+  of its own. Recheck protected push status and owner sign-in. Keep the private
+  test window closed. The older build lacks the inspection panel and restores
+  the previous guest response with provider references for existing authorized
+  guest sessions. Treat this as a temporary privacy regression and prioritize
+  restoring the fix if rollback is necessary.
+
 # November 30 — Owner payment verification
 
 The feature branch contains `fa516dc6fc0331cf51813bd2ff64f7841320b71a`, the
