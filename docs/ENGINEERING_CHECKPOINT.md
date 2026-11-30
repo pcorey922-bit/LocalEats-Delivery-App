@@ -1,3 +1,30 @@
+# November 30 — Android owner-assisted staging preflight
+
+The owner used authenticated Chrome on Android to check staging and Render.
+At 3:44 AM as displayed in Operations, push sending, TEST payouts and processed
+checkout payload retention were disabled. At 3:47 AM, Finance showed one
+`succeeded` operation, Webhooks showed one `processed` event, and Connect
+provisioning showed no rows. Manage Orders showed one delivered $19.19 TEST
+order with succeeded payment and no unfinished order. The administrator list
+returns up to 100 orders without a status filter. Reservation expiry requires an
+unpaid eligible order and pending or failed payment. The single delivered order
+does not qualify, and the Finance queue reports no existing expiry job waiting
+to run. The owner-facing data is sufficient for the expiry preflight without
+separate database or provider access.
+
+Render Events showed `c07e20053b35a663155d969a27b98dc6999e852e` as the current
+successful deploy and offered rollback controls on older successful deploys.
+That establishes the retained baseline. Confirm the exact rollback action for
+`c07e200` when a newer deploy makes it a previous revision. The full SHA remains
+the fallback for a specific-commit redeploy.
+
+All 23 public checks passed again at 08:53 UTC. The approved candidate remains
+CI-green and staging remains on `c07e200`. Render service settings still need
+owner confirmation that the source and branch are correct and auto-deploy is
+off. This session has no authenticated Render deployment access. The approved
+manual deployment can be performed from the owner's Chrome after that check.
+No deployment or configuration change occurred.
+
 # November 30 — Approved staging deploy paused at preflight
 
 The owner approved a controlled deploy of

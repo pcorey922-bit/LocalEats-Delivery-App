@@ -1,3 +1,12 @@
+# November 30 — Android owner-assisted staging preflight
+
+The owner confirmed push is disabled, the Finance/Webhooks/Connect queues
+show no resumable work, and the only order is delivered and paid. Render
+retains `c07e200` as the live successful deploy. Confirm the service repository,
+branch and auto-deploy setting in Render, then use the owner's session to deploy
+the approved SHA via the existing manual procedure. Hosted readiness and owner
+panel acceptance remain pending. [Owner-assisted preflight record](ENGINEERING_CHECKPOINT.md#november-30--android-owner-assisted-staging-preflight)
+
 # November 30 — Approved staging deploy paused at preflight
 
 The owner approved the exact staging candidate `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`.
