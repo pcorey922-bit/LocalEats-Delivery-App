@@ -5,10 +5,19 @@ account browser fixture. Its ledger response omitted the existing API
 `scope` field, which caused the new report to fail during rendering. The
 fixture now returns the same shape as the API. Operations verifies the
 response matches the requested scope and shows an error if the confirmation
-is absent or mismatched. The local account browser suite and website typecheck
-passed. The candidate needs exact-commit GitHub validation before deployment.
+is absent or mismatched. The local account browser suite, website workflow
+and website typecheck passed. The exact deployment candidate is
+`c59c45e7862281bcb4e6d92c588814fe2a248327`. Push and PR Validate passed,
+including PostgreSQL recovery, the account and ledger browser tests,
+packaged migrations and container startup. All four native compile jobs
+passed for both customer and driver audiences. Local native privacy,
+staging APK policy, iOS smoke harness and push configuration checks also
+passed. Native signing and physical-device acceptance were outside those jobs.
 [Push failure](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398023900)
 · [PR failure](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398035538)
+[Candidate push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398824095)
+· [Candidate PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398830830)
+· [Candidate native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46398831002)
 
 Staging still serves `09ac98d7333f1f2e3d7e8b01e962931fcf9904e8`. A fresh
 public preflight passed all 23 read-only checks with dependencies ready.
@@ -19,8 +28,8 @@ changes in the candidate. The currently live revision is the rollback
 candidate. The previously recorded Render settings, authenticated worker
 and operating-gate observations remain the protected preflight evidence.
 
-After exact candidate CI passes, use Render's **Manual Deploy → Deploy a
-specific commit** for that SHA. Run the public verifier against the new SHA
+The owner Render session is required to deploy. Use **Manual Deploy → Deploy a
+specific commit** for the exact candidate above. Run the public verifier against the new SHA
 and check **Showing journals for order** for the original order in protected
 Operations. Record the balance and baseline count under that exact scope.
 If separately authorized, run the existing reconciliation once for the same
