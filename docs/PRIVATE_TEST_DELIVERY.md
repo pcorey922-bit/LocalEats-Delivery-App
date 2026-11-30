@@ -465,9 +465,11 @@ sandbox balance entry as a `charge` in USD with 1,919 cents gross, 86 cents fee,
 1,833 cents net and status `available`. The order was reported delivered on
 November 13 UTC, with a processed signed webhook and a balanced operational
 ledger. The owner subsequently matched the saved PaymentIntent to the paid
-TEST payment and found its charge. The exact balance-transaction source match
-is pending. Resume at step 3. Keep both ordering switches closed while
-gathering evidence.
+TEST payment and found its charge. The linked balance transaction's
+**Description** matched the charge ID and the dashboard did not display
+**Source**. The deployed reconciliation action can verify the API source
+before recording. Resume at step 4 for the current per-order ledger baseline.
+Keep both ordering switches closed while gathering evidence.
 
 1. On the owner's laptop, use two browser tabs for the authorized staging and
    Stripe sessions. Sign in to staging as the configured owner. In
@@ -499,12 +501,15 @@ gathering evidence.
    Stripe shows the reference separately, open the corresponding entry in
    **Balances → Transactions** using that exact reference. Record the
    transaction ID, source charge, gross amount, fee, net, currency and current
-   availability status with the observation time. For this charge, require
-   the source to be the linked `ch_…`, gross to be **1,919 USD cents**, fee to
-   be a nonnegative integer number of cents, and `netCents = 1919 − feeCents`.
+   availability status with the observation time. Check the source if the
+   dashboard displays it. For this charge, require gross to be **1,919 USD
+   cents**, fee to be a nonnegative integer number of cents, and
+   `netCents = 1919 − feeCents`.
    Use Stripe's reported fee and net. Keep exact order, session, payment,
    charge and balance transaction references together in private acceptance
-   notes.
+   notes. If the dashboard omits **Source**, preserve the observation and let
+   the approved reconciliation verify the actual API field. A matching
+   **Description** alone is corroborating evidence.
 4. Require Stripe to show the balance entry as **available** before proposing
    settlement evidence for recording. For pending evidence, note Stripe's
    indicated availability date and leave the item open until its actual status
@@ -526,9 +531,11 @@ gathering evidence.
 After separate approval to record available evidence, enter a **Review reason**
 of at least ten characters for that same order and select **Reconcile Stripe
 test charge** in Operations.
-This action reads Stripe and writes an immutable provider balance entry and an
-audit record. A nonzero fee adds one provider-fee journal. Match the recorded
-fee and net to the original Stripe balance transaction and check the order's
+This action checks Stripe's actual balance-transaction source against the paid
+charge linked to the order's saved TEST PaymentIntent. A missing or mismatched
+source blocks the write. On success it writes an immutable provider balance
+entry and an audit record. A nonzero fee adds one provider-fee journal. Match
+the recorded fee and net to the original Stripe balance transaction and check the order's
 ledger report. On staging revision `09ac98d`, reopen the inspection panel and
 use the ledger's **Refresh** button if either view was already open.
 This approval is separate from dashboard inspection, payouts,

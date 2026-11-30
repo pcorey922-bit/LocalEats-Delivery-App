@@ -11,7 +11,7 @@ Signing and Android emulator jobs were skipped on this run.
 
 | Area | Continuation |
 | --- | --- |
-| Existing Stripe TEST payment | From the original Stripe sandbox on the owner's laptop, compare the balance transaction's **Source** with the charge already matched to the RoCoEats payment. Use only the match result in chat. The historical evidence is $19.19 gross, $0.86 fee and $18.33 net. The source match, the current per-order ledger baseline and approval to record the available balance are outstanding. |
+| Existing Stripe TEST payment | The owner reported that the linked balance transaction's **Description** exactly matches the charge ID and Stripe shows $19.19 gross, $0.86 fee and $18.33 net available. The dashboard did not display **Source**. The deployed reconciliation action verifies the API's actual source before recording. Next check the current per-order ledger on the laptop, then obtain separate approval to record the available balance. |
 | Existing Render staging deployment | Preserve the completed `09ac98d` checks, including the verified rollback target and the protected worker, queue and push observations below. Hosted authenticated non-owner denial still needs an invited non-owner session. |
 | Website acceptance | Preserve the passed owner inspection and the local browser delivery evidence. Hosted provider and role acceptance beyond the recorded scope remain open. |
 | Android and push | Preserve the scoped Customer208 and Driver240 physical results. Android OAuth succeeded earlier. FCM validation and actual physical receipt remain open. The protected push gate was off at the last owner check. |
@@ -20,11 +20,14 @@ Signing and Android emulator jobs were skipped on this run.
 Reconciliation in Operations now refreshes the open payment inspection and
 operational ledger after a successful write. Shared library and website
 typechecks, the production website build and the local website workflow
-passed. The browser regression simulates the write and checks both refreshed
-reads. This change is for a future approved release. The existing staging
-revision can verify a recorded result
-by reopening the inspection and using **Refresh** on the ledger. The live
-scope, closed gates and previous acceptance evidence remain documented below.
+passed. All three GitHub workflows passed for `a3055da924187bfb58ceb72b83cc1110affd8db9`.
+The browser regression simulates the write and checks both refreshed reads.
+This change is for a future approved release. On the existing staging revision,
+verify a recorded result by reopening the inspection and using **Refresh** on
+the ledger.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46394842560)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46394850863)
+· [Native validation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46394850728)
 [Laptop inspection procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
 
 # November 30 — Approved staging revision live
@@ -72,16 +75,17 @@ The owner matched the saved RoCoEats PaymentIntent to the successful $19.19 USD
 payment in the original Stripe TEST sandbox and saw the associated charge in
 Workbench. Stripe confirmed 1,919 cents gross, 86 cents processing fee and
 1,833 cents net. The owner previously reported the balance transaction as an
-`available` USD `charge`. The exact source linkage of that balance transaction
-to the associated charge is still pending. All identifiers are kept private.
+`available` USD `charge`. On the laptop, the owner opened the linked balance
+transaction and reported that its **Description** exactly matched the charge
+ID. The dashboard did not display a separate **Source** field. The actual API
+source link is still unverified. All identifiers are kept private.
 
-Resume from the associated charge in the original sandbox. Open its exact
-balance transaction and confirm that the transaction's `source` equals that
-charge ID. The saved PaymentIntent match, successful payment, and fee/net
-amounts have already been checked. Keep settlement open until the exact source
-link is verified and recording is separately approved. No provider balance
-entry or fee journal was recorded. Manual verification paused at the owner's
-request. The deployed revision and closed operational gates were left intact.
+Resume at the current order-filtered ledger baseline. On deployed `09ac98d`,
+the reconciliation action retrieves the charge and balance transaction linked
+from the saved TEST PaymentIntent and rejects a missing or mismatched API
+`source` before any balance entry, fee journal or audit record is written.
+The description is corroborating evidence. The API source check can be completed
+during the separately approved reconciliation. No reconciliation write has occurred.
 
 # November 30 — Android owner-assisted staging preflight
 

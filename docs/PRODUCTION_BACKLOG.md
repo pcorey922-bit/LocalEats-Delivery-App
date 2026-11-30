@@ -1,8 +1,10 @@
 # November 30 — Active owner handoff blockers
 
-1. On the owner's Windows laptop, verify the exact balance-transaction source
-   for the existing $19.19 Stripe TEST payment. Then confirm the current
-   order-filtered ledger and obtain approval to record the existing charge.
+1. On the owner's Windows laptop, confirm the current order-filtered ledger
+   for the existing $19.19 Stripe TEST payment. The linked Stripe balance
+   transaction showed a matching description and $18.33 net available, with
+   no separate Source field displayed. Obtain approval to record the existing
+   charge. The deployed reconciliation verifies the actual API source.
    Keep both ordering gates closed. [Laptop procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
 2. Preserve the completed Render preflight and Android Chrome owner check.
    Verify hosted non-owner denial once an invited account is available.
@@ -28,9 +30,9 @@ no invited non-owner account is available. Permissions are unchanged. The
 owner confirmed Render offers rollback to `c07e200` and left the control
 untouched. The owner matched the saved PaymentIntent to the successful $19.19
 Stripe TEST payment, confirmed the 86-cent fee and 1,833-cent net, and located
-the associated charge. Manual verification paused with the exact balance
-transaction source linkage still open. Resume at that link. Settlement
-recording requires separate approval. [Stripe verification pause point](ENGINEERING_CHECKPOINT.md#stripe-test-verification-pause-point)
+the associated charge. The linked balance transaction's description matched
+the charge ID. Stripe's API source linkage is pending the separately approved
+reconciliation. [Stripe verification pause point](ENGINEERING_CHECKPOINT.md#stripe-test-verification-pause-point)
 
 # November 30 — Android owner-assisted staging preflight
 
