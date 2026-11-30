@@ -1,5 +1,11 @@
 # November 30 — Active owner handoff blockers
 
+The branch adds an owner-only Stripe API preview without a financial write,
+replay-safe reconciliation auditing and local iOS sandbox credential validation.
+The preview requires a future approved staging deployment. The current hosted
+ledger check still requires the existing owner session.
+[Engineering checkpoint](ENGINEERING_CHECKPOINT.md#november-30--stripe-test-read-only-preview-and-apns-readiness)
+
 The ledger candidate corrects a missing scope field in the account browser
 fixture and detects unconfirmed scope in the UI. Exact candidate `c59c45e`
 passed all three CI workflows and is now live on staging. All 23 public
@@ -12,8 +18,8 @@ Stripe API reconciliation need the existing owner session.
    The existing $19.19 Stripe TEST payment's per-order ledger remains unverified.
    The linked Stripe balance
    transaction showed a matching description and $18.33 net available, with
-   no separate Source field displayed. Obtain approval to record the existing
-   charge. The deployed reconciliation verifies the actual API source.
+   no separate Source field displayed. Confirm the actual API source through
+   the read-only preview before obtaining separate approval to record the charge.
    Keep both ordering gates closed. [Laptop procedure](PRIVATE_TEST_DELIVERY.md#inspect-the-existing-1919-test-payment)
 2. Preserve the completed Render preflight and Android Chrome owner check.
    Verify hosted non-owner denial once an invited account is available.

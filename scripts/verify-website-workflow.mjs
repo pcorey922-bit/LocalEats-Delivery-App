@@ -257,9 +257,10 @@ try {
   await admin.goto(origin + '/operations');
   const inspection = admin.getByRole('region', { name: 'Inspect saved Stripe TEST payment' });
   const verificationPath = `/api/admin/orders/${order.id}/payment-verification`;
+  const previewPath = `/api/admin/orders/${order.id}/payment-reconciliation-preview`;
   const reviewReads = [];
   const captureReview = request => {
-    if (request.url().includes('/payment-verification') || request.url().includes('/reconcile-payment')) reviewReads.push(request.method());
+    if ([verificationPath, previewPath, '/reconcile-payment'].some(path => request.url().includes(path))) reviewReads.push(request.method());
   };
   admin.on('request', captureReview);
   await admin.locator('#orders article').filter({ hasText: order.id }).getByRole('link', { name: 'Inspect saved payment' }).click();
@@ -280,6 +281,17 @@ try {
   await inspection.getByRole('button', { name: 'Inspect saved payment' }).click();
   await inspection.getByText('No Stripe charge or balance transaction has been recorded for this order.').waitFor();
   assert.deepEqual(reviewReads, ['GET', 'GET']);
+  const previewProvider = route => route.fulfill({ json: {
+    chargeId: 'ch_browser_fixture', balanceTransactionId: 'txn_browser_fixture',
+    amountCents: 1919, feeCents: 86, netCents: 1833,
+  } });
+  await admin.route(`**${previewPath}`, previewProvider);
+  await inspection.getByRole('button', { name: 'Verify Stripe TEST charge', exact: true }).click();
+  await inspection.getByText('Stripe confirmed the balance transaction source matches the paid charge. The balance is available.').waitFor();
+  await inspection.getByText('Recording these amounts requires separate approval.').waitFor();
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET']);
+  assert.equal(recorded, false);
+  await admin.unroute(`**${previewPath}`, previewProvider);
   const mobileViewport = admin.viewportSize();
   await admin.setViewportSize({ width: 1280, height: 900 });
   const ledgerPanel = admin.getByRole('heading', { name: 'Operational ledger' }).locator('..');
@@ -338,10 +350,12 @@ try {
   await orderCard.getByLabel('Review reason', { exact: true }).fill('Verify the fixture charge and fee');
   await orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' }).click();
   assert.ok((await refreshLedger).ok());
-  for (const text of ['pi_browser_fixture', 'ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
-    await inspection.getByText(text, { exact: true }).waitFor();
+  await inspection.getByText('pi_browser_fixture', { exact: true }).waitFor();
+  const recordedEvidence = inspection.getByText('Recorded gross, fee and net (USD)', { exact: true }).locator('..');
+  for (const text of ['ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
+    await recordedEvidence.getByText(text, { exact: true }).waitFor();
   }
-  assert.deepEqual(reviewReads, ['GET', 'GET', 'POST', 'GET']);
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET', 'POST', 'GET']);
   await admin.unroute(`**${reconciliationPath}`, simulateRecording);
   await admin.unroute(`**${verificationPath}`, previewEvidence);
   admin.off('request', captureReview);

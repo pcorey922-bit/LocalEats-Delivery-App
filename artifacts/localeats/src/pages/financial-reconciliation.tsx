@@ -15,6 +15,13 @@ type SavedPaymentEvidence = {
     feeJournal: { id: string; amountCents: number | null; postedAt: string } | null;
   }>;
 };
+type ChargePreview = {
+  chargeId: string;
+  balanceTransactionId: string;
+  amountCents: number;
+  feeCents: number;
+  netCents: number;
+};
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const savedPaymentKey = (orderId: string) => ["saved-payment-verification", orderId];
 
@@ -27,6 +34,11 @@ export function SavedPaymentVerification({ orderId }: { orderId: string }) {
     ),
     gcTime: 0,
     retry: false,
+  });
+  const preview = useMutation({
+    mutationFn: () => customFetch<ChargePreview>(
+      `/api/admin/orders/${encodeURIComponent(orderId)}/payment-reconciliation-preview`,
+    ),
   });
   if (result.isPending) return <p role="status">Loading saved payment evidence…</p>;
   if (result.isError) return <p role="alert">{result.error.message}</p>;
@@ -57,7 +69,28 @@ export function SavedPaymentVerification({ orderId }: { orderId: string }) {
           </> : charge.feeCents === 0 ? "No journal needed for a zero fee" : "No fee journal recorded"}</dd>
         </dl>
       ))}
-      <p>Use the saved PaymentIntent to verify the charge and balance transaction in the original Stripe TEST sandbox.</p>
+      {payment.paymentIntentId && ["succeeded", "refunded"].includes(payment.status) && (
+        <>
+          <button type="button" className="roco-button secondary"
+            disabled={preview.isPending} onClick={() => preview.mutate()}>
+            Verify Stripe TEST charge
+          </button>
+          {preview.isPending && <p role="status">Verifying the original charge in Stripe TEST…</p>}
+          {preview.isError && <p role="alert">{preview.error.message}</p>}
+          {preview.isSuccess && (
+            <div role="status">
+              <p>Stripe confirmed the balance transaction source matches the paid charge. The balance is available.</p>
+              <dl>
+                <dt>Verified charge</dt><dd><code>{preview.data.chargeId}</code></dd>
+                <dt>Verified balance transaction</dt><dd><code>{preview.data.balanceTransactionId}</code></dd>
+                <dt>Stripe TEST amounts</dt>
+                <dd>{usd.format(preview.data.amountCents / 100)} gross · {usd.format(preview.data.feeCents / 100)} fee · {usd.format(preview.data.netCents / 100)} net</dd>
+              </dl>
+              <p>Recording these amounts requires separate approval.</p>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -13,7 +13,7 @@ import {
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
 import { getAuthenticatedUserId, requireAuth } from "../middlewares/require-auth";
-import { reconcileDispute, reconcilePayment } from "../lib/financial-holds";
+import { inspectOriginalTestCharge, reconcileDispute, reconcilePayment } from "../lib/financial-holds";
 import { CommerceError } from "../lib/commerce-policy";
 import { isConfiguredOwner } from "../lib/owner-access";
 const router = Router(),
@@ -50,6 +50,15 @@ router.post(
     const id = z.string().uuid().parse(req.params.id),
       { reason } = body.parse(req.body);
     res.json(await reconcilePayment(id, p, reason));
+  },
+);
+router.get(
+  "/admin/orders/:id/payment-reconciliation-preview",
+  requireAuth,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const orderId = z.string().uuid().parse(req.params.id);
+    res.json(await inspectOriginalTestCharge(orderId, getAuthenticatedUserId(req)));
   },
 );
 router.get(
@@ -98,7 +107,7 @@ router.get(
       }).from(balances)
         .leftJoin(journals, and(eq(journals.orderId, balances.orderId), eq(journals.kind, "provider_fee"), eq(journals.id, sql`'provider_fee:' || ${balances.id}`)))
         .leftJoin(lines, and(eq(lines.transactionId, journals.id), eq(lines.account, "provider_fee")))
-        .where(and(eq(balances.orderId, orderId), eq(balances.kind, "charge")))
+        .where(and(eq(balances.orderId, orderId), inArray(balances.kind, ["charge", "payment"])))
         .orderBy(desc(balances.recordedAt), balances.id) : [];
       return {
         ...order,

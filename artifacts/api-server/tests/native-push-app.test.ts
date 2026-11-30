@@ -1,8 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
 import { nativePushTopic } from "../src/lib/native-push-app";
+import { apnsCredentials } from "../src/lib/apns-credentials";
+
+test("APNs sandbox readiness requires a local ES256 signing identity", () => {
+  const makeKey = (namedCurve: string) => generateKeyPairSync("ec", { namedCurve }).privateKey
+    .export({ type: "pkcs8", format: "pem" }).toString();
+  const env = {
+    APNS_KEY_ID: "ABCDEFGHIJ",
+    APNS_TEAM_ID: "1234567890",
+    APNS_PRIVATE_KEY: makeKey("prime256v1"),
+  };
+  assert.equal(apnsCredentials(env).status, "locally_valid");
+  assert.equal(apnsCredentials({
+    ...env, APNS_PRIVATE_KEY: env.APNS_PRIVATE_KEY.replaceAll("\n", "\\n"),
+  }).status, "locally_valid");
+  assert.deepEqual(apnsCredentials({ ...env, APNS_TEAM_ID: " " }), { status: "missing" });
+  for (const patch of [
+    { APNS_KEY_ID: "invalid" },
+    { APNS_TEAM_ID: "BAD\nHEADER" },
+    { APNS_PRIVATE_KEY: "invalid" },
+    { APNS_PRIVATE_KEY: makeKey("secp384r1") },
+  ]) assert.deepEqual(apnsCredentials({ ...env, ...patch }), { status: "invalid" });
+});
 test("native push topics admit only the four owned app identities", () => {
   for (const id of [
     "com.rocoeats.app",

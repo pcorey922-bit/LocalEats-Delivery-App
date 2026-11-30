@@ -1,7 +1,7 @@
 import { compactProcessedCheckoutWebhooks } from "../src/lib/webhook-retention";
 import { boundarySha256 } from '../src/data/rockwood/boundary';
 import { ProviderEvidenceError } from '../src/lib/provider-balance-evidence';
-import { reconcileDispute, reconcilePayment } from "../src/lib/financial-holds";
+import { inspectOriginalTestCharge, reconcileDispute, reconcilePayment } from "../src/lib/financial-holds";
 import { processStripeEvent } from "../src/routes/payment-webhook";
 import { processOrderTiming } from "../src/lib/order-timing";
 import { processReservationExpiry } from "../src/lib/reservation-expiry";
@@ -4667,6 +4667,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const paymentPath = `/orders/${order.id}/payment`;
     const balancesPath = `/admin/orders/${order.id}/provider-balances`;
     const verificationPath = `/admin/orders/${order.id}/payment-verification`;
+    const previewPath = `/admin/orders/${order.id}/payment-reconciliation-preview`;
     const missingProfile = randomUUID();
     async function inspectWithOwners(owners: string, user: string | null, path = verificationPath) {
       const previous = process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
@@ -4696,6 +4697,37 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       charges: [],
     } });
     assert.equal((await inspectWithOwners(ids.admin, ids.admin, `/admin/orders/${randomUUID()}/payment-verification`)).status, 404);
+    assert.equal((await inspectWithOwners(ids.admin, null, previewPath)).status, 401);
+    assert.equal((await inspectWithOwners(ids.admin, ids.customer, previewPath)).status, 403);
+    assert.equal((await inspectWithOwners("", ids.admin, previewPath)).status, 403);
+    assert.equal((await inspectWithOwners(missingProfile, missingProfile, previewPath)).status, 403);
+    const previousOwners = process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+    process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = ids.admin;
+    try {
+      const request = await inspectWithOwners(ids.admin, ids.admin, previewPath);
+      assert.equal(request.status, 503, "The real route reaches provider configuration only for the owner");
+      assert.equal(request.cache, "no-store");
+      const preview = await inspectOriginalTestCharge(order.id, ids.admin, async paymentId => {
+        assert.equal(paymentId, pi);
+        return proof;
+      });
+      assert.deepEqual(preview, {
+        orderId: order.id, paymentIntentId: pi, chargeId: ch, balanceTransactionId: id,
+        amountCents: order.totalCents, feeCents: 100, netCents: order.totalCents - 100,
+        currency: "usd", availability: "available",
+      });
+      await assert.rejects(() => inspectOriginalTestCharge(order.id, ids.admin,
+        async () => ({ ...proof, balance: { ...proof.balance, sourceId: "ch_other" } })),
+        (error: any) => error?.status === 409);
+      await assert.rejects(() => inspectOriginalTestCharge(order.id, ids.admin, async () => {
+        delete process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+        return proof;
+      }), (error: any) => error?.status === 403);
+    } finally {
+      if (previousOwners === undefined) delete process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+      else process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = previousOwners;
+    }
+    assert.deepEqual(await snapshots(), beforeWait, "Stripe evidence preview must leave financial records intact");
     const saved = await api(paymentPath, ids.admin);
     assert.equal(saved.status, 200);
     assert.equal(saved.data.payment.orderId, order.id);
@@ -4728,8 +4760,17 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await assert.rejects(() => reconcilePayment(order.id, actor, 'Missing provider evidence leaves records unchanged', async () => { throw new ProviderEvidenceError(code, 'Fixture provider evidence is not ready'); }));
       assert.deepEqual(await snapshots(), beforeWait);
     }
-    const first=await reconcilePayment(order.id,actor,'Verify original settled charge and fees',async()=>proof);assert.equal(first.feeCents,100);assert.equal(first.netCents,order.totalCents-100);
-    await reconcilePayment(order.id,actor,'Replay original settled charge evidence',async()=>proof);
+    const [first, concurrent] = await Promise.all([
+      reconcilePayment(order.id, actor, "Verify original settled charge and fees", async () => proof),
+      reconcilePayment(order.id, actor, "Concurrent retry of the same original charge", async () => proof),
+    ]);
+    assert.equal(first.feeCents, 100);
+    assert.equal(first.netCents, order.totalCents - 100);
+    assert.deepEqual(concurrent, first);
+    const firstReconciliation = await snapshots();
+    assert.equal(firstReconciliation.audits.length, beforeWait.audits.length + 1);
+    assert.deepEqual(await reconcilePayment(order.id,actor,'Replay original settled charge evidence',async()=>proof), first);
+    assert.deepEqual(await snapshots(), firstReconciliation, "Replaying a reconciliation must not append another audit entry");
     const entries=await db.select().from(providerBalanceEntriesTable).where(eq(providerBalanceEntriesTable.orderId,order.id));assert.equal(entries.length,1);
     const journals=await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id));assert.equal(journals.filter(j=>j.kind==='provider_fee').length,1);
     const afterReconciliation = await snapshots();
@@ -4760,10 +4801,17 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal(ledger.status, 200);
     assert.equal(ledger.data.balanced, true);
     assert.equal(Number(ledger.data.missingPaymentBaselines), 0);
+    const feeJournal = ledger.data.journals.find((entry: { kind: string }) => entry.kind === "provider_fee");
+    assert.deepEqual(feeJournal.lines.map(({ account, amountCents }: { account: string; amountCents: number }) => [account, amountCents]),
+      [["platform_cash", -100], ["provider_fee", 100]]);
     const earnings = await db.select().from(payoutsTable).where(eq(payoutsTable.orderId, order.id));
     assert.equal(earnings.length, 2);
     assert.equal(earnings.find((entry) => entry.kind === "driver")?.recipientProfileId, courier);
     await assert.rejects(()=>reconcilePayment(order.id,actor,'Reject conflicting immutable fee evidence',async()=>({...proof,balance:{...proof.balance,feeCents:101,netCents:order.totalCents-101}})));
+    await assert.rejects(() => reconcilePayment(order.id, actor, "Reject a second original charge journal", async () => ({
+      ...proof, balance: { ...proof.balance, id: "txn_conflicting_original" },
+    })), /different original charge balance transaction/);
+    assert.deepEqual(await snapshots(), afterReconciliation);
     await assert.rejects(engine.exec(`UPDATE provider_balance_entries SET fee_cents=1 WHERE id='${id}'`));await assert.rejects(engine.exec(`DELETE FROM provider_balance_entries WHERE id='${id}'`));await assert.rejects(engine.exec('TRUNCATE provider_balance_entries'));
   });
 

@@ -19,6 +19,7 @@ type Health = {
     ios: boolean;
     deliveryEnabled?: boolean;
     androidCredentialStatus?: "missing" | "invalid" | "locally_valid";
+    iosCredentialStatus?: "missing" | "invalid" | "locally_valid";
   };
   testPayoutsEnabled?: boolean;
   webhookRetentionEnabled?: boolean;
@@ -189,9 +190,13 @@ export function OperationalConsole() {
             <article className="roco-readiness-card" data-state="attention">
               <h3>iOS sandbox push</h3>
               <strong>
-                {health.data.pushConfiguration.ios
-                  ? "Configured; device delivery unverified"
-                  : "Configuration required"}
+                {health.data.pushConfiguration.iosCredentialStatus === "invalid"
+                  ? "Credential configuration invalid"
+                  : health.data.pushConfiguration.iosCredentialStatus === "locally_valid"
+                    ? "Credentials locally valid; provider delivery unverified"
+                    : health.data.pushConfiguration.ios
+                      ? "Configured; credential validation not reported by deployed backend"
+                      : "Configuration required"}
               </strong>
               <p>
                 Physical iOS notification delivery requires separate acceptance.

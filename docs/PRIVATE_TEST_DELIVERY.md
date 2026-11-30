@@ -467,8 +467,8 @@ November 13 UTC, with a processed signed webhook and a balanced operational
 ledger. The owner subsequently matched the saved PaymentIntent to the paid
 TEST payment and found its charge. The linked balance transaction's
 **Description** matched the charge ID and the dashboard did not display
-**Source**. The deployed reconciliation action can verify the API source
-before recording. The owner confirmed the all-orders ledger was balanced with
+**Source**. A revision with **Verify Stripe TEST charge** can verify the API
+source without recording. The owner confirmed the all-orders ledger was balanced with
 zero missing payment baselines. The hosted order filter still needs distinct
 scope evidence. Keep both ordering switches closed while gathering evidence.
 
@@ -508,9 +508,11 @@ scope evidence. Keep both ordering switches closed while gathering evidence.
    `netCents = 1919 − feeCents`.
    Use Stripe's reported fee and net. Keep exact order, session, payment,
    charge and balance transaction references together in private acceptance
-   notes. If the dashboard omits **Source**, preserve the observation and let
-   the approved reconciliation verify the actual API field. A matching
-   **Description** alone is corroborating evidence.
+   notes. If the dashboard omits **Source**, preserve the observation and use
+   **Verify Stripe TEST charge** in the owner inspection on a revision with
+   that button. Compare the charge and balance transaction privately, confirm
+   Stripe reports the API source match and available balance, and compare the
+   amounts. A matching **Description** alone is corroborating evidence.
 4. Require Stripe to show the balance entry as **available** before proposing
    settlement evidence for recording. For pending evidence, note Stripe's
    indicated availability date and leave the item open until its actual status
@@ -531,7 +533,8 @@ scope evidence. Keep both ordering switches closed while gathering evidence.
    charge entry was present, and the amounts and status. Keep full identifiers
    and screenshots in the owner's private records.
 
-After separate approval to record available evidence, enter a **Review reason**
+After verifying the actual provider source and receiving separate approval to
+record available evidence, enter a **Review reason**
 of at least ten characters for that same order and select **Reconcile Stripe
 test charge** in Operations.
 This action checks Stripe's actual balance-transaction source against the paid

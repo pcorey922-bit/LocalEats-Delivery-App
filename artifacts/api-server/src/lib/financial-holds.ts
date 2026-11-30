@@ -1,6 +1,6 @@
 import { verifiedBalance, balanceProof, readPaymentEvidence, type BalanceProof, type PaymentProof } from './provider-balance-evidence';
 export { balanceProofSchema, type PaymentProof } from './provider-balance-evidence';
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type Stripe from "stripe";
 import {
   db,
@@ -18,6 +18,7 @@ import { stripeTest } from "./payment-provider";
 import { postJournal, requirePaymentJournal } from "./ledger";
 import { databaseNow } from "./database-clock";
 import { requireLockedAdministrator } from "./transaction-access";
+import { isConfiguredOwner } from "./owner-access";
 export async function requireNoFinancialHold(
   tx: Pick<Transaction, "select">,
   orderId: string,
@@ -153,10 +154,11 @@ export async function recordProviderBalance(
 ) {
   const proof = verifiedBalance(raw),
     { status, ...values } = proof;
-  await tx
+  const [inserted] = await tx
     .insert(providerBalanceEntriesTable)
     .values({ ...values, orderId })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: providerBalanceEntriesTable.id });
   const [saved] = await tx
     .select()
     .from(providerBalanceEntriesTable)
@@ -196,6 +198,7 @@ export async function recordProviderBalance(
         { account: "platform_revenue", amountCents: -proof.amountCents },
       ],
     });
+  return Boolean(inserted);
 }
 export type DisputeProof = {
   id: string;
@@ -311,6 +314,90 @@ export async function reconcileDispute(
 async function readPayment(id: string): Promise<PaymentProof> {
   return readPaymentEvidence(id, stripeTest());
 }
+
+const originalChargeKinds = ["charge", "payment"];
+
+async function requireSavedTestPayment(
+  database: Pick<Transaction, "select">,
+  orderId: string,
+) {
+  const [payment] = await database.select().from(paymentsTable)
+    .where(eq(paymentsTable.orderId, orderId));
+  if (payment?.provider !== "stripe_test" || !payment.providerPaymentId)
+    throw new CommerceError(409, "Recorded Stripe test payment is required");
+  return { ...payment, providerPaymentId: payment.providerPaymentId };
+}
+
+function verifyOriginalCharge(
+  payment: Awaited<ReturnType<typeof requireSavedTestPayment>>,
+  proof: PaymentProof,
+) {
+  if (
+    !["succeeded", "refunded"].includes(payment.status) ||
+    payment.currency.toLowerCase() !== "usd" ||
+    proof.id !== payment.providerPaymentId ||
+    proof.livemode ||
+    proof.status !== "succeeded" ||
+    proof.currency !== "usd" ||
+    proof.amountReceived !== payment.amountCents ||
+    proof.chargeAmount !== payment.amountCents ||
+    !proof.chargePaid ||
+    proof.chargePaymentId !== payment.providerPaymentId ||
+    proof.balance.sourceId !== proof.chargeId ||
+    !originalChargeKinds.includes(proof.balance.kind) ||
+    proof.balance.amountCents !== payment.amountCents ||
+    proof.balance.feeCents < 0
+  )
+    throw new CommerceError(409, "Provider payment, charge or balance evidence does not match");
+  return verifiedBalance(proof.balance);
+}
+
+async function assertOriginalChargeRecordMatches(tx: Transaction, orderId: string, balance: BalanceProof) {
+  const entries = providerBalanceEntriesTable;
+  const [conflict] = await tx.select({ id: entries.id }).from(entries)
+    .where(and(eq(entries.orderId, orderId), inArray(entries.kind, originalChargeKinds), ne(entries.id, balance.id)))
+    .limit(1);
+  if (conflict)
+    throw new CommerceError(409, "A different original charge balance transaction is already recorded for this order");
+}
+
+export async function inspectOriginalTestCharge(
+  orderId: string,
+  clerkUserId: string | null,
+  read: (id: string) => Promise<PaymentProof> = readPayment,
+) {
+  async function assertOwner(database: Pick<Transaction, "select">) {
+    if (!clerkUserId || !isConfiguredOwner(clerkUserId))
+      throw new CommerceError(403, "Platform owner access is required");
+    const [owner] = await database.select({ id: profilesTable.id }).from(profilesTable)
+      .where(and(eq(profilesTable.clerkUserId, clerkUserId), eq(profilesTable.role, "admin"), eq(profilesTable.isActive, true)));
+    if (!owner) throw new CommerceError(403, "Active platform owner access is required");
+  }
+  await assertOwner(db);
+  const observed = await requireSavedTestPayment(db, orderId);
+  const proof = await read(observed.providerPaymentId);
+  return db.transaction(async (tx) => {
+    await assertOwner(tx);
+    const payment = await requireSavedTestPayment(tx, orderId);
+    if (payment.id !== observed.id || payment.providerPaymentId !== observed.providerPaymentId)
+      throw new CommerceError(409, "The saved payment changed during verification");
+    const balance = verifyOriginalCharge(payment, proof);
+    await requirePaymentJournal(tx, orderId);
+    await assertOriginalChargeRecordMatches(tx, orderId, balance);
+    return {
+      orderId,
+      paymentIntentId: proof.id,
+      chargeId: proof.chargeId,
+      balanceTransactionId: balance.id,
+      amountCents: balance.amountCents,
+      feeCents: balance.feeCents,
+      netCents: balance.netCents,
+      currency: balance.currency,
+      availability: balance.status,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
 export async function reconcilePayment(
   orderId: string,
   actor: Profile,
@@ -319,12 +406,7 @@ export async function reconcilePayment(
 ) {
   if (actor.role !== "admin")
     throw new CommerceError(403, "Administrator access required");
-  const [observed] = await db
-    .select()
-    .from(paymentsTable)
-    .where(eq(paymentsTable.orderId, orderId));
-  if (observed?.provider !== "stripe_test" || !observed.providerPaymentId)
-    throw new CommerceError(409, "Recorded Stripe test payment is required");
+  const observed = await requireSavedTestPayment(db, orderId);
   const proof = await read(observed.providerPaymentId);
   return db.transaction(async (tx) => {
     await requireLockedAdministrator(tx, actor.id);
@@ -333,43 +415,26 @@ export async function reconcilePayment(
       .from(ordersTable)
       .where(eq(ordersTable.id, orderId))
       .for("update");
-    const [payment] = await tx
-      .select()
-      .from(paymentsTable)
-      .where(eq(paymentsTable.id, observed.id));
-    if (
-      !payment ||
-      payment.providerPaymentId !== observed.providerPaymentId ||
-      !["succeeded", "refunded"].includes(payment.status) ||
-      proof.id !== payment.providerPaymentId ||
-      proof.livemode ||
-      proof.status !== "succeeded" ||
-      proof.currency !== "usd" ||
-      proof.amountReceived !== payment.amountCents ||
-      proof.chargeAmount !== payment.amountCents ||
-      !proof.chargePaid ||
-      proof.chargePaymentId !== payment.providerPaymentId ||
-      proof.balance.sourceId !== proof.chargeId ||
-      proof.balance.amountCents !== payment.amountCents ||
-      proof.balance.feeCents < 0
-    )
-      throw new CommerceError(
-        409,
-        "Provider payment, charge or balance evidence does not match",
-      );
+    const payment = await requireSavedTestPayment(tx, orderId);
+    if (payment.id !== observed.id || payment.providerPaymentId !== observed.providerPaymentId)
+      throw new CommerceError(409, "The saved payment changed during reconciliation");
+    const balance = verifyOriginalCharge(payment, proof);
     await requirePaymentJournal(tx, orderId);
-    await recordProviderBalance(tx, orderId, proof.balance, "payment_fee");
-    await audit(tx, actor.id, "financial.payment.reconciled", orderId, {
-      balanceId: proof.balance.id,
-      feeCents: proof.balance.feeCents,
-      netCents: proof.balance.netCents,
-      note,
-    });
+    await assertOriginalChargeRecordMatches(tx, orderId, balance);
+    const inserted = await recordProviderBalance(tx, orderId, balance, "payment_fee");
+    if (inserted) {
+      await audit(tx, actor.id, "financial.payment.reconciled", orderId, {
+        balanceId: balance.id,
+        feeCents: balance.feeCents,
+        netCents: balance.netCents,
+        note,
+      });
+    }
     return {
       orderId,
-      balanceId: proof.balance.id,
-      feeCents: proof.balance.feeCents,
-      netCents: proof.balance.netCents,
+      balanceId: balance.id,
+      feeCents: balance.feeCents,
+      netCents: balance.netCents,
     };
   });
 }

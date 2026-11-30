@@ -1,6 +1,6 @@
 import { notificationPushDeadline, pushLifetime, PushExpiredError } from './push-expiry';
 import { databaseNow } from "./database-clock";
-import { createPrivateKey, sign, randomUUID } from "node:crypto";
+import { sign, randomUUID } from "node:crypto";
 import { connect } from "node:http2";
 import { sendFcm, fcmCredentialStatus } from "./fcm";
 import {
@@ -24,16 +24,15 @@ import {
 } from "@workspace/db";
 import { logger } from "./logger";
 import { nativePushTopic } from './native-push-app';
+import { apnsCredentials } from "./apns-credentials";
 export function pushConfiguration() {
   const androidCredentialStatus = fcmCredentialStatus(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const iosCredentialStatus = apnsCredentials().status;
   return {
     android: androidCredentialStatus === 'locally_valid',
     androidCredentialStatus,
-    ios: Boolean(
-      process.env.APNS_PRIVATE_KEY &&
-      process.env.APNS_KEY_ID &&
-      process.env.APNS_TEAM_ID,
-    ),
+    ios: iosCredentialStatus === "locally_valid",
+    iosCredentialStatus,
     testMode: true,
     deliveryEnabled: process.env.ROCOEATS_PUSH_DELIVERY_ENABLED === "true",
   };
@@ -41,16 +40,18 @@ export function pushConfiguration() {
 async function sendApns(token: string, notificationId: string, appId: string, expiresAt?: Date) {
   const lifetime = pushLifetime(expiresAt);
   const topic = nativePushTopic(appId);
+  const credentials = apnsCredentials();
+  if (credentials.status !== "locally_valid") throw new Error("APNs credentials are unavailable");
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(
-    JSON.stringify({ alg: "ES256", kid: process.env.APNS_KEY_ID }),
+    JSON.stringify({ alg: "ES256", kid: credentials.keyId }),
   ).toString("base64url");
   const payload = Buffer.from(
-    JSON.stringify({ iss: process.env.APNS_TEAM_ID, iat: now }),
+    JSON.stringify({ iss: credentials.teamId, iat: now }),
   ).toString("base64url");
   const data = `${header}.${payload}`;
   const signature = sign("sha256", Buffer.from(data), {
-    key: createPrivateKey(process.env.APNS_PRIVATE_KEY!.replace(/\\n/g, "\n")),
+    key: credentials.key,
     dsaEncoding: "ieee-p1363",
   }).toString("base64url");
   // Only APNs sandbox is allowed in this branch. Release APNs remains disabled.

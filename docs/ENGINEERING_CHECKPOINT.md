@@ -1,3 +1,46 @@
+# November 30 — Stripe TEST read-only preview and APNs readiness
+
+Staging remains on `c59c45e7862281bcb4e6d92c588814fe2a248327`. The hosted
+order ledger remains pending the existing owner session. Keep the
+independently verified release evidence below and the owner's prior All
+orders and Stripe dashboard results. No real-provider source match or
+order-specific hosted result has been obtained.
+
+The branch adds **Verify Stripe TEST charge** to the existing owner-only
+payment inspection. It uses an explicit GET and the saved PaymentIntent to
+read the linked charge and balance transaction from Stripe TEST. It requires
+the actual API source to match the charge, available USD balance evidence and
+an existing payment journal. It rechecks the authorized owner and payment
+identity after the provider read. It writes no balance entry, fee journal or
+audit row. The separate reconciliation still rechecks Stripe before writing.
+Concurrent and repeated reconciliation of identical evidence returns the
+same result with one balance entry, one balanced fee journal and one audit
+entry. A different balance transaction for that original charge is rejected.
+No schema changes were required.
+
+The iOS sandbox readiness card now distinguishes missing, invalid and
+locally valid APNs signing credentials. The local check requires a P-256
+private key and structurally valid key and team IDs. The sender uses that
+same validation. The existing disabled sending gate and sandbox host remain
+in place. Local key validation does not establish provider authorization or
+device receipt.
+
+Local validation passed 312 app and API tests with one PostgreSQL-only skip,
+the website and API production builds and typechecks, and the browser delivery
+workflow. The browser preview used provider fixtures. The new commit requires
+its own GitHub CI results before staging deployment.
+
+Owner acceptance remains grouped. In the existing authenticated Operations
+session, verify the hosted order-specific ledger once. After a separately
+approved deployment of this batch, use the read-only Stripe preview to
+confirm the source and the **$19.19 gross, $0.86 fee, $18.33 available net**.
+Obtain separate approval before recording. After recording, use the
+inspection and same order ledger to verify one fee journal, the exact debit
+and credit, and balanced accounting. The replay behavior has a fixture
+regression and does not need a second hosted write. No new payment is needed.
+Keep Android FCM and iOS sandbox provider validation, signing and physical
+receipt grouped with the pending native acceptance below.
+
 # November 30 — Ledger scope release live on staging
 
 The owner reported Render **Live** for
