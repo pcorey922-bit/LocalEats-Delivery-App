@@ -9,8 +9,11 @@ the $19.19 order showed a saved PaymentIntent and no recorded charge, balance
 transaction or fee journal. Hosted non-owner denial remains pending because
 no invited non-owner account is available. Permissions are unchanged. The
 owner confirmed Render offers rollback to `c07e200` and left the control
-untouched. Next, match the historical Stripe identifiers privately. Settlement
-remains open and requires separate approval. [Post-deploy checkpoint](ENGINEERING_CHECKPOINT.md#november-30--approved-staging-revision-live)
+untouched. The owner matched the saved PaymentIntent to the successful $19.19
+Stripe TEST payment, confirmed the 86-cent fee and 1,833-cent net, and located
+the associated charge. Manual verification paused with the exact balance
+transaction source linkage still open. Resume at that link. Settlement
+recording requires separate approval. [Stripe verification pause point](ENGINEERING_CHECKPOINT.md#stripe-test-verification-pause-point)
 
 # November 30 — Android owner-assisted staging preflight
 

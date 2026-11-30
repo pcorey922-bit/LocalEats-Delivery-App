@@ -36,8 +36,23 @@ left unchanged. After deployment, the owner verified in Render that the
 previous successful `c07e20053b35a663155d969a27b98dc6999e852e` has a visible,
 enabled **Rollback** button and left it untouched. No regression in public
 checks called for rollback.
-The historical $19.19 TEST payment still requires private identifier matching
-before any separately approved settlement recording.
+
+## Stripe TEST verification pause point
+
+The owner matched the saved RoCoEats PaymentIntent to the successful $19.19 USD
+payment in the original Stripe TEST sandbox and saw the associated charge in
+Workbench. Stripe confirmed 1,919 cents gross, 86 cents processing fee and
+1,833 cents net. The owner previously reported the balance transaction as an
+`available` USD `charge`. The exact source linkage of that balance transaction
+to the associated charge is still pending. All identifiers are kept private.
+
+Resume from the associated charge in the original sandbox. Open its exact
+balance transaction and confirm that the transaction's `source` equals that
+charge ID. The saved PaymentIntent match, successful payment, and fee/net
+amounts have already been checked. Keep settlement open until the exact source
+link is verified and recording is separately approved. No provider balance
+entry or fee journal was recorded. Manual verification paused at the owner's
+request. The deployed revision and closed operational gates were left intact.
 
 # November 30 — Android owner-assisted staging preflight
 
