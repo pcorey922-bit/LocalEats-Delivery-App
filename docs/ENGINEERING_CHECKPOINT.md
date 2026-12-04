@@ -31,6 +31,16 @@ harness tests, 14 APK policy tests and the website typecheck passed.
 Actual Android fallback and iOS launch acceptance require new runtime
 evidence. The signed Driver258 result remains valid for its tested scope.
 
+The local delivery browser workflow passed with exact Google Maps and Apple
+Maps driving links for the same fixture destination. It did not open a maps
+provider or test operating-system handoff. The Customer emulator harness now
+also returns to Home, checks an authority-bearing URL there and requires a
+positive warm auth return. Use it with the artifact from the signed build
+of `a20d45361ecc9ff2daba2f078a44719671db97a4`. The iOS retest targets that
+same source. Inspect actual results before claiming device acceptance.
+[Signed Customer build](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994206)
+· [Configured iOS retry](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994431)
+
 The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers approved deployment, the existing order ledger, hosted Stripe API
 source verification before any separately approved write, and the remaining
