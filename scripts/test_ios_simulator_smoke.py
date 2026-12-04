@@ -2,9 +2,11 @@ import importlib.util
 import json
 import plistlib
 import struct
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('ios_smoke', Path(__file__).with_name('ios-simulator-smoke.py'))
 smoke = importlib.util.module_from_spec(spec)
@@ -53,11 +55,26 @@ class SmokeTests(unittest.TestCase):
                 report = smoke.run_smoke(self.fixture(root, audience), audience, 'a' * 40, root / 'report', self.runner(calls), pauses.append)
                 self.assertTrue(report['completed'])
                 self.assertEqual(pauses, [35, 35])
+                launches = [args for stage, args in calls if stage.endswith('_launch')]
+                self.assertEqual(launches, [['xcrun', 'simctl', 'launch', DEVICE, report['package']]] * 2)
                 self.assertFalse(report['authenticatedSessionTested'])
                 self.assertFalse(report['physicalDeviceTested'])
                 self.assertFalse(report['financialOperationsPerformed'])
                 self.assertEqual(calls[-1][1], ['xcrun', 'simctl', 'delete', DEVICE])
                 self.assertFalse(any(any(word in args for word in ['openurl', 'privacy', 'push', 'erase', 'all']) for _, args in calls))
+
+    def test_launch_errors_keep_a_safe_classification_without_subprocess_output(self):
+        for failure, reason in [
+            (subprocess.TimeoutExpired('private command', 45, stderr='private output'), 'command_timeout'),
+            (subprocess.CalledProcessError(72, 'private command', stderr='private output'), 'command_exit_72'),
+            (subprocess.CalledProcessError(1, 'private command', stderr='(domain=FBSOpenApplicationServiceErrorDomain, code=1) private output'),
+             'command_exit_1:FBSOpenApplicationServiceErrorDomain:1'),
+            (OSError('private path'), 'command_unavailable'),
+        ]:
+            with patch.object(smoke.subprocess, 'run', side_effect=failure):
+                with self.assertRaises(smoke.SmokeFailure) as caught:
+                    smoke.execute('cold_launch', ['fixture'])
+            self.assertEqual((caught.exception.stage, caught.exception.reason), ('cold_launch', reason))
 
     def test_compiled_safe_area_must_not_retain_old_default(self):
         for ios in [{}, {'contentInset':'never'}]:

@@ -10,7 +10,7 @@ import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 type PushEnrollment = { signal?: AbortSignal; promise: Promise<void>; cancel: () => void };
@@ -19,6 +19,10 @@ let registrationGeneration = 0;
 let cancelTokenRefresh:()=>void=()=>{};
 const optedOutKey='rocoeats-push-opted-out';
 let optedOutInMemory=false;
+const customerAuthReturn = registerPlugin<{
+  consume(): Promise<{ pending: boolean }>;
+  addListener(event: "authReturn", listener: () => void): Promise<PluginListenerHandle>;
+}>("RoCoEatsCustomerAuthReturn");
 export function cancelPushRegistration() { registration?.cancel(); }
 export function registerPush(options: { signal?: AbortSignal } = {}): Promise<void> {
   if (!Capacitor.isNativePlatform()) return Promise.reject(new Error('Mobile push enrollment requires the Android or iOS app. In-app notifications remain available.'));
@@ -264,6 +268,19 @@ export function MobileLifecycle() {
     };
     void retain(App.addListener("appUrlOpen",event=>returnToApp(event.url)));
     void App.getLaunchUrl().then(result=>{if(result&&!disposed)void returnToApp(result.url);}).catch(()=>{});
+    if (Capacitor.getPlatform() === "android" && import.meta.env.VITE_APP_AUDIENCE !== "driver") {
+      const consume = async () => {
+        try {
+          const result = await customerAuthReturn.consume();
+          if (result.pending && !disposed) await returnToApp("rocoeats://auth");
+        } catch {
+          // Earlier Android versions continue to use the standard App bridge.
+        }
+      };
+      const listener = customerAuthReturn.addListener("authReturn", () => void consume());
+      void retain(listener);
+      void listener.then(consume).catch(() => {});
+    }
     void retain(
       PushNotifications.addListener(
         "pushNotificationReceived",

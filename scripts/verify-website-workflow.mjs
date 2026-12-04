@@ -46,7 +46,10 @@ try {
       b.onResolve({ filter: /^\//, namespace: 'native-fixture-core' }, args => ({ path: args.path, namespace: 'file' }));
       b.onLoad({ filter: /.*/, namespace: 'native-fixture-core' }, () => { const source = path.join(root, 'artifacts/localeats/node_modules/@capacitor/core/dist/index.js'); return { loader: 'js', contents: `export * from ${JSON.stringify(source)}; import {Capacitor as original,registerPlugin as originalRegister} from ${JSON.stringify(source)}; export const Capacitor={...original,isNativePlatform:()=>!!window.qaNativeBootstrap,getPlatform:()=>window.qaNativeBootstrap?'android':'web'};
         const nativeState=()=>({isLoaded:true,isSignedIn:!!window.qaUserId&&sessionStorage.getItem('qa-native-signed-out')!=='1',...(window.qaUserId?{userId:window.qaUserId,sessionId:'sess_native_fixture',fullName:'Native fixture'}:{})});
-        export const registerPlugin=(name,implementations)=>name==='RoCoEatsNativeClerk'?{
+        export const registerPlugin=(name,implementations)=>name==='RoCoEatsCustomerAuthReturn'?{
+          consume:async()=>{const pending=window.qaCustomerAuthReturn===true;window.qaCustomerAuthReturn=false;return {pending}},
+          addListener:async(_event,callback)=>{window.qaCustomerAuthReturnListener=callback;return {remove:async()=>{delete window.qaCustomerAuthReturnListener}}}
+        }:name==='RoCoEatsNativeClerk'?{
           getState:async()=>{window.qaNativeSdkReads=(window.qaNativeSdkReads||0)+1;if(window.qaNativeStateFailure)throw Error('Simulated SDK unavailable');return nativeState()},
           getToken:async({expectedPrincipal})=>{if(expectedPrincipal!==window.qaUserId||sessionStorage.getItem('qa-native-signed-out')==='1')throw Error('Simulated native principal changed');return{token:'simulated-native-sdk-token'}},
           signInWithTicket:async()=>{window.qaNativeTicketCalls=(window.qaNativeTicketCalls||0)+1;sessionStorage.removeItem('qa-native-signed-out');return nativeState()},
@@ -94,8 +97,8 @@ try {
   server = await fixture.start(root);
   const { origin } = server, { ids } = fixture;
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
-  async function actor(role) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  async function actor(role, options = {}) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...options });
     await context.addInitScript(id => { window.qaUserId = sessionStorage.getItem('qa-user') || id; window.qaAuthReady = sessionStorage.getItem('qa-pending') !== '1'; }, ids[role] || null);
     await context.route('**/api/**', async route => {
       try {
@@ -182,7 +185,7 @@ try {
   for (const status of ['accepted', 'preparing', 'ready for pickup']) {
     await restaurant.getByRole('button', { name: `Mark ${status}`, exact: true }).click();
   }
-  const driver = await actor('driver');
+  const driver = await actor('driver', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148' });
   await driver.goto(origin + '/driver');
   await driver.getByRole('button', { name: 'Go online', exact: true }).click();
   assert.equal(await driver.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Administrator', exact: true }).count(), 0);
@@ -218,7 +221,14 @@ try {
   await driver.getByRole('button', { name: 'I’m at the restaurant', exact: true }).click();
   await driver.getByRole('button', { name: 'Confirm pickup', exact: true }).click();
   const nav = driver.getByRole('region', { name: 'Navigate to Customer', exact: true });
-  assert.match(await nav.getByRole('link', { name: 'Google Maps' }).getAttribute('href'), /200.*Test.*Delivery/);
+  const google = new URL(await nav.getByRole('link', { name: 'Google Maps' }).getAttribute('href'));
+  const apple = new URL(await nav.getByRole('link', { name: 'Apple Maps' }).getAttribute('href'));
+  assert.equal(google.origin + google.pathname, 'https://www.google.com/maps/dir/');
+  assert.equal(apple.origin + apple.pathname, 'https://maps.apple.com/');
+  assert.equal(google.searchParams.get('destination'), '200 Test Delivery, Rockwood, TN, 37854, USA');
+  assert.equal(apple.searchParams.get('daddr'), google.searchParams.get('destination'));
+  assert.equal(google.searchParams.get('travelmode'), 'driving');
+  assert.equal(apple.searchParams.get('dirflg'), 'd');
   await customer.reload();
   const codeResponse = customer.waitForResponse(r => r.url().endsWith('/delivery-code'));
   await customer.getByRole('button', { name: 'Generate handoff code', exact: true }).click();

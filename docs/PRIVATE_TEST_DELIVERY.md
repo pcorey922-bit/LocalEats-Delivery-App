@@ -458,6 +458,34 @@ Use https://localeats-delivery-app.onrender.com/ with real Clerk sessions and th
 persistent staging database. This procedure must not be replaced with the old demo
 or the component fixtures. Keep live keys, real bank details and paid services out.
 
+## Consolidated owner acceptance
+
+Start once the exact staging candidate and native artifacts have passed
+their automated gates. Keep private staging restricted and both ordering
+switches, live charges, TEST payouts, push sending and geographic
+enforcement disabled.
+
+1. Approve one exact Render revision and deploy it using the existing
+   rollback procedure. Engineering verifies readiness and all public gates.
+2. In one authenticated Operations session, inspect the original $19.19
+   order. Confirm the order-specific ledger scope, populated journals,
+   trial balance and zero missing payment baselines. Use **Verify Stripe TEST
+   charge** to read the actual source and the expected $19.19 gross,
+   $0.86 fee and $18.33 available net. Keep all identifiers private. A
+   separate approval is required before recording once. After recording,
+   inspect the same order for exactly one 86-cent fee journal with opposite
+   cash and fee lines and a balanced trial balance.
+3. For native acceptance, use the exact approved builds and the existing
+   tester identities. Use the remaining evidence gaps in the engineering
+   checkpoint to scope the test. Customer and driver each need device
+   sign-in/session behavior where still unverified. Check Maps routing with
+   a verified fixture destination and background GPS under explicit driver
+   consent. Preserve previously accepted device evidence. The signed iOS
+   exercise needs the existing Apple team and development provisioning.
+4. Keep FCM validation, APNs delivery, and physical receipt separately
+   authorized. Use the existing sandbox identities and controlled notification
+   procedure. The Payments and Earnings checks above use the original order.
+
 ## Inspect the existing $19.19 TEST payment
 
 The owner authorized this read-only review and reported the original Stripe

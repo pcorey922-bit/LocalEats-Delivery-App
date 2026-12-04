@@ -1,3 +1,43 @@
+# December 4 — Native runtime follow-up and staging candidate
+
+Resumed clean at `d94801548a7323cd697b9e79bf7d44164ec7b04d`. Draft PR #1's
+latest fully validated staging candidate is that exact revision. Both
+Validate workflows and unsigned native compilation also passed for the
+earlier Stripe preview and APNs commit `7251f22`. The latest Validate
+evidence includes PostgreSQL tests, recovery, dependency audit, the browser
+delivery workflow and packaged container checks. The candidate has no
+migration, schema, Render or Docker change compared with hosted `c59c45e`.
+December 4 read-only health verification confirmed the exact live `c59c45e`
+revision and 23 passing checks. Preserve that revision as the rollback
+target for a separately approved deployment.
+[Candidate Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403404276)
+· [Candidate push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403392960)
+· [Candidate native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403404177)
+· [Staging evidence](verification/STAGING_HTTP_2026-12-04_c59c45e.json)
+
+| Native evidence reviewed | Result |
+| --- | --- |
+| Signed Driver258 on Android 15 | Actual install, signed-out navigation, restart and no crash passed all 10 checks. [Report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403286341/artifacts/15371831357) |
+| Signed Customer257 on Android 15 | Install, permission defaults, stable home and guest recovery passed. Both cold and warm auth returns stayed on Home. The cold intent was visible and there was no recorded app crash. [Report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403286117/artifacts/15370053491) |
+| Configured iOS simulator, both audiences | Compilation, app identity and installation passed. Both stopped at the cold launch command after the boot-state fallback, before process or UI acceptance. The old report lacks the subprocess failure classification. [Customer report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403286151/artifacts/15371358170) · [Driver report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/46403286151/artifacts/15371402937) |
+
+The Android customer app now has an independent in-memory return signal for
+the fixed auth URL. It feeds the existing route and session guards. The
+customer native browser fixture passes cold and warm fallback navigation
+along with standard bridge routing, interrupted handoff and role checks.
+The iOS harness launches the stopped app directly, allows a bounded cold
+launch and reports a sanitized command failure classification. Eight iOS
+harness tests, 14 APK policy tests and the website typecheck passed.
+Actual Android fallback and iOS launch acceptance require new runtime
+evidence. The signed Driver258 result remains valid for its tested scope.
+
+The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+covers approved deployment, the existing order ledger, hosted Stripe API
+source verification before any separately approved write, and the remaining
+physical Maps, GPS, notification and signed iOS steps. The hosted Stripe
+API evidence is still open. Preserve the owner's dashboard amounts and
+the existing $19.19 payment. No deployment or hosted write occurred.
+
 # November 30 — Refund recovery outcome and native acceptance runs
 
 Manual recovery previously marked provider `requires_action` and `canceled`

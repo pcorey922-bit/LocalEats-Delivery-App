@@ -95,12 +95,29 @@ export async function verifyNativeCustomerStartup({actor,api,origin}) {
  await callback.goto(origin);
  await callback.getByRole('button',{name:'Sign in or create account in browser',exact:true}).waitFor({timeout:5000});
  await callback.close();
+ const fallback = await actor('guest');
+ await fallback.context().addInitScript(() => {
+   window.qaNativeBootstrap = true;
+   window.qaCustomerAuthReturn = true;
+ });
+ await fallback.goto(origin);
+ await fallback.getByRole('button', { name: 'Sign in or create account in browser', exact: true }).waitFor({ timeout: 5000 });
+ assert.equal(await fallback.evaluate(() => window.qaCustomerAuthReturn), false);
+ await fallback.close();
  const warm=await actor('guest');
  await warm.context().addInitScript(()=>{window.qaNativeBootstrap=true;});
  await warm.goto(origin);
  await warm.waitForFunction(()=>typeof window.qaAppListeners?.appUrlOpen==='function');
  await warm.evaluate(()=>window.qaAppListeners.appUrlOpen({url:'rocoeats://orders?role=admin'}));
  await warm.getByText('Browse Restaurants & Menus',{exact:true}).waitFor();
+ await warm.evaluate(() => {
+   window.qaCustomerAuthReturn = true;
+   window.qaCustomerAuthReturnListener();
+ });
+ await warm.getByRole('button',{name:'Sign in or create account in browser',exact:true}).waitFor({timeout:5000});
+ assert.equal(await warm.evaluate(() => window.qaCustomerAuthReturn), false);
+ await warm.getByRole('link', { name: 'RoCoEats · Home', exact: true }).click();
+ await warm.getByText('Browse Restaurants & Menus', { exact: true }).waitFor();
  await warm.evaluate(()=>window.qaAppListeners.appUrlOpen({url:'rocoeats://auth'}));
  await warm.getByRole('button',{name:'Sign in or create account in browser',exact:true}).waitFor({timeout:5000});
  await warm.close();

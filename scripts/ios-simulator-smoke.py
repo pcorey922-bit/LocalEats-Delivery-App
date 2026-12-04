@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class SmokeFailure(Exception):
-    def __init__(self, stage):
+    def __init__(self, stage, reason=None):
         self.stage = stage
+        self.reason = reason
         super().__init__(stage)
 
 
@@ -40,9 +41,20 @@ def select_device(inventory):
 def execute(stage, args, timeout=45):
     try:
         return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout).stdout
-    except (OSError, subprocess.SubprocessError):
-        # Never echo arbitrary app/provider console output or environment values.
-        raise SmokeFailure(stage) from None
+    except subprocess.TimeoutExpired:
+        raise SmokeFailure(stage, 'command_timeout') from None
+    except subprocess.CalledProcessError as error:
+        reason = 'command_exit_' + str(error.returncode)
+        domain = re.search(
+            r'domain=(FBSOpenApplicationServiceErrorDomain|NSPOSIXErrorDomain|LSApplicationWorkspaceErrorDomain|'
+            r'com\.apple\.CoreSimulator\.SimError|NSMachErrorDomain),\s*code=(-?\d+)',
+            error.stderr or '',
+        )
+        if domain:
+            reason += ':' + domain[1] + ':' + domain[2]
+        raise SmokeFailure(stage, reason) from None
+    except OSError:
+        raise SmokeFailure(stage, 'command_unavailable') from None
 
 
 def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
@@ -99,7 +111,12 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
         run('install', ['xcrun', 'simctl', 'install', device, str(app.resolve())], timeout=60)
         report['checks'].append('installed')
         for phase in ('cold', 'restart'):
-            launched = run(phase + '_launch', ['xcrun', 'simctl', 'launch', '--terminate-running-process', device, expected['id']])
+            # A newly installed app is stopped and the previous phase explicitly
+            # terminates it. Avoid asking Simulator to kill a nonexistent process.
+            # The first launch after an inconclusive bootstatus can need more
+            # time for simulator services to become responsive.
+            launched = run(phase + '_launch', ['xcrun', 'simctl', 'launch', device, expected['id']],
+                           timeout=90 if phase == 'cold' else 45)
             match = re.search(r':\s*([1-9][0-9]*)\s*$', launched)
             if not match:
                 raise SmokeFailure(phase + '_process_identity')
@@ -137,6 +154,8 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
         report['completed'] = failure is None
         if failure:
             report['failureStage'] = failure.stage
+            if failure.reason:
+                report['failureReason'] = failure.reason
         report['limits'] = 'Process survival and offline signed-out screenshot recognition only; no authentication, GPS, push, delivery lifecycle, signing or physical acceptance inferred.'
         (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     if failure:

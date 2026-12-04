@@ -1,3 +1,15 @@
+# December 4 — Active release work
+
+The newest fully validated staging candidate at resume was `d948015`.
+Hosted `c59c45e` passed 23 fresh checks and is the rollback target.
+Driver258 passed its signed-out emulator checks. Customer257 still needs
+an actual signed-build pass for the auth return. Both iOS simulator
+audiences need cold launch and restart evidence. Hosted per-order ledger,
+read-only Stripe source verification, signed physical iOS and physical
+notification receipt remain open.
+[Checkpoint](ENGINEERING_CHECKPOINT.md#december-4--native-runtime-follow-up-and-staging-candidate)
+· [Consolidated owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+
 # November 30 — Active owner handoff blockers
 
 Manual refund recovery now preserves action-required and canceled outcomes.
