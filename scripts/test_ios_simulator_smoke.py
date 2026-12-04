@@ -197,6 +197,31 @@ class SmokeTests(unittest.TestCase):
                     self.assertEqual(report['launchCompletionSignals']['cold'], 'owned_process_after_timeout')
                     self.assertIn(('cold_process_alive', ['ps', '-p', '5000', '-o', 'command=']), calls)
 
+    def test_failed_launch_control_separates_simulator_service_from_target_without_passing(self):
+        for control_started in (True, False):
+            with tempfile.TemporaryDirectory() as directory:
+                root, calls = Path(directory), []
+                original = self.runner(calls)
+                def run(stage, args, timeout=45):
+                    if stage == 'cold_launch':
+                        raise smoke.SmokeFailure(stage, 'command_timeout')
+                    if stage == 'cold_launch_control':
+                        calls.append((stage, args))
+                        if control_started:
+                            return 'com.apple.Preferences: 45678'
+                        raise smoke.SmokeFailure(stage, 'command_timeout')
+                    return original(stage, args, timeout)
+                with self.assertRaisesRegex(smoke.SmokeFailure, 'cold_launch'):
+                    smoke.run_smoke(self.fixture(root), 'driver', 'a' * 40, root / 'report', run, lambda _: None)
+                report = json.loads((root / 'report/report.json').read_text())
+                self.assertFalse(report['completed'])
+                self.assertEqual(report['launchControl'], {
+                    'bundle': 'com.apple.Preferences',
+                    'outcome': 'started' if control_started else 'command_timeout',
+                })
+                self.assertIn(('cold_launch_control', ['xcrun', 'simctl', 'launch', DEVICE, 'com.apple.Preferences']), calls)
+                self.assertEqual(any(stage == 'cold_terminate_control' for stage, _ in calls), control_started)
+
 
 if __name__ == '__main__':
     unittest.main()

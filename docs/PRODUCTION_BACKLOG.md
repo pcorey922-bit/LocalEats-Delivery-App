@@ -1,5 +1,9 @@
 # December 4 — Active release work
 
+Follow-up work holds unrecognized full refund responses and conflicting
+refund IDs for reconciliation. The iOS harness distinguishes an app
+launch timeout from broader simulator trouble using a built-in control.
+
 The website/API handoff candidate is `d948015`. Later `d94efe6` passed
 standard CI and the signed Customer runtime callback still failed.
 Hosted `c59c45e` passed 23 fresh checks and is the rollback target.

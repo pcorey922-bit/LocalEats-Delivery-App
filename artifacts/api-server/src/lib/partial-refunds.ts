@@ -15,6 +15,10 @@ export class RefundReconciliationError extends CommerceError {
     super(409, message);
   }
 }
+export function requireKnownRefundStatus(status: string) {
+  if (!["pending", "requires_action", "succeeded", "failed", "canceled"].includes(status))
+    throw new RefundReconciliationError("Unrecognized provider refund status requires reconciliation");
+}
 export async function fullRefundAmount(
   tx: Transaction,
   orderId: string,
@@ -49,12 +53,7 @@ export async function applyPartialRefund(
     !["succeeded", "failed", "canceled"].includes(result.status)
   )
     return false;
-  if (
-    !["pending", "requires_action", "succeeded", "failed", "canceled"].includes(
-      result.status,
-    )
-  )
-    throw new CommerceError(409, "Unknown partial refund status");
+  requireKnownRefundStatus(result.status);
   if (result.status === "succeeded") {
     const [payment] = await tx
       .select()

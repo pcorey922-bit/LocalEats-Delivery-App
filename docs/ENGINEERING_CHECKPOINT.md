@@ -1,3 +1,19 @@
+# December 4 — Refund identity and simulator launch diagnostics
+
+Full refund recovery now holds unknown provider statuses and conflicting
+refund IDs for review. It verifies the saved refund's resource identity and
+amount before updating it or posting a journal. The disposable integration
+test confirms an unknown status leaves the refund intact, a different ID
+cannot replace a pending refund, and a verified original ID can complete
+recovery with balanced accounting. Local API tests, typecheck and build
+passed. No hosted provider call or financial write was made.
+
+After an iOS launch timeout with no matching app process, the simulator
+harness attempts to launch built-in Settings on the same disposable
+simulator. A control timeout records shared launch trouble. A successful
+control leaves the original app result unresolved. Neither counts as a
+RoCoEats pass. Eleven local harness tests passed.
+
 # December 4 — Native runtime follow-up and staging candidate
 
 Resumed clean at `d94801548a7323cd697b9e79bf7d44164ec7b04d`. Draft PR #1's

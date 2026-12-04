@@ -154,6 +154,23 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
                     if match and device.lower() in match[2].lower() and match[2].endswith(process_path):
                         candidates.append(match[1])
                 if len(candidates) != 1:
+                    if not candidates:
+                        # Separate a failed launch service from a failure specific
+                        # to the target app. Settings is installed by the runtime.
+                        control_id = 'com.apple.Preferences'
+                        control = {'bundle': control_id}
+                        report['launchControl'] = control
+                        try:
+                            response = run(phase + '_launch_control',
+                                           ['xcrun', 'simctl', 'launch', device, control_id], timeout=25)
+                            if re.fullmatch(r'com\.apple\.Preferences:\s*[1-9][0-9]*\s*', response.strip()):
+                                control['outcome'] = 'started'
+                                run(phase + '_terminate_control',
+                                    ['xcrun', 'simctl', 'terminate', device, control_id], timeout=15)
+                            else:
+                                control['outcome'] = 'unconfirmed'
+                        except SmokeFailure as control_error:
+                            control.setdefault('outcome', control_error.reason or 'unconfirmed')
                     raise error
                 pid = candidates[0]
                 report.setdefault('launchCompletionSignals', {})[phase] = 'owned_process_after_timeout'

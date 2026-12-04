@@ -10,6 +10,7 @@ import { expireReservation } from "./reservation-expiry";
 import {
   fullRefundAmount,
   applyPartialRefund,
+  requireKnownRefundStatus,
   RefundReconciliationError,
 } from "./partial-refunds";
 import {
@@ -846,7 +847,13 @@ async function applyResult(
       status: result.status,
     });
   } else if (job.kind === "refund") {
-    if (!result.id) throw new Error("Provider refund ID missing");
+    requireKnownRefundStatus(result.status);
+    const [refund] = await tx.select().from(refundsTable)
+      .where(eq(refundsTable.orderId, job.orderId));
+    if (!refund || !result.id || refund.id !== job.resourceId ||
+        refund.amountCents !== job.payload.amount ||
+        (refund.providerRefundId && refund.providerRefundId !== result.id))
+      throw new RefundReconciliationError("Provider refund conflicts with the committed request");
     await tx
       .update(refundsTable)
       .set({ providerRefundId: result.id, status: result.status })
