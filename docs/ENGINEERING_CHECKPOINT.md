@@ -99,6 +99,19 @@ pass remains the successful runtime evidence.
 [iOS Customer report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284423721/artifacts/15816979584)
 · [iOS Driver report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284423721/artifacts/15816598108)
 
+Continuation source `1fb547e9f101a953fdc15d7632c3a3e551375a52` passed the
+local Customer startup browser fixture, website typecheck, 14 APK policy
+tests and 10 iOS harness tests. The signed Android follow-up must exercise
+the APK from the build below and inspect the separate URL/session/approval
+signals if the original failure persists. The configured iOS run exercises
+the timeout recovery against both real simulator apps. These jobs and the
+exact-commit Validate/native compile workflows must be checked before
+claiming results.
+[Signed Android diagnostic build](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285928870)
+· [Configured iOS retry](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285928801)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285912378)
+· [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285912605)
+
 The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers approved deployment, the existing order ledger, hosted Stripe API
 source verification before any separately approved write, and the remaining
