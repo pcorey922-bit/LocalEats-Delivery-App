@@ -173,6 +173,30 @@ class SmokeTests(unittest.TestCase):
         with self.assertRaises(smoke.SmokeFailure):
             smoke.select_device({**INVENTORY, 'devicetypes': INVENTORY['devicetypes'][1:]})
 
+    def test_launch_timeout_requires_unique_owned_process_before_screen_checks(self):
+        for matches in (0, 1, 2):
+            with tempfile.TemporaryDirectory() as directory:
+                root, calls = Path(directory), []
+                original = self.runner(calls)
+                def run(stage, args, timeout=45):
+                    if stage == 'cold_launch':
+                        raise smoke.SmokeFailure(stage, 'command_timeout')
+                    if stage == 'cold_check_launch_after_timeout':
+                        return ('777 /Devices/another-simulator/App.app/App\n' +
+                                ''.join(f'{5000 + i} /Devices/{DEVICE}/App.app/App\n' for i in range(matches)))
+                    return original(stage, args, timeout)
+                if matches != 1:
+                    with self.assertRaisesRegex(smoke.SmokeFailure, 'cold_launch'):
+                        smoke.run_smoke(self.fixture(root), 'driver', 'a' * 40,
+                                        root / 'report', run, lambda _: None)
+                    self.assertFalse(any(stage == 'cold_screen_content' for stage, _ in calls))
+                else:
+                    report = smoke.run_smoke(self.fixture(root), 'driver', 'a' * 40,
+                                             root / 'report', run, lambda _: None)
+                    self.assertTrue(report['completed'])
+                    self.assertEqual(report['launchCompletionSignals']['cold'], 'owned_process_after_timeout')
+                    self.assertIn(('cold_process_alive', ['ps', '-p', '5000', '-o', 'command=']), calls)
+
 
 if __name__ == '__main__':
     unittest.main()

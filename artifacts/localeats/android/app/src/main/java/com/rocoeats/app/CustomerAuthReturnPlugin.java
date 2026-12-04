@@ -46,7 +46,9 @@ public class CustomerAuthReturnPlugin extends Plugin {
         String result = call.getString("result", "");
         switch (result) {
             case "navigated":
-            case "held_by_session":
+            case "existing_session":
+            case "pending_approval":
+            case "url_rejected":
             case "listener_disposed":
                 diagnostic(result);
                 break;

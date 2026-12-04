@@ -134,14 +134,32 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
             # terminates it. Avoid asking Simulator to kill a nonexistent process.
             # The first launch after an inconclusive bootstatus can need more
             # time for simulator services to become responsive.
-            launched = run(phase + '_launch', ['xcrun', 'simctl', 'launch', device, expected['id']],
-                           timeout=90 if phase == 'cold' else 45)
-            match = re.search(r':\s*([1-9][0-9]*)\s*$', launched)
-            if not match:
-                raise SmokeFailure(phase + '_process_identity')
+            process_path = '/' + app.name + '/' + executable
+            try:
+                launched = run(phase + '_launch', ['xcrun', 'simctl', 'launch', device, expected['id']],
+                               timeout=90 if phase == 'cold' else 45)
+                match = re.search(r':\s*([1-9][0-9]*)\s*$', launched)
+                if not match:
+                    raise SmokeFailure(phase + '_process_identity')
+                pid = match[1]
+            except SmokeFailure as error:
+                if error.reason != 'command_timeout':
+                    raise
+                # A response timeout can occur after the app has launched.
+                # Only a unique process belonging to this exact simulator counts.
+                processes = run(phase + '_check_launch_after_timeout', ['ps', '-Ao', 'pid=,command='], timeout=15)
+                candidates = []
+                for line in processes.splitlines():
+                    match = re.fullmatch(r'\s*([1-9][0-9]*)\s+(.*)', line)
+                    if match and device.lower() in match[2].lower() and match[2].endswith(process_path):
+                        candidates.append(match[1])
+                if len(candidates) != 1:
+                    raise error
+                pid = candidates[0]
+                report.setdefault('launchCompletionSignals', {})[phase] = 'owned_process_after_timeout'
             pause(35)
-            command = run(phase + '_process_alive', ['ps', '-p', match[1], '-o', 'command='])
-            if device.lower() not in command.lower() or '/' + app.name + '/' + executable not in command:
+            command = run(phase + '_process_alive', ['ps', '-p', pid, '-o', 'command='])
+            if device.lower() not in command.lower() or process_path not in command:
                 raise SmokeFailure(phase + '_process_identity')
             screenshot = output / (phase + '.png')
             run(phase + '_screenshot', ['xcrun', 'simctl', 'io', device, 'screenshot', str(screenshot)])

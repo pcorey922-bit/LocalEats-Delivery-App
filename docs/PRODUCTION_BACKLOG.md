@@ -5,7 +5,9 @@ standard CI and the signed Customer runtime callback still failed.
 Hosted `c59c45e` passed 23 fresh checks and is the rollback target.
 Driver258 passed its signed-out emulator checks. The replacement Customer
 APK still needs an actual auth-return pass. The configured iOS Driver passed
-cold launch and restart. The iOS Customer installation retry is running.
+cold launch and restart on `a20d453`. Both follow-up iOS installs passed
+and both simulator launch commands timed out. The follow-up Android
+diagnostic isolated the failure to routing after capture and consumption.
 Hosted per-order ledger,
 read-only Stripe source verification, signed physical iOS and physical
 notification receipt remain open.

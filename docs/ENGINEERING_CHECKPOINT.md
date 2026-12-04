@@ -79,6 +79,26 @@ candidate for the Stripe preview handoff. No deployment was performed.
 · [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283316859)
 · [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283323978)
 
+The signed Android diagnostic run on `623550252ed91a07459208cb34df8bbf39c81fe9`
+confirmed Android captured and the web client consumed the fixed auth return.
+The client reported suppression, and the UI remained on Home. The broad
+signal in that build cannot distinguish URL rejection, an existing session,
+or a pending handoff. The follow-up reports those outcomes separately while
+preserving the existing session guard. Both Validate workflows and all four
+native compile jobs passed for `6235502`.
+[Diagnostic emulator report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284947953/artifacts/15816493212)
+· [Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284556516)
+· [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284556569)
+
+On the `4ce8a7e` simulator retry both iOS apps installed and both cold-launch
+commands timed out. A timed-out launch command now checks for one matching
+process on that run's own simulator. Process survival, screen checks and
+restart remain mandatory. Ten harness tests cover the unique, absent and
+ambiguous process cases as well as install recovery. The earlier iOS Driver
+pass remains the successful runtime evidence.
+[iOS Customer report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284423721/artifacts/15816979584)
+· [iOS Driver report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284423721/artifacts/15816598108)
+
 The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers approved deployment, the existing order ledger, hosted Stripe API
 source verification before any separately approved write, and the remaining

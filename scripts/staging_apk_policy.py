@@ -111,7 +111,8 @@ def verify_customer_home(root):
 def native_auth_return_signals(logs):
     return {
         'customerAuthReturn_' + signal: bool(re.search(r'RoCoEatsAuthReturn\s*:\s*' + signal + r'\s*$', logs, re.M))
-        for signal in ('captured', 'consumed', 'navigated', 'held_by_session', 'listener_disposed')
+        for signal in ('captured', 'consumed', 'navigated', 'held_by_session', 'existing_session',
+                       'pending_approval', 'url_rejected', 'listener_disposed')
     }
 
 

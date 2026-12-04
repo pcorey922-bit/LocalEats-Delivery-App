@@ -19,9 +19,10 @@ let registrationGeneration = 0;
 let cancelTokenRefresh:()=>void=()=>{};
 const optedOutKey='rocoeats-push-opted-out';
 let optedOutInMemory=false;
+type AuthReturnOutcome = "navigated" | "existing_session" | "pending_approval" | "url_rejected" | "listener_disposed";
 const customerAuthReturn = registerPlugin<{
   consume(): Promise<{ pending: boolean }>;
-  reportRoute(input: { result: "navigated" | "held_by_session" | "listener_disposed" }): Promise<void>;
+  reportRoute(input: { result: AuthReturnOutcome }): Promise<void>;
   addListener(event: "authReturn", listener: () => void): Promise<PluginListenerHandle>;
 }>("RoCoEatsCustomerAuthReturn");
 export function cancelPushRegistration() { registration?.cancel(); }
@@ -258,15 +259,17 @@ export function MobileLifecycle() {
         if (state.isActive){void client.invalidateQueries();void refresh?.recover();}
       }),
     );
-    const returnToApp=async(raw:string)=>{
+    const returnToApp=async(raw:string): Promise<AuthReturnOutcome>=>{
       const audience=import.meta.env.VITE_APP_AUDIENCE === 'driver' ? 'driver' : 'customer';
       const hasGuest=!!readGuestToken()&&!signedIn.current;
-      if (!mobileReturnRoute(raw,hasGuest,audience)) return;
+      if (!mobileReturnRoute(raw,hasGuest,audience)) return "url_rejected";
       // Native dismissal can fail or never settle. It is not an auth prerequisite.
-      void Browser.close().catch(()=>{}); if(disposed)return;
-      const route=mobileCallbackRoute(raw,hasGuest,audience,!!signedIn.current,!!readNativeRequest());
+      void Browser.close().catch(()=>{}); if(disposed)return "listener_disposed";
+      const hasSession = signedIn.current === true;
+      const route=mobileCallbackRoute(raw,hasGuest,audience,hasSession,!!readNativeRequest());
       if(route) navigate(route); void client.invalidateQueries();
-      return !!route;
+      if (route) return "navigated";
+      return hasSession ? "existing_session" : "pending_approval";
     };
     void retain(App.addListener("appUrlOpen",event=>returnToApp(event.url)));
     void App.getLaunchUrl().then(result=>{if(result&&!disposed)void returnToApp(result.url);}).catch(()=>{});
@@ -275,8 +278,7 @@ export function MobileLifecycle() {
         try {
           const result = await customerAuthReturn.consume();
           if (!result.pending) return;
-          const outcome = disposed ? "listener_disposed"
-            : await returnToApp("rocoeats://auth") ? "navigated" : "held_by_session";
+          const outcome = disposed ? "listener_disposed" : await returnToApp("rocoeats://auth");
           void customerAuthReturn.reportRoute({ result: outcome }).catch(() => {});
         } catch {
           // Earlier Android versions continue to use the standard App bridge.
