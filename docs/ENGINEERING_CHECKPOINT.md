@@ -41,6 +41,21 @@ same source. Inspect actual results before claiming device acceptance.
 [Signed Customer build](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994206)
 · [Configured iOS retry](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994431)
 
+The new Customer APK build passed signing and manifest checks. The downloaded
+ZIP matched the GitHub digest; the APK matched its checksum, the expected
+staging identity, the existing signing certificate and the configured
+Firebase client resource report. Customer emulator acceptance is tracked as
+run `47283466912` using the newer QA harness from `d94efe6`.
+[Customer APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994206/artifacts/15816710384)
+· [Customer emulator](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283466912)
+
+The iOS Customer retry reached a completed simulator boot, then timed out
+during installation. The harness now checks the app container on the
+owned simulator after an install timeout and retries installation once
+when necessary. The run still requires successful launch, process survival,
+screen recognition and restart. Nine local simulator harness tests pass.
+[Customer retry report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994431/artifacts/15817141013)
+
 The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers approved deployment, the existing order ledger, hosted Stripe API
 source verification before any separately approved write, and the remaining

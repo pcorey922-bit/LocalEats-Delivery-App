@@ -108,7 +108,26 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
                 raise SmokeFailure('boot_ready')
             report['bootCompletionSignal'] = 'booted_state_then_install_and_launch'
 
-        run('install', ['xcrun', 'simctl', 'install', device, str(app.resolve())], timeout=60)
+        install = ['xcrun', 'simctl', 'install', device, str(app.resolve())]
+        try:
+            run('install', install, timeout=60)
+            report['installCompletionSignal'] = 'install'
+        except SmokeFailure as error:
+            if error.reason != 'command_timeout':
+                raise
+            # The simulator may commit an install after the CLI times out.
+            # Check only the app installed on this run's own device.
+            try:
+                container = run('check_install_after_timeout',
+                                ['xcrun', 'simctl', 'get_app_container', device, expected['id'], 'app'],
+                                timeout=20).strip()
+            except SmokeFailure:
+                container = ''
+            if Path(container).name == app.name and Path(container).is_absolute():
+                report['installCompletionSignal'] = 'app_container_after_timeout'
+            else:
+                run('retry_install_after_timeout', install, timeout=90)
+                report['installCompletionSignal'] = 'retried_install'
         report['checks'].append('installed')
         for phase in ('cold', 'restart'):
             # A newly installed app is stopped and the previous phase explicitly

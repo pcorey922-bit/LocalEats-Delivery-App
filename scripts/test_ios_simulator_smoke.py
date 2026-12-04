@@ -141,6 +141,29 @@ class SmokeTests(unittest.TestCase):
             self.assertFalse(report['completed'])
             self.assertEqual(report['failureStage'], 'restart_screen_content')
             self.assertTrue(report['screens']['restart']['startupErrorDetected'])
+
+    def test_install_timeout_checks_owned_container_before_one_retry(self):
+        for installed in (True, False):
+            with tempfile.TemporaryDirectory() as directory:
+                root, calls = Path(directory), []
+                original = self.runner(calls)
+                def run(stage, args, timeout=45):
+                    if stage == 'install':
+                        calls.append((stage, args))
+                        raise smoke.SmokeFailure(stage, 'command_timeout')
+                    if stage == 'check_install_after_timeout':
+                        calls.append((stage, args))
+                        if installed:
+                            return f'/Devices/{DEVICE}/Containers/App.app'
+                        raise smoke.SmokeFailure(stage, 'command_exit_1')
+                    return original(stage, args, timeout)
+                report = smoke.run_smoke(self.fixture(root), 'driver', 'a' * 40,
+                                         root / 'report', run, lambda _: None)
+                self.assertIn(('check_install_after_timeout',
+                               ['xcrun', 'simctl', 'get_app_container', DEVICE, 'com.rocoeats.driver', 'app']), calls)
+                self.assertEqual(sum(stage == 'retry_install_after_timeout' for stage, _ in calls), int(not installed))
+                self.assertEqual(report['installCompletionSignal'],
+                                 'app_container_after_timeout' if installed else 'retried_install')
             self.assertEqual(calls[-1][1], ['xcrun', 'simctl', 'delete', DEVICE])
 
     def test_runtime_selection_rejects_unavailable_or_incompatible_without_downloading(self):
