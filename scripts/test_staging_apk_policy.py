@@ -47,12 +47,18 @@ class SignedSmokeSelectionTests(unittest.TestCase):
 
     def test_native_callback_evidence_never_persists_raw_logs_or_intents(self):
         intent = 'mIntent={dat=rocoeats://auth cmp=com.rocoeats.app.staging/MainActivity}'
-        logs = 'sendResponseMessage: error: UI thread private-fixture-value FATAL EXCEPTION: Process: unrelated.package,'
+        logs = ('sendResponseMessage: error: UI thread private-fixture-value FATAL EXCEPTION: Process: unrelated.package,\n'
+                'I RoCoEatsAuthReturn: captured\nI RoCoEatsAuthReturn: consumed\n'
+                'I RoCoEatsAuthReturn: navigated private-fixture-value\nI RoCoEatsAuthReturn: held_by_session\n')
         result = native_callback_diagnostics(intent, logs, 'com.rocoeats.app.staging', 'rocoeats')
         self.assertTrue(result['coldAuthIntentVisible'])
         self.assertTrue(result['nativeBridgeReplyErrorObserved'])
         self.assertTrue(result['nativeBridgeThreadErrorObserved'])
         self.assertFalse(result['nativeCrashObserved'])
+        self.assertTrue(result['customerAuthReturn_captured'])
+        self.assertTrue(result['customerAuthReturn_consumed'])
+        self.assertTrue(result['customerAuthReturn_held_by_session'])
+        self.assertFalse(result['customerAuthReturn_navigated'])
         self.assertTrue(all(type(value) is bool for value in result.values()))
         self.assertNotIn('private-fixture-value', json.dumps(result))
         self.assertFalse(native_callback_diagnostics(intent, '', 'com.rocoeats.driver.staging', 'rocoeats-driver')['coldAuthIntentVisible'])

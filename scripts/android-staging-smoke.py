@@ -3,7 +3,7 @@ No accounts, auth tickets, guest capabilities, orders or payments are supplied.
 ADB is used only on this disposable CI emulator, never the owner's phone.
 """
 import json,os,pathlib,re,subprocess,time,xml.etree.ElementTree as ET
-from staging_apk_policy import verify_smoke_input, parse_ui_hierarchy, verify_driver_signed_out_entry, verify_customer_home, native_callback_diagnostics, emulator_infrastructure_failure, capture_ui_dump
+from staging_apk_policy import verify_smoke_input, parse_ui_hierarchy, verify_driver_signed_out_entry, verify_customer_home, native_auth_return_signals, native_callback_diagnostics, emulator_infrastructure_failure, capture_ui_dump
 audience=os.environ.get('ROCOEATS_SMOKE_AUDIENCE', 'customer')
 app=verify_smoke_input('smoke-input',audience,os.environ['ROCOEATS_SMOKE_SOURCE'])
 package=app['package']
@@ -68,7 +68,7 @@ def diagnose_customer_callback(already_launched=False):
   if not already_launched:
    shell('am','force-stop',package);launch(scheme+'://auth')
   activities=shell('dumpsys','activity','activities')
-  logs=adb('logcat','-d','-s','Capacitor:E','Capacitor/Plugin:E','chromium:E','AndroidRuntime:E').decode(errors='replace')
+  logs=adb('logcat','-d','-s','Capacitor:E','Capacitor/Plugin:E','chromium:E','AndroidRuntime:E','RoCoEatsAuthReturn:I').decode(errors='replace')
   callback_diagnostics.update(native_callback_diagnostics(activities,logs,package,scheme))
   try:
    wait_text('callback-cold-diagnostic','Sign in or create account in browser',attempts=6)
@@ -87,6 +87,8 @@ def diagnose_customer_callback(already_launched=False):
    raise
   except AssertionError:
    callback_diagnostics['warmAuthReachedSignIn']=False
+  logs=adb('logcat','-d','-s','RoCoEatsAuthReturn:I').decode(errors='replace')
+  callback_diagnostics.update(native_auth_return_signals(logs))
  except EmulatorInfrastructureError:
   callback_diagnostics['blockedByEmulatorInfrastructure']=True
  except (AssertionError,subprocess.SubprocessError,OSError):

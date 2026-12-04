@@ -103,6 +103,7 @@ export async function verifyNativeCustomerStartup({actor,api,origin}) {
  await fallback.goto(origin);
  await fallback.getByRole('button', { name: 'Sign in or create account in browser', exact: true }).waitFor({ timeout: 5000 });
  assert.equal(await fallback.evaluate(() => window.qaCustomerAuthReturn), false);
+ await fallback.waitForFunction(() => window.qaCustomerAuthReturnOutcome === 'navigated');
  await fallback.close();
  const warm=await actor('guest');
  await warm.context().addInitScript(()=>{window.qaNativeBootstrap=true;});

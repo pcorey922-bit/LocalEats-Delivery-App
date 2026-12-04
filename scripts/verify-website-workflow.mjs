@@ -48,6 +48,7 @@ try {
         const nativeState=()=>({isLoaded:true,isSignedIn:!!window.qaUserId&&sessionStorage.getItem('qa-native-signed-out')!=='1',...(window.qaUserId?{userId:window.qaUserId,sessionId:'sess_native_fixture',fullName:'Native fixture'}:{})});
         export const registerPlugin=(name,implementations)=>name==='RoCoEatsCustomerAuthReturn'?{
           consume:async()=>{const pending=window.qaCustomerAuthReturn===true;window.qaCustomerAuthReturn=false;return {pending}},
+          reportRoute:async({result})=>{window.qaCustomerAuthReturnOutcome=result},
           addListener:async(_event,callback)=>{window.qaCustomerAuthReturnListener=callback;return {remove:async()=>{delete window.qaCustomerAuthReturnListener}}}
         }:name==='RoCoEatsNativeClerk'?{
           getState:async()=>{window.qaNativeSdkReads=(window.qaNativeSdkReads||0)+1;if(window.qaNativeStateFailure)throw Error('Simulated SDK unavailable');return nativeState()},

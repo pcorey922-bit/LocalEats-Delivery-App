@@ -56,6 +56,29 @@ when necessary. The run still requires successful launch, process survival,
 screen recognition and restart. Nine local simulator harness tests pass.
 [Customer retry report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994431/artifacts/15817141013)
 
+The same iOS workflow passed for Driver. Its artifact confirms both signed-out
+screens and 35-second process survival after cold launch and restart. The
+Customer installation retry is running on `4ce8a7e`.
+[Driver simulator evidence](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47282994431/artifacts/15817510447)
+· [Customer installation retry](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47284423721)
+
+The replacement Customer APK still stayed on Home during cold and warm auth
+returns in the actual emulator. Installation, permissions, home and guest
+recovery passed. This supersedes any inference from the browser fixture.
+The next signed diagnostic build records fixed staging-only indicators for
+capture, consumption, listener disposal, session suppression and navigation.
+The emulator writes only booleans for these indicators. Reuse the current
+smoke procedure and inspect them before another route change.
+[Replacement Customer result](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283466912/artifacts/15817351557)
+
+`d94efe6c6b5c35c5e0e7a3082a4248829ac796ad` passed both Validate workflows
+and all four native compile jobs. Because the signed Customer callback still
+fails runtime acceptance, retain `d948015` as the conservative website/API
+candidate for the Stripe preview handoff. No deployment was performed.
+[Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283323966)
+· [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283316859)
+· [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47283323978)
+
 The consolidated [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers approved deployment, the existing order ledger, hosted Stripe API
 source verification before any separately approved write, and the remaining

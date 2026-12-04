@@ -21,6 +21,7 @@ const optedOutKey='rocoeats-push-opted-out';
 let optedOutInMemory=false;
 const customerAuthReturn = registerPlugin<{
   consume(): Promise<{ pending: boolean }>;
+  reportRoute(input: { result: "navigated" | "held_by_session" | "listener_disposed" }): Promise<void>;
   addListener(event: "authReturn", listener: () => void): Promise<PluginListenerHandle>;
 }>("RoCoEatsCustomerAuthReturn");
 export function cancelPushRegistration() { registration?.cancel(); }
@@ -265,6 +266,7 @@ export function MobileLifecycle() {
       void Browser.close().catch(()=>{}); if(disposed)return;
       const route=mobileCallbackRoute(raw,hasGuest,audience,!!signedIn.current,!!readNativeRequest());
       if(route) navigate(route); void client.invalidateQueries();
+      return !!route;
     };
     void retain(App.addListener("appUrlOpen",event=>returnToApp(event.url)));
     void App.getLaunchUrl().then(result=>{if(result&&!disposed)void returnToApp(result.url);}).catch(()=>{});
@@ -272,7 +274,10 @@ export function MobileLifecycle() {
       const consume = async () => {
         try {
           const result = await customerAuthReturn.consume();
-          if (result.pending && !disposed) await returnToApp("rocoeats://auth");
+          if (!result.pending) return;
+          const outcome = disposed ? "listener_disposed"
+            : await returnToApp("rocoeats://auth") ? "navigated" : "held_by_session";
+          void customerAuthReturn.reportRoute({ result: outcome }).catch(() => {});
         } catch {
           // Earlier Android versions continue to use the standard App bridge.
         }
