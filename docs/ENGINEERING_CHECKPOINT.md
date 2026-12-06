@@ -1,3 +1,18 @@
+# December 6 — GPS recovery across reassignment
+
+The same courier could release and reclaim an order, then republish a delayed
+GPS fix from the earlier assignment. The delivery location API now rejects
+fixes observed before the current assignment timestamp and checks freshness
+after obtaining the order lock. It still accepts a fix at the assignment
+boundary, and nullable legacy assignment timestamps retain the existing
+freshness checks. The standalone duty location API continues to report driver
+availability and on-duty location through its existing consent rules.
+
+The relational regression reproduced the leak and now verifies that the
+customer sees no location until a current fix arrives. The API typecheck and
+128 relational tests passed locally with one PostgreSQL-only skip. The
+previous Android and iOS runtime evidence remains valid for its tested builds.
+
 # December 6 — Android customer callback and iOS restart capture
 
 Resumed from the pushed `665ab7f` in a fresh checkout. No uncommitted

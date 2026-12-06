@@ -208,15 +208,15 @@ router.post(
         .where(eq(driverApplicationsTable.profileId, profile.id));
       if (!hasDriverAccess(current, application))
         throw new CommerceError(403, "Driver access is required");
-      const now = await databaseNow(tx);
-      const age = now.getTime() - position.observedAt.getTime();
-      if (age > 120000 || age < -30000) throw new CommerceError(400, "Location timestamp is stale or in the future");
       const [order] = await tx
         .select()
         .from(ordersTable)
         .where(eq(ordersTable.id, orderId))
         .for("update")
         .limit(1);
+      const now = await databaseNow(tx);
+      const age = now.getTime() - position.observedAt.getTime();
+      if (age > 120000 || age < -30000) throw new CommerceError(400, "Location timestamp is stale or in the future");
       const [delivery] = await tx
         .select()
         .from(deliveriesTable)
@@ -237,6 +237,10 @@ router.post(
           403,
           "Only the assigned driver can share an active delivery location",
         );
+      // A driver may reclaim the same order after release. A queued fix from
+      // the earlier assignment must not repopulate the customer's tracking.
+      if (delivery.assignedAt && position.observedAt < delivery.assignedAt)
+        return { accepted: false, reason: "before_assignment" };
       const [previous] = await tx
         .select()
         .from(deliveryLocationsTable)
