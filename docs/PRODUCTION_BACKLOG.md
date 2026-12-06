@@ -1,3 +1,12 @@
+# December 6 — Active release work
+
+Signed Android Customer cold and warm callback routing passed on Android 15.
+Configured iOS Customer cold launch and restart passed on iOS 26.5 Simulator.
+The full-refund webhook now holds unknown statuses for reconciliation. Both
+Validate workflows and all four native compile jobs passed at `9320d8e`.
+Physical device, push provider and owner-only hosted financial acceptance
+remain open. [Evidence and continuation](ENGINEERING_CHECKPOINT.md#december-6--android-customer-callback-and-ios-restart-capture)
+
 # December 4 — Active release work
 
 Follow-up work holds unrecognized full refund responses and conflicting

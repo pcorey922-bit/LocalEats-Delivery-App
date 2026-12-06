@@ -2,9 +2,9 @@
 
 Resumed from the pushed `665ab7f` in a fresh checkout. No uncommitted
 files, stashes or additional local worktrees were available to recover.
-The previous signed Customer test confirmed capture and consumption of
-the fixed auth callback, followed by URL rejection on both cold and warm
-returns. Customer and Driver callbacks now match the complete set of fixed
+The previous signed Customer test stayed on Home on both cold and warm
+returns. Its diagnostics confirmed capture, consumption and URL rejection.
+Customer and Driver callbacks now match the complete set of fixed
 navigation URLs as strings, including the optional terminal slash. Session
 and saved-approval guards still apply. The Customer browser fixture passes
 with custom-scheme URL parsing disabled during fallback. Mobile route and
@@ -20,23 +20,35 @@ smoke can now target Customer alone. The previous iOS Driver pass still
 applies to its tested source and scope.
 [Prior iOS Customer report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285928801/artifacts/15817783868)
 
-Acceptance still requires the replacement signed Customer APK cold and warm
-emulator checks and the configured iOS Customer restart check. The exact
-website/API handoff candidate remains `d948015`, and `c59c45e` is the known
-staging rollback target. Physical iOS, push delivery and the owner-only
-hosted ledger/Stripe checks remain external. No deployment or financial
-operation was performed.
-[Customer signed build](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378)
-· [Customer iOS smoke](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853019)
-· [Native compilation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619811038)
-· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619811031)
+Both verified runtime reports identify application source `9f0e059`.
+
+- The signed Customer APK passed all 10 Android 15 emulator checks,
+  including cold and warm callbacks reaching system-browser sign-in,
+  rejection of an authority-bearing link, guest recovery and guest checkout
+  entry, stable restart and no crash. The smoke verified the original APK
+  digest and owner signature. [APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378/artifacts/15975460817)
+  · [Android report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47620197257/artifacts/15975411691)
+- Customer iOS 26.5 simulator install, cold launch, restart and both
+  signed-out screen checks passed. The cold capture timed out once and
+  the fresh retry passed. Both launches survived the 35-second check.
+  [iOS report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853019/artifacts/15975198034)
 
 The full-refund webhook now uses the same known-status guard as the worker
 and manual refund recovery. An unfamiliar status is held by the webhook
 inbox for reconciliation without modifying refund identity, job state or
 the ledger. The disposable regression covers both an unbound refund and a
 saved pending provider ID. Full local API validation passed with 312 tests
-and one PostgreSQL-only skip. API typecheck passed.
+and one PostgreSQL-only skip. Production builds and typechecks passed.
+Code head `9320d8e` passed both Validate runs and all four native compile
+jobs. [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619980076)
+· [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619975343)
+· [Native compilation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619980084)
+
+Remaining external acceptance covers the refreshed Android build on physical
+hardware, signed iOS device and authenticated sign-in, physical Maps and push
+delivery, and owner-only hosted ledger/Stripe verification. The previously
+approved handoff scope is documented at `d948015`. Keep `c59c45e` as the
+known staging rollback target. No deployment or financial operation occurred.
 
 # December 4 — Refund identity and simulator launch diagnostics
 
