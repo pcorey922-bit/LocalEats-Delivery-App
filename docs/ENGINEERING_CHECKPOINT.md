@@ -26,6 +26,17 @@ website/API handoff candidate remains `d948015`, and `c59c45e` is the known
 staging rollback target. Physical iOS, push delivery and the owner-only
 hosted ledger/Stripe checks remain external. No deployment or financial
 operation was performed.
+[Customer signed build](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378)
+· [Customer iOS smoke](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853019)
+· [Native compilation](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619811038)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619811031)
+
+The full-refund webhook now uses the same known-status guard as the worker
+and manual refund recovery. An unfamiliar status is held by the webhook
+inbox for reconciliation without modifying refund identity, job state or
+the ledger. The disposable regression covers both an unbound refund and a
+saved pending provider ID. Full local API validation passed with 312 tests
+and one PostgreSQL-only skip. API typecheck passed.
 
 # December 4 — Refund identity and simulator launch diagnostics
 

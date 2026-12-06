@@ -1,6 +1,6 @@
 import { journalRefund } from "../lib/ledger";
 import { recordDisputeEvent } from "../lib/financial-holds";
-import { applyPartialRefundEvent } from "../lib/partial-refunds";
+import { applyPartialRefundEvent, requireKnownRefundStatus } from "../lib/partial-refunds";
 import { and, eq } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type Stripe from "stripe";
@@ -239,38 +239,36 @@ export async function processStripeEvent(event: Stripe.Event) {
       }
       // Ignore stale pending/failed events after a confirmed full refund.
       if (refund.status === "succeeded") return;
+      const status = remote.status ?? "pending";
+      requireKnownRefundStatus(status);
       if (
         ["failed", "canceled"].includes(refund.status) &&
-        !["succeeded", "failed", "canceled"].includes(
-          remote.status ?? "pending",
-        )
+        !["succeeded", "failed", "canceled"].includes(status)
       )
         return;
       await tx
         .update(refundsTable)
-        .set({ status: remote.status ?? "pending" })
+        .set({ status })
         .where(eq(refundsTable.id, refund.id));
       await tx
         .update(financialOperationsTable)
         .set({
           state:
-            remote.status === "succeeded"
+            status === "succeeded"
               ? "succeeded"
-              : ["failed", "canceled"].includes(remote.status ?? "")
+              : ["failed", "canceled"].includes(status)
                 ? "failed"
                 : "pending",
-          result: { id: remote.id, status: remote.status ?? "pending" },
+          result: { id: remote.id, status },
           leaseToken: null,
           leaseExpiresAt: null,
           nextAttemptAt: new Date(Date.now() + 30000),
-          completedAt: ["succeeded", "failed", "canceled"].includes(
-            remote.status ?? "",
-          )
+          completedAt: ["succeeded", "failed", "canceled"].includes(status)
             ? new Date()
             : null,
         })
         .where(eq(financialOperationsTable.id, `refund:${payment.orderId}`));
-      if (remote.status === "succeeded") {
+      if (status === "succeeded") {
         await journalRefund(tx, payment.orderId, payment.amountCents);
         await queueSettlementRecovery(tx, payment.orderId);
         await tx

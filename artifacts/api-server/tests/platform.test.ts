@@ -4499,7 +4499,23 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await run(job.id, async () => ({ id: providerRefundId, status: "unknown_provider_status" }));
       assert.equal((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, job.id)))[0].state, "reconciliation");
       assert.deepEqual((await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id)))[0], full);
+      const unknownEvent = (id: string) => ({
+        id,
+        type: "refund.updated",
+        livemode: false,
+        data: { object: {
+          id: providerRefundId, object: "refund", payment_intent: pi,
+          amount: full.amountCents, currency: "usd", status: "unknown_provider_status",
+          metadata: { operationId: job.id },
+        } },
+      } as any);
+      await assert.rejects(() => processStripeEvent(unknownEvent("evt_full_unknown_unbound")), /Unrecognized provider refund status/);
+      assert.deepEqual((await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id)))[0], full);
+      assert.equal((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, job.id)))[0].state, "reconciliation");
       await reconcileFinancialOperation(job.id, actor, async () => ({ id: providerRefundId, status: "pending" }));
+      const [pendingJob] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, job.id));
+      await assert.rejects(() => processStripeEvent(unknownEvent("evt_full_unknown_bound")), /Unrecognized provider refund status/);
+      assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, job.id)))[0], pendingJob);
       await run(job.id, async () => ({ id: `re_conflicting_${order.id}`, status: "succeeded" }));
       assert.equal((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, job.id)))[0].state, "reconciliation");
       const [pendingRefund] = await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id));
