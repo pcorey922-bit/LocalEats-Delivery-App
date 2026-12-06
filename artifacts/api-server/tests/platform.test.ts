@@ -5395,6 +5395,43 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
 });
 
 // Top-level so recovery regressions can run without replaying the commerce suite.
+test("completed handoff retries remain successful after refund", async () => {
+  const courier = randomUUID();
+  await db.insert(profilesTable).values({
+    id: courier, clerkUserId: courier, displayName: "Handoff recovery fixture", role: "driver", driverApproved: true,
+  });
+  const order = await create();
+  await ready(order.id);
+  assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+  const driverPath = `/driver/orders/${order.id}`;
+  assert.equal((await api(`${driverPath}/claim`, courier, "POST")).status, 201);
+  assert.equal((await api(`${driverPath}/pickup`, courier, "POST")).status, 200);
+  const handoff = await api(`/orders/${order.id}/delivery-code`, ids.customer, "POST");
+  assert.equal(handoff.status, 200);
+  const body = { code: handoff.data.code };
+  assert.equal((await api(`${driverPath}/deliver`, courier, "POST", body)).status, 200);
+  const proofPath = `/orders/${order.id}/delivery-proof`;
+  const proof = await api(proofPath, ids.customer);
+  assert.equal(proof.data.method, "customer_code");
+
+  const refund = await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Sandbox recovery after confirmed handoff" });
+  assert.equal(refund.status, 200);
+  assert.equal((await api(`/orders/${order.id}/payment`, ids.customer)).data.payment.status, "refunded");
+  const readSideEffects = async () => ({
+    events: (await db.select().from(orderEventsTable).where(eq(orderEventsTable.orderId, order.id))).length,
+    payouts: (await db.select().from(payoutsTable).where(eq(payoutsTable.orderId, order.id))).length,
+    journals: (await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId, order.id))).length,
+    notices: (await db.select().from(notificationsTable).where(eq(notificationsTable.orderId, order.id))).length,
+  });
+  const beforeRetry = await readSideEffects();
+  const retry = await api(`${driverPath}/deliver`, courier, "POST", body);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retry.data, { orderId: order.id, status: "delivered" });
+  assert.equal((await api(`${driverPath}/deliver`, ids.customer, "POST", body)).status, 403);
+  assert.deepEqual((await api(proofPath, ids.customer)).data, proof.data);
+  assert.deepEqual(await readSideEffects(), beforeRetry);
+});
+
 test('support mutations recheck revoked account authority at their transaction boundary', async t => {
   for (const scenario of [
     { name: 'open by suspended requester', actor: ids.customer, patch: {isActive:false}, method:'POST', endpoint:'open', expected:403 },

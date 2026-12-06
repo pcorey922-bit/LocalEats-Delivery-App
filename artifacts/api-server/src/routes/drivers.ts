@@ -518,18 +518,6 @@ router.post(
         .from(ordersTable)
         .where(eq(ordersTable.id, orderId))
         .for("update");
-      const [payment] = await tx
-        .select()
-        .from(paymentsTable)
-        .where(
-          and(
-            eq(paymentsTable.orderId, orderId),
-            eq(paymentsTable.status, "succeeded"),
-          ),
-        )
-        .limit(1);
-      if (!payment) return false;
-
       const [delivery] = await tx
         .select()
         .from(deliveriesTable)
@@ -541,9 +529,21 @@ router.post(
         )
         .limit(1);
       if (!delivery) return false;
-      // A lost response can be retried without repeating the transition or earnings.
+      // Committed proof remains valid after a refund. Replaying the result
+      // only reads the assigned driver's existing delivery.
       if (delivery.status === "delivered" && delivery.proofConfirmedAt)
         return "delivered";
+      const [payment] = await tx
+        .select({ id: paymentsTable.id })
+        .from(paymentsTable)
+        .where(
+          and(
+            eq(paymentsTable.orderId, orderId),
+            eq(paymentsTable.status, "succeeded"),
+          ),
+        )
+        .limit(1);
+      if (!payment) return false;
       if (action === "pickup" && delivery.status === "picked_up")
         return "picked_up";
       if (delivery.status !== fromDelivery) return false;

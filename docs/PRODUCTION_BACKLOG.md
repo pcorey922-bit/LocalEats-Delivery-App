@@ -1,5 +1,11 @@
 # December 6 — Active release work
 
+Dispatch rejects delayed GPS fixes from earlier assignments, push leases start
+at claim time, and confirmed handoff retries return the original outcome after
+refund. Combined local API validation is complete. Physical and hosted checks
+are grouped in the [consolidated acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+[Engineering checkpoint](ENGINEERING_CHECKPOINT.md#december-6--delivery-receipt-recovery-and-owner-handoff)
+
 Signed Android Customer cold and warm callback routing passed on Android 15.
 Configured iOS Customer cold launch and restart passed on iOS 26.5 Simulator.
 The full-refund webhook now holds unknown statuses for reconciliation. Both

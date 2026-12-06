@@ -460,31 +460,75 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
-Start once the exact staging candidate and native artifacts have passed
-their automated gates. Keep private staging restricted and both ordering
-switches, live charges, TEST payouts, push sending and geographic
-enforcement disabled.
+Use this procedure after approval of the relevant exercise. Record the full API
+SHA and each app's source, audience, version and signing identity. Reuse the
+Android 15 signed Customer callback and iOS 26.5 Customer startup results for
+the builds already tested. Reuse the owner-reported Driver240 Samsung
+screen-lock and recovery evidence for that build. Open a new device check
+when a build or backend change affects its behavior, or to close a documented
+physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#december-6--android-customer-callback-and-ios-restart-capture)
 
-1. Approve one exact Render revision and deploy it using the existing
-   rollback procedure. Engineering verifies readiness and all public gates.
-2. In one authenticated Operations session, inspect the original $19.19
-   order. Confirm the order-specific ledger scope, populated journals,
-   trial balance and zero missing payment baselines. Use **Verify Stripe TEST
-   charge** to read the actual source and the expected $19.19 gross,
-   $0.86 fee and $18.33 available net. Keep all identifiers private. A
-   separate approval is required before recording once. After recording,
-   inspect the same order for exactly one 86-cent fee journal with opposite
-   cash and fee lines and a balanced trial balance.
-3. For native acceptance, use the exact approved builds and the existing
-   tester identities. Use the remaining evidence gaps in the engineering
-   checkpoint to scope the test. Customer and driver each need device
-   sign-in/session behavior where still unverified. Check Maps routing with
-   a verified fixture destination and background GPS under explicit driver
-   consent. Preserve previously accepted device evidence. The signed iOS
-   exercise needs the existing Apple team and development provisioning.
-4. Keep FCM validation, APNs delivery, and physical receipt separately
-   authorized. Use the existing sandbox identities and controlled notification
-   procedure. The Payments and Earnings checks above use the original order.
+1. **Hosted preflight.** Verify the deployed SHA and retained rollback revision
+   in the existing Render service. If the exercise needs a release, get exact
+   revision approval and follow the [existing service procedure](#website-release-to-the-existing-service-approval-required).
+   Run the read-only verifier for that SHA. Require ready dependencies and
+   workers, restricted private staging, Stripe TEST and closed public/private
+   ordering. Keep live charges, TEST payouts, push sending and geographic
+   enforcement disabled. In separate invited sessions verify the customer,
+   restaurant, driver and owner workspaces. Confirm an invited non-admin is
+   denied Operations. Review worker freshness and existing holds in Operations.
+   Stop on an unexpected release, open safeguard, stale worker or unexplained
+   queue item. Capture the evidence before refreshing or taking recovery action.
+2. **Physical apps and Maps.** Use the approved signed apps and existing tester
+   identities. iOS requires the owner's existing Apple team and device
+   provisioning. In each open OS and audience scope, verify system-browser
+   approval returns to the intended workspace, session restoration after a
+   relaunch, and recovery after reconnecting to the network. Confirm that
+   declining a permission leaves the corresponding sharing or enrollment off.
+   For Maps, use an authorized fixture destination and compare the displayed
+   address to the destination in Google Maps and, on iOS, Apple Maps. Return to
+   the app and confirm the assignment is still current. Record package/version,
+   OS, permission choice and observed screen. [Device instructions](ANDROID_STAGING_TEST.md#acceptance-evidence-still-required-on-actual-devices)
+3. **Background GPS.** For an open device scope, go online and enable sharing
+   explicitly. Observe advancing accepted GPS timestamps in authenticated
+   Dispatch. Background the driver app and lock the screen for at least five
+   minutes. Inspect Dispatch before reopening the app and require an accepted
+   fix during the locked interval. Then stop sharing and go offline. Confirm
+   Dispatch clears the position, and relaunch requires explicit reconnect and
+   fresh sharing consent. If updates stop, collect the sanitized diagnostics
+   before reconnecting. [Android procedure](ANDROID_STAGING_TEST.md#native-owned-driver-candidate--controlled-samsung-acceptance)
+4. **Push receipt.** Keep sending closed during provider and enrollment checks.
+   Use separate approval for FCM or APNs execution and a controlled send. In the
+   approved window verify the durable inbox item, provider acknowledgement,
+   background OS notification and tap through to the correct authenticated
+   inbox. Record each result for each authorized app/device and close the
+   sending window. Restore test enrollment to its agreed state.
+   [Notification-only procedure](#notification-only-acceptance-preparation-not-authorized-to-run-yet)
+5. **Dispatch tracking and handoff.** Exercise a new delivery only during the
+   separately approved [single TEST delivery window](#supervised-single-delivery-checklist).
+   Verify one active assignment and a fresh on-order GPS fix. After release or
+   reassignment, confirm the old location clears and the replaced courier loses
+   tracking access.
+   Require a fresh fix for the new assignment. After pickup, confirm customer
+   code handoff, a single delivery event, the original proof timestamp and the
+   expected earnings. On a lost response, reload the order and recover the
+   recorded state before taking another action. If a retry is needed, keep the
+   same order and check for duplicate completion events or earnings. The
+   post-refund replay is covered by the disposable regression. Close the test
+   ordering window and verify the closed gates again.
+6. **Historical payment and ledger.** In one authenticated owner session, use
+   the existing $19.19 order. Confirm the order-specific ledger scope, populated
+   journals, balanced trial balance and zero missing payment baselines. Use
+   **Verify Stripe TEST charge** to read the API source and confirm $19.19 gross,
+   $0.86 fee and $18.33 available net. Recording requires separate approval.
+   If authorized, record once and check for exactly one 86-cent fee journal,
+   opposite cash and fee lines and a balanced trial balance.
+   [Read-only verification details](#inspect-the-existing-1919-test-payment)
+
+Keep timestamped pass, fail or blocked evidence for each exercised item. Use
+sanitized screenshots and error codes. Keep identities, locations, handoff
+codes, guest links, signing materials and provider identifiers private. An
+ambiguous result stays open until its exact scope is verified.
 
 ## Inspect the existing $19.19 TEST payment
 

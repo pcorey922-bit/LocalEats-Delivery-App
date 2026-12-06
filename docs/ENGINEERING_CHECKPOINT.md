@@ -1,3 +1,27 @@
+# December 6 — Delivery receipt recovery and owner handoff
+
+A refund could mask a confirmed delivery when the assigned driver retried
+after losing the first acknowledgement. The API now returns the committed
+delivery result before checking whether the payment is still paid. A fresh
+pickup or delivery still requires the paid order and the existing driver and
+proof checks. The disposable sandbox regression reproduced the error and now
+confirms the original receipt and no repeated events, earnings, journal entries
+or notifications after refund. No hosted refund or provider request was made.
+
+Combined validation for GPS (`e27e008`), push leases (`ca1a4b4`) and handoff
+recovery passed 314 API tests, with one PostgreSQL-only skip, plus API typecheck
+and production build. The changes are server-side. Reuse the existing Customer
+Android/iOS runtime reports and Driver240 background GPS evidence for their
+tested scopes. No native smoke rerun, deployment, bank setup or live activity
+was performed.
+
+The [consolidated owner acceptance](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+defines exact-revision hosted preflight, physical sign-in and Maps, background
+GPS, controlled push, one supervised TEST delivery, and read-only verification
+of the historical payment. Current hosted, signing and physical acceptance
+remain external. Keep both ordering switches and push sending closed between
+approved exercises.
+
 # December 6 — Push lease recovery
 
 The outbox now starts the two-minute push lease on the database clock at
