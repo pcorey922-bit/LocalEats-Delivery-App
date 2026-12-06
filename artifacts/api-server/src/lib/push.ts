@@ -112,7 +112,6 @@ async function sendPush(
 // A provider acknowledgement is not proof that a device displayed a message.
 // Push is at-least-once; the durable in-app inbox remains the source of truth.
 export async function fanOutPushNotifications() {
-  const now = await databaseNow();
   return db.transaction(async (tx) => {
     const batch = await tx
       .select()
@@ -240,7 +239,6 @@ export async function processPushDelivery(
   // Credentials describe capability, never consent to contact a device. Keep
   // pending attempts intact while disabled; an already-sent ACK still commits.
   if (config.deliveryEnabled !== true) return false;
-  const now = await databaseNow();
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .select({
@@ -292,7 +290,7 @@ export async function processPushDelivery(
         state: "processing",
         attempts: row.delivery.attempts + 1,
         leaseToken: token,
-        leaseExpiresAt: new Date(now.getTime() + 120000),
+        leaseExpiresAt: sql`clock_timestamp() + interval '120 seconds'`,
       })
       .where(eq(deliveries.id, row.delivery.id));
     return { ...row, token };

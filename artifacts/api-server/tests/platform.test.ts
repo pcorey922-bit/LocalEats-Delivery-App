@@ -3980,19 +3980,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     },
   );
   await t.test(
-    "payment worker leases start after a delayed claim transaction",
+    "worker leases start after a delayed claim transaction",
     async (t) => {
       async function withDelayedClaim(
         testContext: TestContext,
         run: () => Promise<boolean>,
         readExpiry: () => Date | null,
         leaseMs: number,
+        claimTransaction = 1,
       ) {
         const transaction = db.transaction.bind(db);
         let enteredAt: Date | undefined;
         let expiresAt: Date | null | undefined;
+        let transactions = 0;
         const mock = testContext.mock.method(db, "transaction", async (callback, config) => {
-          if (!enteredAt) {
+          if (++transactions === claimTransaction) {
             await new Promise<void>((resolve) => setTimeout(resolve, 100));
             enteredAt = await databaseNow();
           }
@@ -4057,6 +4059,33 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
           lease = row.leaseExpiresAt;
           return `acct_claim_clock_${profileId}`;
         }), () => lease, 120_000);
+      });
+
+      await t.test("push delivery claim", async (child) => {
+        const profileId = randomUUID();
+        await db.insert(profilesTable).values({
+          id: profileId, clerkUserId: profileId, role: "customer", displayName: "Push lease fixture",
+        });
+        const [notice] = await db.insert(notificationsTable).values({
+          profileId, eventKey: randomUUID(), title: "Push lease fixture", body: "Fixture only", pushState: "queued",
+        }).returning();
+        const [device] = await db.insert(notificationDevicesTable).values({
+          profileId, platform: "android", token: "push_claim_clock_fixture_token",
+        }).returning();
+        const [delivery] = await db.insert(pushDeliveriesTable).values({
+          notificationId: notice.id, deviceId: device.id, nextAttemptAt: new Date(0),
+        }).returning();
+        let lease: Date | null = null;
+        const config = { android: true, ios: false, deliveryEnabled: true, testMode: true as const };
+        // Push runs exhausted-claim recovery before the transaction that takes a lease.
+        await withDelayedClaim(child, () => processPushDelivery(async (_platform, _token, id) => {
+          assert.equal(id, notice.id);
+          const [row] = await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, delivery.id));
+          lease = row.leaseExpiresAt;
+        }, config), () => lease, 120_000, 2);
+        const [saved] = await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, delivery.id));
+        assert.equal(saved.state, "provider_accepted");
+        assert.equal(saved.attempts, 1);
       });
     },
   );

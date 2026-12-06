@@ -1,3 +1,13 @@
+# December 6 — Push lease recovery
+
+The outbox now starts the two-minute push lease on the database clock at
+the claim update. Waiting to enter the claim transaction previously consumed
+that lease and could allow early reclaim. A delayed-claim fixture reproduced
+the short lease and verified a full lease, one simulated send attempt and one
+provider acknowledgement after the fix. The API typecheck and 129 relational
+tests passed locally with one PostgreSQL-only skip. The existing sending gate,
+retry bounds and in-app records are preserved. No provider send was made.
+
 # December 6 — GPS recovery across reassignment
 
 The same courier could release and reclaim an order, then republish a delayed
