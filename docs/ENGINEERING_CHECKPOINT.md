@@ -1,3 +1,20 @@
+# December 6 — Payment identity after refund
+
+`recordPayment` now checks the saved provider payment ID for refunded and
+succeeded payments alike. A conflicting checkout event after a refund goes
+to webhook reconciliation. A replay of the original payment remains a
+successful no-op. The focused database regression reproduced the incorrect
+processed state and now verifies both outcomes and unchanged payment data.
+API typecheck and `git diff --check` passed. The test used a disposable
+database and simulated provider evidence.
+
+Resume at `Check refunded payment identity on webhook replay` on
+`feature/rocoeats-launch-readiness`. Check the automatic Validate run for
+that exact commit before using it as a candidate. Preserve the existing
+native evidence and defer physical and hosted acceptance to the
+[consolidated owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No deployment, provider request or hosted record change was made.
+
 # December 6 — Unique checkout reconciliation evidence
 
 Manual checkout reconciliation previously used the first provider session

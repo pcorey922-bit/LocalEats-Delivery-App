@@ -5553,6 +5553,46 @@ test("checkout expiry survives a delayed worker response and fences stale attemp
   }
 });
 
+test("refunded checkout events still require the recorded payment identity", async () => {
+  const order = await create();
+  await pay(order.id);
+  const cancellation = await api(`/orders/${order.id}/cancel`, ids.customer, "POST", {
+    reason: "Sandbox payment identity fixture",
+  });
+  assert.equal(cancellation.status, 200);
+  const sessionId = `cs_refunded_fixture_${order.id}`;
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutSessionId: sessionId })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  assert.equal(payment.status, "refunded");
+  assert.ok(payment.providerPaymentId);
+  const [paymentProvider, stripeKey] = [process.env.PAYMENT_PROVIDER, process.env.STRIPE_SECRET_KEY];
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  try {
+    for (const [paymentId, expectedState] of [
+      [`pi_conflicting_${order.id}`, "reconciliation"], [payment.providerPaymentId, "processed"],
+    ]) {
+      const id = `evt_refunded_fixture_${randomUUID()}`;
+      const type = "checkout.session.completed";
+      await db.insert(webhookInboxTable).values({
+        id, eventType: type, receivedAt: new Date(0),
+        payload: { id, type, livemode: false, data: { object: {
+          id: sessionId, payment_status: "paid", payment_intent: paymentId,
+          metadata: { orderId: order.id }, client_reference_id: order.id,
+          amount_total: order.totalCents, currency: "usd",
+        } } },
+      });
+      assert.equal(await processWebhookInbox(), true);
+      const [event] = await db.select().from(webhookInboxTable).where(eq(webhookInboxTable.id, id));
+      assert.equal(event.state, expectedState);
+    }
+    assert.deepEqual((await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id)))[0], payment);
+  } finally {
+    if (paymentProvider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = paymentProvider;
+    if (stripeKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = stripeKey;
+  }
+});
+
 test("completed handoff retries remain successful after refund", async () => {
   const courier = randomUUID();
   await db.insert(profilesTable).values({

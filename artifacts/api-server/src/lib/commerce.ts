@@ -143,8 +143,7 @@ export async function recordPayment(
     throw new CommerceError(409, "Payment amount or currency mismatch");
   if (payment.provider !== paymentMode())
     throw new CommerceError(409, "Payment provider mismatch");
-  if (payment.status === "refunded") return;
-  if (payment.status === "succeeded") {
+  if (payment.status === "succeeded" || payment.status === "refunded") {
     if (payment.providerPaymentId !== providerId)
       throw new CommerceError(409, "Different payment already recorded");
     return;
