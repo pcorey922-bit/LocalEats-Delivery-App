@@ -46,9 +46,10 @@ jobs. [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/acti
 
 Remaining external acceptance covers the refreshed Android build on physical
 hardware, signed iOS device and authenticated sign-in, physical Maps and push
-delivery, and owner-only hosted ledger/Stripe verification. The previously
-approved handoff scope is documented at `d948015`. Keep `c59c45e` as the
-known staging rollback target. No deployment or financial operation occurred.
+delivery, and owner-only hosted ledger/Stripe verification. The prior
+conservative website/API candidate was `d948015`. Any deployment requires
+separate approval. Keep `c59c45e` as the known staging rollback target.
+No deployment or financial operation occurred.
 
 # December 4 — Refund identity and simulator launch diagnostics
 
