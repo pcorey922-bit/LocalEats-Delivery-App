@@ -1055,26 +1055,27 @@ async function readFinancialReceipt(
     if (matches.length === 1)
       result = verifiedReversalReceipt(matches[0], expected);
   } else if (job.kind === "checkout") {
-    // Bounded search: absence is not proof that the provider did nothing.
+    // Only a complete bounded search can establish that a receipt is unique.
     let seen = 0;
     for await (const session of stripe.checkout.sessions.list({ limit: 100 })) {
-      if (++seen > 1000) break;
+      if (++seen > 1000) return undefined;
       if (session.metadata?.operationId === job.id) {
         if (
           session.livemode ||
           session.amount_total !== Number(job.payload.amount) ||
+          session.currency !== "usd" ||
           session.client_reference_id !== job.orderId
         )
           throw new CommerceError(
             409,
             "Provider checkout does not match the saved request",
           );
+        if (result) return undefined;
         result = {
           id: session.id,
           status: session.status ?? "open",
           url: session.url,
         };
-        break;
       }
     }
   }

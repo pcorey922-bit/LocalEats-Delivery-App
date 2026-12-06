@@ -5395,6 +5395,54 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
 });
 
 // Top-level so recovery regressions can run without replaying the commerce suite.
+test("checkout reconciliation requires one matching session in a complete provider search", async () => {
+  const order = await create();
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutAttempt: 1 })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  const [actor] = await db.select().from(profilesTable).where(eq(profilesTable.id, ids.admin));
+  const id = `checkout:${order.id}:1`;
+  const [held] = await db.insert(financialOperationsTable).values({
+    id, state: "reconciliation", kind: "checkout", provider: "stripe_test", resourceId: payment.id,
+    orderId: order.id, payload: { amount: payment.amountCents, attempt: 1 },
+  }).returning();
+  const session = {
+    id: "cs_test_reconciliation_fixture", metadata: { operationId: id }, client_reference_id: order.id,
+    livemode: false, amount_total: payment.amountCents, currency: "usd", status: "open",
+    url: "https://checkout.stripe.com/test-reconciliation-fixture",
+  };
+  const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").checkout.sessions);
+  const originalList = resource.list;
+  const prior = { provider: process.env.PAYMENT_PROVIDER, key: process.env.STRIPE_SECRET_KEY };
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  const readPayment = async () => (await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id)))[0];
+  try {
+    let sessions = [session, { ...session, id: "cs_test_second_reconciliation_fixture" }];
+    resource.list = () => ({ async *[Symbol.asyncIterator]() { yield* sessions; } });
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /unique matching provider object/);
+    sessions = [session, ...Array.from({ length: 1000 }, (_, index) => ({
+      ...session, id: `cs_unrelated_fixture_${index}`, metadata: { operationId: "unrelated" },
+    }))];
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /unique matching provider object/);
+    sessions = [{ ...session, currency: "eur" }];
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /checkout does not match/);
+    assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
+    assert.deepEqual(await readPayment(), payment);
+    sessions = [session];
+    const recovered = await reconcileFinancialOperation(id, actor);
+    assert.equal(recovered.state, "succeeded");
+    assert.equal((await readPayment()).checkoutSessionId, session.id);
+    assert.equal((await readPayment()).status, "pending");
+  } finally {
+    resource.list = originalList;
+    await db.delete(financialOperationsTable).where(eq(financialOperationsTable.id, id));
+    await db.update(paymentsTable).set({ provider: "sandbox", checkoutSessionId: null }).where(eq(paymentsTable.id, payment.id));
+    if (prior.provider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = prior.provider;
+    if (prior.key === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = prior.key;
+    await api(`/orders/${order.id}/cancel`, ids.customer, "POST", { reason: "Close isolated reconciliation fixture" });
+  }
+});
+
 test("order fulfillment rechecks revoked authority before changing order state", async (t) => {
   const order = await create();
   await pay(order.id);

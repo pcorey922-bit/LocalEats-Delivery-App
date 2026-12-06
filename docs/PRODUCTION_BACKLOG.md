@@ -1,5 +1,10 @@
 # December 6 — Active release work
 
+Checkout recovers a verified expiry that arrives before the worker response.
+Restaurant order writes recheck current authority. Manual checkout
+reconciliation holds duplicate, incomplete or mismatched provider evidence.
+[Engineering checkpoint](ENGINEERING_CHECKPOINT.md#december-6--unique-checkout-reconciliation-evidence)
+
 Dispatch rejects delayed GPS fixes from earlier assignments, push leases start
 at claim time, and confirmed handoff retries return the original outcome after
 refund. Combined local API validation is complete. Physical and hosted checks

@@ -1,3 +1,21 @@
+# December 6 — Unique checkout reconciliation evidence
+
+Manual checkout reconciliation previously used the first provider session
+matching the operation ID. It now requires one match in a complete search
+within the existing 1,000-session bound and checks USD, the amount, the order
+reference, and TEST mode. Ambiguous or incomplete evidence leaves the operation
+on hold. The disposable regression reproduced first-match acceptance and covers
+duplicate sessions, the search bound, a mismatched currency and a unique receipt
+that binds the session while payment remains pending.
+
+Checkout expiry recovery is saved at `6683749` and fulfillment permissions
+at `7f50f1e`. The combined local API suite passed 317 tests with one
+PostgreSQL-only skip. API typecheck and production API build passed.
+These changes are server-side. Preserve the existing signed Android
+and configured iOS runtime evidence, and defer physical and hosted checks to
+the [consolidated owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No deployment, Stripe request, or hosted record change was performed.
+
 # December 6 — Fulfillment permissions at commit time
 
 Restaurant order transitions were using staff authority read before the
