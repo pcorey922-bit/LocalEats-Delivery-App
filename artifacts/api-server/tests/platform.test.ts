@@ -5395,6 +5395,60 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
 });
 
 // Top-level so recovery regressions can run without replaying the commerce suite.
+test("checkout expiry survives a delayed worker response and fences stale attempts", async () => {
+  const order = await create();
+  const path = `/orders/${order.id}/checkout`;
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  const prior = { provider: process.env.PAYMENT_PROVIDER, key: process.env.STRIPE_SECRET_KEY, webhook: process.env.STRIPE_WEBHOOK_SECRET };
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_fixture";
+  const expire = (operationId: string, sessionId: string, reference = order.id) => processStripeEvent({
+    id: `evt_checkout_expired_${randomUUID()}`,
+    type: "checkout.session.expired",
+    livemode: false,
+    data: { object: { id: sessionId, status: "expired", payment_status: "unpaid",
+      metadata: { orderId: order.id, operationId }, client_reference_id: reference } },
+  } as unknown as Stripe.Event);
+  const readPayment = async () => (await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id)))[0];
+  const readOperation = async (id: string) => (await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0];
+  try {
+    const first = await api(path, ids.customer, "POST");
+    assert.equal(first.status, 202);
+    const firstId = first.data.operationId;
+    const firstSession = `cs_expired_before_ack_${order.id}`;
+    await expire(firstId, firstSession);
+    assert.equal((await readPayment()).status, "pending", "An unattempted operation cannot adopt an expiry event");
+    await db.update(financialOperationsTable).set({ createdAt: new Date(0), nextAttemptAt: new Date(0) })
+      .where(eq(financialOperationsTable.id, firstId));
+    assert.equal(await processFinancialOperation(async (job) => {
+      assert.equal(job.id, firstId);
+      await expire(firstId, firstSession, randomUUID());
+      assert.equal((await readPayment()).status, "pending");
+      await expire(firstId, firstSession);
+      return { id: firstSession, status: "open", url: "https://checkout.stripe.com/test-expired-fixture" };
+    }), true);
+    assert.deepEqual((await readOperation(firstId)).result, { id: firstSession, status: "expired", url: null });
+    assert.equal((await readPayment()).status, "failed");
+
+    const retry = await api(path, ids.customer, "POST");
+    assert.equal(retry.status, 202);
+    assert.notEqual(retry.data.operationId, firstId);
+    assert.equal((await readPayment()).checkoutSessionId, null);
+    await expire(firstId, firstSession);
+    assert.equal((await readPayment()).status, "pending");
+    assert.equal((await api(path, ids.customer, "POST")).data.operationId, retry.data.operationId);
+  } finally {
+    await db.delete(financialOperationsTable).where(eq(financialOperationsTable.orderId, order.id));
+    await db.update(paymentsTable).set({ provider: "sandbox", checkoutSessionId: null }).where(eq(paymentsTable.id, payment.id));
+    if (prior.provider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = prior.provider;
+    if (prior.key === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = prior.key;
+    if (prior.webhook === undefined) delete process.env.STRIPE_WEBHOOK_SECRET; else process.env.STRIPE_WEBHOOK_SECRET = prior.webhook;
+    await api(`/orders/${order.id}/cancel`, ids.customer, "POST", { reason: "Close isolated checkout recovery fixture" });
+  }
+});
+
 test("completed handoff retries remain successful after refund", async () => {
   const courier = randomUUID();
   await db.insert(profilesTable).values({

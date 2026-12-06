@@ -100,7 +100,8 @@ export async function processStripeEvent(event: Stripe.Event) {
     } else if (event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
       const orderId = session.metadata?.orderId;
-      if (!orderId) return;
+      if (!orderId || session.client_reference_id !== orderId ||
+          session.status !== "expired" || session.payment_status !== "unpaid") return;
       await tx
         .select()
         .from(ordersTable)
@@ -111,31 +112,33 @@ export async function processStripeEvent(event: Stripe.Event) {
         .from(paymentsTable)
         .where(eq(paymentsTable.orderId, orderId))
         .limit(1);
-      if (
-        payment?.provider === "stripe_test" &&
-        payment.checkoutSessionId === session.id &&
-        payment.status === "pending"
-      ) {
-        await tx
-          .update(paymentsTable)
-          .set({ status: "failed" })
-          .where(eq(paymentsTable.id, payment.id));
-        await tx
-          .update(financialOperationsTable)
-          .set({
-            state: "succeeded",
-            result: { id: session.id, status: "expired", url: null },
-            leaseToken: null,
-            leaseExpiresAt: null,
-            completedAt: new Date(),
-          })
-          .where(
-            eq(
-              financialOperationsTable.id,
-              `checkout:${orderId}:${payment.checkoutAttempt}`,
-            ),
-          );
+      if (payment?.provider !== "stripe_test" || !["pending", "failed"].includes(payment.status)) return;
+      const operationId = `checkout:${orderId}:${payment.checkoutAttempt}`;
+      if (payment.checkoutSessionId) {
+        if (payment.checkoutSessionId !== session.id) return;
+      } else {
+        // Accept expiry before the worker saves its response only for a
+        // provider attempt we actually started for this payment.
+        if (session.metadata?.operationId !== operationId) return;
+        const [operation] = await tx.select().from(financialOperationsTable)
+          .where(eq(financialOperationsTable.id, operationId));
+        if (!operation?.firstAttemptAt || operation.kind !== "checkout" ||
+            operation.orderId !== orderId || operation.resourceId !== payment.id ||
+            operation.payload.attempt !== payment.checkoutAttempt) return;
       }
+      await tx.update(paymentsTable)
+        .set({ status: "failed", checkoutSessionId: session.id })
+        .where(eq(paymentsTable.id, payment.id));
+      await tx.update(financialOperationsTable)
+        .set({
+          state: "succeeded",
+          result: { id: session.id, status: "expired", url: null },
+          errorCode: null,
+          leaseToken: null,
+          leaseExpiresAt: null,
+          completedAt: new Date(),
+        })
+        .where(eq(financialOperationsTable.id, operationId));
     } else if (event.type === "checkout.session.async_payment_failed") {
       const session = event.data.object as Stripe.Checkout.Session;
       const orderId = session.metadata?.orderId;

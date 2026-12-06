@@ -1,3 +1,13 @@
+# December 6 — Checkout expiry recovery
+
+A verified session expiry could be lost while the checkout worker was still
+waiting to save its session ID. The webhook now binds expiry to the current
+attempt. Before a session ID is saved, it requires the matching started
+operation and payment resource. The expiry clears the worker lease so a late
+open-session response cannot restore its URL. An older attempt cannot expire
+its replacement. The focused relational regression reproduced the failure and
+passed after the fix, alongside the API typecheck. No Stripe call was made.
+
 # December 6 — Delivery receipt recovery and owner handoff
 
 A refund could mask a confirmed delivery when the assigned driver retried
