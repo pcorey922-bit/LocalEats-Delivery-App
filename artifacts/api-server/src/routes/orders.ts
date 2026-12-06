@@ -51,6 +51,7 @@ import {
   restaurantsTable,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { requireLockedActiveProfile } from "../lib/transaction-access";
 import {
   canTransitionOrderStatus,
   type OrderStatus,
@@ -668,6 +669,7 @@ router.patch(
     }
 
     const updated = await db.transaction(async (tx) => {
+      const actor = await requireLockedActiveProfile(tx, profile.id);
       // Serialize payment/refund/driver/order transitions on the same order row.
       const [locked] = await tx
         .select()
@@ -675,6 +677,13 @@ router.patch(
         .where(eq(ordersTable.id, order.id))
         .for("update")
         .limit(1);
+      if (!locked) throw new CommerceError(404, "Order not found");
+      if (actor.role !== "admin") {
+        if (actor.role !== "restaurant") throw new CommerceError(403, "You cannot update this order");
+        const [restaurant] = await tx.select({ ownerId: restaurantsTable.ownerProfileId })
+          .from(restaurantsTable).where(eq(restaurantsTable.id, locked.restaurantId)).for("share");
+        if (restaurant?.ownerId !== actor.id) throw new CommerceError(403, "You cannot update this order");
+      }
       if (locked.status !== order.status) return false;
       if(locked.confirmationMode==="telephone" && ["accepted","restaurant_received"].includes(nextStatus)) throw new CommerceError(409,"Use audited telephone confirmation before payment; fulfillment starts only after verified payment");
       const [payment] = await tx

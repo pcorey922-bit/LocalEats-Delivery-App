@@ -5395,6 +5395,62 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
 });
 
 // Top-level so recovery regressions can run without replaying the commerce suite.
+test("order fulfillment rechecks revoked authority before changing order state", async (t) => {
+  const order = await create();
+  await pay(order.id);
+  const path = `/orders/${order.id}`;
+  const snapshot = async () => ({
+    order: (await db.select().from(ordersTable).where(eq(ordersTable.id, order.id)))[0],
+    payment: (await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, order.id)))[0],
+    events: (await db.select().from(orderEventsTable).where(eq(orderEventsTable.orderId, order.id))).length,
+    notifications: (await db.select().from(notificationsTable).where(eq(notificationsTable.orderId, order.id))).length,
+    refunds: (await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id))).length,
+  });
+  const expectRevocation = async (
+    request: () => ReturnType<typeof api>, change: () => Promise<unknown>, restore: () => Promise<unknown>,
+  ) => {
+    const before = await snapshot();
+    const transaction = db.transaction.bind(db);
+    let changed = false;
+    const mock = t.mock.method(db, "transaction", async (callback, config) => {
+      if (!changed) {
+        changed = true;
+        await change();
+      }
+      return transaction(callback, config);
+    });
+    try {
+      const response = await request();
+      assert.ok(changed, "The actor must lose access at the mutation boundary");
+      assert.equal(response.status, 403, JSON.stringify(response.data));
+      assert.deepEqual(await snapshot(), before);
+    } finally {
+      mock.mock.restore();
+      await restore();
+    }
+  };
+  const suspendRestaurant = async () => db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, ids.restaurant));
+  const restoreRestaurant = async () => db.update(profilesTable).set({ isActive: true }).where(eq(profilesTable.id, ids.restaurant));
+  await expectRevocation(() => api(path, ids.restaurant, "PATCH", { status: "accepted" }), suspendRestaurant, restoreRestaurant);
+  assert.equal((await api(path, ids.restaurant, "PATCH", { status: "accepted" })).status, 200);
+  await expectRevocation(
+    () => api(path, ids.restaurant, "PATCH", { status: "preparing" }),
+    async () => db.update(restaurantsTable).set({ ownerProfileId: ids.other }).where(eq(restaurantsTable.id, ids.business)),
+    async () => db.update(restaurantsTable).set({ ownerProfileId: ids.restaurant }).where(eq(restaurantsTable.id, ids.business)),
+  );
+  await expectRevocation(
+    () => api(path, ids.admin, "PATCH", { status: "preparing" }),
+    async () => db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, ids.admin)),
+    async () => db.update(profilesTable).set({ role: "admin" }).where(eq(profilesTable.id, ids.admin)),
+  );
+  await expectRevocation(
+    () => api(`${path}/cancel`, ids.restaurant, "POST", { reason: "Sandbox cancellation after authority is revoked" }),
+    suspendRestaurant, restoreRestaurant,
+  );
+  assert.equal((await api(path, ids.restaurant, "PATCH", { status: "preparing" })).status, 200);
+  await api(`${path}/cancel`, ids.admin, "POST", { reason: "Close isolated fulfillment authority fixture" });
+});
+
 test("checkout expiry survives a delayed worker response and fences stale attempts", async () => {
   const order = await create();
   const path = `/orders/${order.id}/checkout`;

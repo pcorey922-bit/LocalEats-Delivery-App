@@ -1,3 +1,14 @@
+# December 6 — Fulfillment permissions at commit time
+
+Restaurant order transitions were using staff authority read before the
+transaction. Acceptance and preparation now recheck the locked active profile
+and current venue ownership before writing. Sandbox cancellation now rechecks
+the active customer, restaurant or administrator in its transaction, using the
+same profile lock as the existing Stripe cancellation path. The focused
+regression reproduced stale authority and verifies that suspension, role loss
+or changed ownership leave the order, payment and notifications unchanged.
+The API typecheck passed. No hosted or provider action was performed.
+
 # December 6 — Checkout expiry recovery
 
 A verified session expiry could be lost while the checkout worker was still

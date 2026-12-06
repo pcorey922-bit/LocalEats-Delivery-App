@@ -43,6 +43,7 @@ import {
   transferTestEarnings,
 } from "./payment-provider";
 import { enqueueFinancialOperation } from "./finance-queue";
+import { requireLockedActiveProfile } from "./transaction-access";
 export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export async function readPricing(tx: Pick<Transaction, "select"> = db) {
@@ -357,6 +358,7 @@ export async function cancelOrRefundOrder(
       reason,
     );
   return db.transaction(async (tx) => {
+    const currentActor = await requireLockedActiveProfile(tx, actor.id);
     const [order] = await tx
       .select()
       .from(ordersTable)
@@ -364,16 +366,14 @@ export async function cancelOrRefundOrder(
       .for("update")
       .limit(1);
     if (!order) throw new CommerceError(404, "Order not found");
-    const [restaurant] = await tx
-      .select()
-      .from(restaurantsTable)
-      .where(eq(restaurantsTable.id, order.restaurantId))
-      .limit(1);
     const customer =
-      actor.role === "customer" && order.customerProfileId === actor.id;
-    const owner =
-      actor.role === "restaurant" && restaurant?.ownerProfileId === actor.id;
-    if (actor.role !== "admin" && !customer && !owner)
+      currentActor.role === "customer" && order.customerProfileId === currentActor.id;
+    const [restaurant] = currentActor.role === "restaurant"
+      ? await tx.select({ ownerId: restaurantsTable.ownerProfileId })
+        .from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).for("share")
+      : [];
+    const owner = restaurant?.ownerId === currentActor.id;
+    if (currentActor.role !== "admin" && !customer && !owner)
       throw new CommerceError(403, "You cannot cancel or refund this order");
     if (
       customer &&
