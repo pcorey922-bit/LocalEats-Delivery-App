@@ -4,25 +4,21 @@ export function mobileReturnRoute(
   hasGuest = false,
   audience: AppAudience = 'customer',
 ): string | null {
-  try {
-    const url = new URL(raw);
-    if (
-      url.protocol !== `${appReturnScheme(audience)}:` ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.search ||
-      url.hash ||
-      !["", "/"].includes(url.pathname)
-    )
+  // These callbacks are fixed navigation commands. Match the whole string so
+  // custom-scheme parsing in the WebView cannot change the accepted forms.
+  if (typeof raw !== 'string') return null;
+  const scheme = `${appReturnScheme(audience)}://`;
+  const callback = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+  switch (callback) {
+    case `${scheme}auth`:
+      return '/sign-in';
+    case `${scheme}orders`:
+      return audience === 'driver' ? '/driver' : hasGuest ? '/guest/order' : '/orders';
+    case `${scheme}earnings`:
+      return '/earnings';
+    default:
       return null;
-    if (url.hostname === "auth") return "/sign-in";
-    if (url.hostname === "orders") return audience === 'driver' ? '/driver' : hasGuest ? "/guest/order" : "/orders";
-    if (url.hostname === "earnings") return "/earnings";
-  } catch {
-    /* Ignore untrusted malformed navigation. */
   }
-  return null;
 }
 
 // An auth callback is a wake-up, not another authorization request. Preserve an

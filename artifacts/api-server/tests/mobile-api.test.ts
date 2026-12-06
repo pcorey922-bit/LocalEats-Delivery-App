@@ -68,6 +68,8 @@ test("guest capabilities reach only relative customer APIs and never external or
 test("mobile return links contain navigation only and reject malformed or authority-bearing URLs",async()=>{
  const {mobileReturnRoute}=await import("../../localeats/src/lib/mobile-return");
  assert.equal(mobileReturnRoute("rocoeats://orders",true),"/guest/order");assert.equal(mobileReturnRoute("rocoeats://auth"),"/sign-in");
+ assert.equal(mobileReturnRoute('rocoeats://auth/'), '/sign-in');
+ for (const value of [' rocoeats://auth', 'rocoeats://auth?', 'rocoeats://auth#', 'rocoeats://auth//', 'rocoeats://auth:443', 'rocoeats://auth/untrusted']) assert.equal(mobileReturnRoute(value), null);
  for(const value of ["bad","https://evil.example.test/orders","rocoeats://orders?token=secret","rocoeats://orders#access=secret","rocoeats://admin","rocoeats://user:pass@orders"])assert.equal(mobileReturnRoute(value),null);
  assert.equal(mobileReturnRoute('rocoeats-driver://auth', false, 'driver'), '/sign-in');
  assert.equal(mobileReturnRoute('rocoeats-driver://earnings', false, 'driver'), '/earnings');

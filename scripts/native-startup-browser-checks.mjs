@@ -99,6 +99,12 @@ export async function verifyNativeCustomerStartup({actor,api,origin}) {
  await fallback.context().addInitScript(() => {
    window.qaNativeBootstrap = true;
    window.qaCustomerAuthReturn = true;
+   window.URL = new Proxy(window.URL, {
+     construct(target, args, newTarget) {
+       if (args[0] === 'rocoeats://auth') throw new TypeError('Unsupported custom scheme');
+       return Reflect.construct(target, args, newTarget);
+     },
+   });
  });
  await fallback.goto(origin);
  await fallback.getByRole('button', { name: 'Sign in or create account in browser', exact: true }).waitFor({ timeout: 5000 });
