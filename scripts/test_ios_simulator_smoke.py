@@ -142,6 +142,43 @@ class SmokeTests(unittest.TestCase):
             self.assertEqual(report['failureStage'], 'restart_screen_content')
             self.assertTrue(report['screens']['restart']['startupErrorDetected'])
 
+    def test_restart_screenshot_timeout_retries_once_and_requires_fresh_evidence(self):
+        for outcome in ('captured', 'timed_out', 'app_exited', 'invalid_image', 'wrong_screen'):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                root, calls = Path(directory), []
+                original = self.runner(calls)
+                valid_png = b'\x89PNG\r\n\x1a\n' + bytes(8) + struct.pack('>II', 390, 844)
+
+                def run(stage, args, timeout=45):
+                    if stage == 'restart_screenshot':
+                        Path(args[-1]).write_bytes(b'stale capture')
+                        raise smoke.SmokeFailure(stage, 'command_timeout')
+                    if stage == 'restart_screenshot_retry':
+                        calls.append((stage, args))
+                        if outcome == 'timed_out':
+                            raise smoke.SmokeFailure(stage, 'command_timeout')
+                        Path(args[-1]).write_bytes(b'partial' if outcome == 'invalid_image' else valid_png)
+                        return ''
+                    if stage == 'restart_process_alive_after_capture_retry':
+                        return '' if outcome == 'app_exited' else original('restart_process_alive', args, timeout)
+                    if stage == 'restart_screen_content' and outcome == 'wrong_screen':
+                        return json.dumps({'uiVerified': False})
+                    return original(stage, args, timeout)
+
+                output = root / 'report'
+                arguments = (self.fixture(root, 'customer'), 'customer', 'a' * 40, output, run, lambda _: None)
+                if outcome == 'captured':
+                    report = smoke.run_smoke(*arguments)
+                    self.assertTrue(report['completed'])
+                    self.assertEqual(report['screenshotCompletionSignals'], {'restart': 'retried_capture'})
+                    self.assertEqual((output / 'restart.png').read_bytes(), valid_png)
+                else:
+                    with self.assertRaises(smoke.SmokeFailure):
+                        smoke.run_smoke(*arguments)
+                    self.assertFalse(json.loads((output / 'report.json').read_text())['completed'])
+                retries = [args for stage, args in calls if stage == 'restart_screenshot_retry']
+                self.assertEqual(retries, [['xcrun', 'simctl', 'io', DEVICE, 'screenshot', str(output / 'restart-retry.png')]])
+
     def test_install_timeout_checks_owned_container_before_one_retry(self):
         for installed in (True, False):
             with tempfile.TemporaryDirectory() as directory:

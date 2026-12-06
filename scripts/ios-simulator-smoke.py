@@ -179,10 +179,28 @@ def run_smoke(app, audience, source, output, run=execute, pause=time.sleep):
             if device.lower() not in command.lower() or process_path not in command:
                 raise SmokeFailure(phase + '_process_identity')
             screenshot = output / (phase + '.png')
-            run(phase + '_screenshot', ['xcrun', 'simctl', 'io', device, 'screenshot', str(screenshot)])
-            data = screenshot.read_bytes()
+            capture = ['xcrun', 'simctl', 'io', device, 'screenshot']
+            first_capture = output / (phase + '-attempt.png')
+            captured = first_capture
+            try:
+                run(phase + '_screenshot', capture + [str(first_capture)])
+            except SmokeFailure as error:
+                if error.reason != 'command_timeout':
+                    raise
+                # Capture to a fresh path. A stalled command may still write a
+                # partial image, and a successful retry must supply its own.
+                captured = output / (phase + '-retry.png')
+                run(phase + '_screenshot_retry', capture + [str(captured)], timeout=60)
+                command = run(phase + '_process_alive_after_capture_retry', ['ps', '-p', pid, '-o', 'command='])
+                if device.lower() not in command.lower() or process_path not in command:
+                    raise SmokeFailure(phase + '_process_identity')
+            data = captured.read_bytes()
             if data[:8] != b'\x89PNG\r\n\x1a\n' or len(data) < 24 or min(struct.unpack('>II', data[16:24])) == 0:
                 raise SmokeFailure(phase + '_screenshot')
+            captured.replace(screenshot)
+            if captured != first_capture:
+                first_capture.unlink(missing_ok=True)
+                report.setdefault('screenshotCompletionSignals', {})[phase] = 'retried_capture'
             report['checks'].append(phase + '_launch_process_survived_35_seconds_and_screenshot')
             checker = [os.environ['ROCOEATS_IOS_IMAGE_CHECKER']] if os.environ.get('ROCOEATS_IOS_IMAGE_CHECKER') else ['swift', str(ROOT / 'scripts/verify-ios-smoke-image.swift')]
             evidence = json.loads(run(phase + '_screen_content', checker + [str(screenshot), audience], timeout=60))

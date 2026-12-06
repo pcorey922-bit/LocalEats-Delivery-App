@@ -13,10 +13,15 @@ on:
         type: string
         default: "42583769896"
       audience:
-        description: Android staging/smoke audience (compile and iOS smoke validate both)
+        description: Android staging/smoke audience
         type: choice
         options: [customer, driver]
         default: customer
+      ios_audience:
+        description: Configured simulator smoke audience
+        type: choice
+        options: [both, customer, driver]
+        default: both
 permissions:
   contents: read
 jobs:
@@ -97,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        audience: [customer, driver]
+        audience: ${{ inputs.target == 'ios-smoke' && inputs.ios_audience == 'customer' && fromJSON('["customer"]') || inputs.target == 'ios-smoke' && inputs.ios_audience == 'driver' && fromJSON('["driver"]') || fromJSON('["customer", "driver"]') }}
     env:
       ROCOEATS_NATIVE_AUDIENCE: ${{ matrix.audience }}
     steps:

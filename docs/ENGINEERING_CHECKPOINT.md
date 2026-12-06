@@ -1,3 +1,32 @@
+# December 6 — Android customer callback and iOS restart capture
+
+Resumed from the pushed `665ab7f` in a fresh checkout. No uncommitted
+files, stashes or additional local worktrees were available to recover.
+The previous signed Customer test confirmed capture and consumption of
+the fixed auth callback, followed by URL rejection on both cold and warm
+returns. Customer and Driver callbacks now match the complete set of fixed
+navigation URLs as strings, including the optional terminal slash. Session
+and saved-approval guards still apply. The Customer browser fixture passes
+with custom-scheme URL parsing disabled during fallback. Mobile route and
+handoff tests, website typecheck and production builds passed locally.
+[Prior signed Android report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47286385360/artifacts/15817513906)
+
+The previous iOS Customer simulator report verified install, cold launch,
+35 seconds of process survival and the signed-out screen. Restart screen
+capture timed out after the process check. A capture timeout now permits one
+retry with a fresh file. The original app process and expected screen must
+still pass. All 12 simulator harness tests passed. Configured simulator
+smoke can now target Customer alone. The previous iOS Driver pass still
+applies to its tested source and scope.
+[Prior iOS Customer report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47285928801/artifacts/15817783868)
+
+Acceptance still requires the replacement signed Customer APK cold and warm
+emulator checks and the configured iOS Customer restart check. The exact
+website/API handoff candidate remains `d948015`, and `c59c45e` is the known
+staging rollback target. Physical iOS, push delivery and the owner-only
+hosted ledger/Stripe checks remain external. No deployment or financial
+operation was performed.
+
 # December 4 — Refund identity and simulator launch diagnostics
 
 Full refund recovery now holds unknown provider statuses and conflicting
