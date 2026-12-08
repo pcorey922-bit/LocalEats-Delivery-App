@@ -1,3 +1,19 @@
+# December 8 — Verify the checkout session during cancellation
+
+The cancellation worker could call Stripe expiry on a session before verifying
+its identity. It now verifies the bound session and financial fields before the
+expiry request, verifies the reply, and rechecks the saved identity before
+applying the result. Held cancellation operations can now be reconciled by a
+read-only lookup of that same session. Only a verified terminal receipt can
+resolve the hold. A verified late payment on a cancelled order uses the existing
+refund queue and preserves the order's cancelled state.
+
+The disposable regression reproduced expiry proceeding on the wrong session
+and confirms no expiry call on mismatched retrieval, no local change on
+conflicting evidence, and successful read-only recovery. The combined API suite
+for this change and `cf084ab` passed 320 tests locally with one PostgreSQL-only
+skip. API typecheck passed. No real provider request was performed.
+
 # December 8 — Verify Stripe Checkout before publishing the URL
 
 Both Validate runs and all four unsigned native compile jobs passed for

@@ -5450,6 +5450,58 @@ test("checkout worker holds mismatched Stripe session receipts", async () => {
   }
 });
 
+test("checkout cancellation verifies the bound session before provider action and recovery", async () => {
+  const order = await create();
+  const sessionId = `cs_cancel_worker_fixture_${order.id}`;
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutSessionId: sessionId })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  const [actor] = await db.select().from(profilesTable).where(eq(profilesTable.id, ids.admin));
+  const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").checkout.sessions);
+  const prior = { retrieve: resource.retrieve, expire: resource.expire,
+    provider: process.env.PAYMENT_PROVIDER, key: process.env.STRIPE_SECRET_KEY };
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  const readPayment = async () => (await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id)))[0];
+  try {
+    const cancelled = await api(`/orders/${order.id}/cancel`, ids.customer, "POST", { reason: "Checkout cancellation evidence fixture" });
+    assert.equal(cancelled.status, 200);
+    const id = `expire:${order.id}`;
+    const [job] = await db.update(financialOperationsTable).set({ createdAt: new Date(0), nextAttemptAt: new Date(0) })
+      .where(eq(financialOperationsTable.id, id)).returning();
+    const open = { id: sessionId, client_reference_id: order.id, livemode: false, mode: "payment",
+      amount_total: order.totalCents, currency: "usd", status: "open", payment_status: "unpaid" };
+    const paid = { ...open, status: "complete", payment_status: "paid", payment_intent: `pi_late_cancellation_${order.id}` };
+    let expireCalls = 0;
+    resource.retrieve = async () => ({ ...open, id: "cs_wrong_cancel_fixture" });
+    resource.expire = async () => { expireCalls++; return { ...open, status: "expired" }; };
+    assert.equal(await processFinancialOperation(), true);
+    assert.equal(expireCalls, 0);
+    const [held] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id));
+    assert.equal(held.state, "reconciliation");
+
+    resource.retrieve = async () => open;
+    resource.expire = async () => { expireCalls++; return { ...paid, client_reference_id: randomUUID() }; };
+    await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /unique matching provider object/);
+    assert.equal(expireCalls, 1);
+    assert.deepEqual(await readPayment(), payment);
+
+    resource.retrieve = async () => paid;
+    const recovered = await reconcileFinancialOperation(id, actor);
+    assert.equal(recovered.state, "succeeded");
+    assert.equal(expireCalls, 1);
+    assert.equal((await readPayment()).providerPaymentId, paid.payment_intent);
+    assert.equal((await db.select().from(ordersTable).where(eq(ordersTable.id, order.id)))[0].status, "cancelled");
+    assert.equal((await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id))).length, 1);
+  } finally {
+    resource.retrieve = prior.retrieve;
+    resource.expire = prior.expire;
+    await db.delete(financialOperationsTable).where(eq(financialOperationsTable.orderId, order.id));
+    if (prior.provider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = prior.provider;
+    if (prior.key === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = prior.key;
+  }
+});
+
 test("checkout reconciliation requires one matching session in a complete provider search", async () => {
   const order = await create();
   const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutAttempt: 1 })

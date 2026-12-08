@@ -646,17 +646,27 @@ class CheckoutReconciliationError extends CommerceError {
 
 function verifiedCheckoutReceipt(
   session: Stripe.Checkout.Session,
-  job: FinancialOperation,
-  savedSessionId?: string | null,
+  expected: { orderId: string; amount: number; operationId?: string; sessionId?: string | null },
 ): OperationResult {
   if (
     session.livemode !== false || session.mode !== "payment" || !session.id ||
-    (savedSessionId && session.id !== savedSessionId) ||
-    session.metadata?.operationId !== job.id || session.client_reference_id !== job.orderId ||
-    session.amount_total !== Number(job.payload.amount) || session.currency !== "usd" ||
+    (expected.sessionId && session.id !== expected.sessionId) ||
+    (expected.operationId && session.metadata?.operationId !== expected.operationId) ||
+    session.client_reference_id !== expected.orderId ||
+    session.amount_total !== expected.amount || session.currency !== "usd" ||
     (session.status !== "open" && session.status !== "complete" && session.status !== "expired")
   ) throw new CheckoutReconciliationError();
   return { id: session.id, status: session.status, url: session.status === "open" ? session.url : null };
+}
+
+function verifiedCancellationReceipt(session: Stripe.Checkout.Session, payment: typeof paymentsTable.$inferSelect): OperationResult {
+  verifiedCheckoutReceipt(session, { orderId: payment.orderId, amount: payment.amountCents, sessionId: payment.checkoutSessionId });
+  if (session.payment_status === "paid" && session.status === "complete" &&
+      typeof session.payment_intent === "string" && session.payment_intent) {
+    return { id: session.id, status: "paid", paymentId: session.payment_intent, amount: payment.amountCents, currency: "usd" };
+  }
+  if (session.payment_status !== "unpaid") throw new CheckoutReconciliationError();
+  return { id: session.id, status: session.status === "expired" ? "expired" : "pending" };
 }
 
 export async function executeStripeOperation(
@@ -709,7 +719,7 @@ export async function executeStripeOperation(
           },
           { idempotencyKey: job.id },
         );
-    return verifiedCheckoutReceipt(session, job, payment.checkoutSessionId);
+    return verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(p.amount), operationId: job.id, sessionId: payment.checkoutSessionId });
   }
   if (job.kind === "transfer") {
     const account = await stripe.accounts.retrieve(String(p.accountId));
@@ -774,35 +784,22 @@ export async function executeStripeOperation(
     .from(paymentsTable)
     .where(eq(paymentsTable.orderId, job.orderId))
     .limit(1);
-  if (!payment.checkoutSessionId) return { status: "expired" };
-  let session = await stripe.checkout.sessions.retrieve(
-    payment.checkoutSessionId,
-  );
-  if (session.status === "open") {
-    try {
-      session = await stripe.checkout.sessions.expire(
-        session.id,
-        {},
-        { idempotencyKey: job.id },
-      );
-    } catch {
-      session = await stripe.checkout.sessions.retrieve(session.id);
-      if (session.status === "open")
-        throw new Error("CHECKOUT_EXPIRY_UNCONFIRMED");
-    }
+  if (payment?.id !== job.resourceId || payment.provider !== "stripe_test") throw new CheckoutReconciliationError();
+  const sessionId = payment.checkoutSessionId;
+  if (!sessionId) return { status: "expired" };
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  const receipt = verifiedCancellationReceipt(session, payment);
+  if (session.status !== "open") return receipt;
+  let expired: Stripe.Checkout.Session;
+  try {
+    expired = await stripe.checkout.sessions.expire(sessionId, {}, { idempotencyKey: job.id });
+  } catch {
+    const recovered = await stripe.checkout.sessions.retrieve(sessionId);
+    const recoveredReceipt = verifiedCancellationReceipt(recovered, payment);
+    if (recovered.status === "open") throw new Error("CHECKOUT_EXPIRY_UNCONFIRMED");
+    return recoveredReceipt;
   }
-  if (session.livemode) throw new CommerceError(503, "Live checkout rejected");
-  if (
-    session.payment_status === "paid" &&
-    typeof session.payment_intent === "string"
-  )
-    return {
-      status: "paid",
-      paymentId: session.payment_intent,
-      amount: session.amount_total ?? -1,
-      currency: session.currency ?? "",
-    };
-  return { status: session.status === "expired" ? "expired" : "pending" };
+  return verifiedCancellationReceipt(expired, payment);
 }
 async function applyResult(
   tx: Transaction,
@@ -903,24 +900,16 @@ async function applyResult(
       .update(payoutsTable)
       .set({ status: "reversed", providerReversalId: result.id })
       .where(eq(payoutsTable.id, job.resourceId));
-  } else if (result.status === "paid") {
-    await recordPayment(
-      tx,
-      job.orderId,
-      result.paymentId!,
-      result.amount!,
-      result.currency!,
-    );
-  } else if (result.status === "expired")
-    await tx
-      .update(paymentsTable)
-      .set({ status: "failed" })
-      .where(
-        and(
-          eq(paymentsTable.id, payment.id),
-          eq(paymentsTable.status, "pending"),
-        ),
-      );
+  } else if (job.kind === "expire_checkout") {
+    if (payment?.id !== job.resourceId || payment.provider !== "stripe_test" ||
+        (result.id ?? null) !== payment.checkoutSessionId) throw new CheckoutReconciliationError();
+    if (result.status === "paid") {
+      await recordPayment(tx, job.orderId, result.paymentId!, result.amount!, result.currency!);
+    } else if (result.status === "expired") {
+      await tx.update(paymentsTable).set({ status: "failed" })
+        .where(and(eq(paymentsTable.id, payment.id), eq(paymentsTable.status, "pending")));
+    }
+  }
   await audit(tx, null, `finance.${job.kind}.${result.status}`, job.id, {
     providerId: result.id ?? null,
   });
@@ -1079,9 +1068,14 @@ async function readFinancialReceipt(
       if (++seen > 1000) return undefined;
       if (session.metadata?.operationId === job.id) {
         if (result) return undefined;
-        result = verifiedCheckoutReceipt(session, job);
+        result = verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(job.payload.amount), operationId: job.id });
       }
     }
+  } else if (job.kind === "expire_checkout") {
+    const [payment] = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, job.orderId));
+    if (payment?.id !== job.resourceId || payment.provider !== "stripe_test" || !payment.checkoutSessionId) return undefined;
+    const receipt = verifiedCancellationReceipt(await stripe.checkout.sessions.retrieve(payment.checkoutSessionId), payment);
+    if (receipt.status !== "pending") return receipt;
   }
   return result;
 }
