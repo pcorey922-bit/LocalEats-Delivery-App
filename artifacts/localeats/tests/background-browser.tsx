@@ -19,6 +19,7 @@ const qa = window as unknown as {
   pushStatusDelay?: boolean; finishPushStatus?: () => void;
   pushDeleteDelay?: boolean; finishPushDelete?: () => void; pushDeleteAborted?: boolean;
   dutyOrderId?:string; dutyPostDelay?:boolean; finishDutyPost?:()=>void; dutyPostAborted?:boolean; dutyMalformed?:boolean; dutyOrderUploads?:number;
+  dutyOrderAccepted?: boolean | string;
   dutyHeartbeatDelay?:boolean; finishDutyHeartbeat?:()=>void; dutyHeartbeatAborted?:boolean; dutyHeartbeats?:number;
   directRegisterPush: () => Promise<void>; pushRegistration?: {platform:string;appId:string};
   pushPostDelay?: boolean; finishPushEnrollment?: () => void;
@@ -72,7 +73,10 @@ window.fetch = async (input, options) => {
     if(qa.dutyPostDelay) { options?.signal?.addEventListener('abort',()=>{qa.dutyPostAborted=true;},{once:true}); await new Promise<void>(resolve=>{qa.finishDutyPost=resolve;}); }
     return qa.bgDenied ? Response.json({ error: 'Access revoked' }, { status: 403 }) : Response.json({ accepted: qa.dutyMalformed ? 'false' : true });
   }
-  if (url.startsWith('/api/driver/orders/') && url.endsWith('/location')) { qa.dutyOrderUploads=(qa.dutyOrderUploads??0)+1; return Response.json({accepted:true}); }
+  if (url.startsWith('/api/driver/orders/') && url.endsWith('/location')) {
+    qa.dutyOrderUploads = (qa.dutyOrderUploads ?? 0) + 1;
+    return Response.json({ accepted: qa.dutyOrderAccepted ?? true });
+  }
   if (url === '/api/driver/heartbeat') {
     qa.dutyHeartbeats=(qa.dutyHeartbeats??0)+1;
     if(qa.dutyHeartbeatDelay) { options?.signal?.addEventListener('abort',()=>{qa.dutyHeartbeatAborted=true;},{once:true}); await new Promise<void>(resolve=>{qa.finishDutyHeartbeat=resolve;}); }

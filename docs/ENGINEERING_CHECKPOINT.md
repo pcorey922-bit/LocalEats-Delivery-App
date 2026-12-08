@@ -1,3 +1,20 @@
+# December 8 — Confirm foreground delivery location uploads
+
+An accepted dispatch position no longer reports delivery tracking success when
+the active order rejects the same GPS fix. The driver sees when the delivery
+needs a newer fix. Malformed receipts use the existing retry message, and the
+last successful upload advances only after all required receipts are accepted.
+
+The existing simulated native GPS browser suite reproduced the false success
+and passed with rejection, malformed receipt, and recovery coverage. Website
+typecheck passed. The change is shared by Android, iOS and the browser driver
+workspace. No background permission or upload policy changed.
+
+Resume at `Honor the active delivery location acknowledgement` on
+`feature/rocoeats-launch-readiness`, after `f81c5e5`. The next unblocked item is
+the website earnings link routing drivers back to the dedicated app. Signed
+device and hosted acceptance remain in the [owner-assisted procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 8 — Open the notification that was tapped
 
 Android and iOS notification taps now focus the matching item in the signed-in

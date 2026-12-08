@@ -66,14 +66,18 @@ export function DutyLocation({
               return;
             }
             if (activeOrderId) {
-              await upload(
+              const receipt = await upload<{ accepted: boolean }>(
                 `/api/driver/orders/${encodeURIComponent(activeOrderId)}/location`, payload,
               );
+              if (disposed) return;
+              if (!receipt || typeof receipt.accepted !== 'boolean') throw new Error('Invalid delivery location acknowledgement');
+              if (!receipt.accepted) {
+                setMessage('Delivery tracking is waiting for a newer GPS fix.');
+                return;
+              }
             }
-            if (!disposed) {
-              setLastSent(Date.now());
-              setMessage("");
-            }
+            setLastSent(Date.now());
+            setMessage("");
           })
           .catch(() => {
             if (!disposed)

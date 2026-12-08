@@ -223,7 +223,33 @@ try {
   await gps.clock.fastForward(16000);
   await gps.evaluate(()=>{window.dutyMalformed=true;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
   await gps.getByText('Location upload failed. Retrying on the next GPS update.',{exact:true}).waitFor();
-  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Malformed acknowledgement cannot report success or forward a position');await gps.close();
+  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Malformed acknowledgement cannot report success or forward a position');
+
+  const lastUploadTime = /Last successful upload .+?\. /;
+  const lastUpload = await gps.getByText(lastUploadTime).textContent();
+  const emitOrderFix = async (accepted) => {
+    await gps.clock.fastForward(16000);
+    await gps.evaluate((receipt) => {
+      window.dutyMalformed = false;
+      window.dutyOrderAccepted = receipt;
+      window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});
+    }, accepted);
+  };
+  for (const [accepted, message, count] of [
+    [false, 'Delivery tracking is waiting for a newer GPS fix.', 2],
+    ['true', 'Location upload failed. Retrying on the next GPS update.', 3],
+  ]) {
+    await emitOrderFix(accepted);
+    await gps.getByText(message, { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await gps.evaluate(() => window.dutyOrderUploads), count);
+    assert.equal((await gps.getByText(lastUploadTime).textContent()).match(lastUploadTime)?.[0], lastUpload.match(lastUploadTime)?.[0]);
+  }
+  await emitOrderFix(true);
+  await gps.getByText(lastUploadTime).waitFor({ timeout: 3000 });
+  await gps.getByText('Location upload failed. Retrying on the next GPS update.', { exact: true }).waitFor({ state: 'hidden', timeout: 3000 });
+  assert.equal(await gps.evaluate(() => window.dutyOrderUploads), 4);
+  assert.notEqual((await gps.getByText(lastUploadTime).textContent()).match(lastUploadTime)?.[0], lastUpload.match(lastUploadTime)?.[0]);
+  await gps.close();
   const heartbeat=await browser.newPage();
   await heartbeat.addInitScript(()=>{window.dutyHeartbeatDelay=true;});await heartbeat.clock.install();
   await heartbeat.goto(`http://127.0.0.1:${server.address().port}`);
@@ -234,7 +260,7 @@ try {
   await heartbeat.waitForFunction(()=>window.dutyHeartbeats===2);
   await heartbeat.getByText('Dispatch connection interrupted.',{exact:false}).waitFor({state:'hidden'});
   await heartbeat.evaluate(()=>window.finishDutyHeartbeat());await heartbeat.close();
-  console.log('PASS: foreground GPS and heartbeats recover from hung transport, abort stale work, reject malformed acknowledgements and never forward a late old position. Native/API simulated.');
+  console.log('PASS: foreground GPS and heartbeats recover from hung transport and abort stale work. A rejected or malformed delivery receipt preserves the last confirmed upload, and a later accepted fix recovers. Native/API simulated.');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } }), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('rocoeats-background-watch:v1', 'orphaned-prior-watch'));
