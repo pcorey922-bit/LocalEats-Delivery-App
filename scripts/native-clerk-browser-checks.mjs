@@ -29,6 +29,22 @@ export async function verifyNativeClerkDriver({actor,api,origin,ids,seedInbox}){
  await inbox.goto(origin+'/driver');await inbox.getByRole('button',{name:'Go online',exact:true}).waitFor();
  await inbox.evaluate(()=>window.qaPushListeners.pushNotificationActionPerformed({notification:{data:{route:'/admin',orderId:'untrusted'}}}));
  await inbox.getByRole('heading',{name:'Owner private inbox fixture',exact:true}).waitFor();
+ assert.equal(new URL(inbox.url()).search,'','A tap without a valid notification ID opens the general inbox');
+ const ownedNotice=(await api('admin','/notifications')).find(n=>n.title==='Owner private inbox fixture');
+ const foreignNotice=(await api('driver','/notifications')).find(n=>n.title==='Driver private inbox fixture');
+ const tapNotice=id=>inbox.evaluate(notificationId=>window.qaPushListeners.pushNotificationActionPerformed({
+   notification:{data:{notificationId,route:'/admin',url:'https://untrusted.invalid'}}
+ }),id);
+ await tapNotice(ownedNotice.id);
+ await inbox.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('notice')===ownedNotice.id,{timeout:5000});
+ await inbox.waitForFunction(()=>document.activeElement?.querySelector('h2')?.textContent==='Owner private inbox fixture');
+ assert.equal((await api('admin','/notifications')).find(n=>n.id===ownedNotice.id).readAt,null,'Tapping keeps explicit read acknowledgement');
+ await tapNotice(foreignNotice.id);
+ await inbox.waitForURL(url=>url.searchParams.get('notice')===foreignNotice.id);
+ assert.equal(await inbox.locator('article[aria-current="true"]').count(),0,'A foreign ID cannot select a notification');
+ assert.equal(await inbox.getByRole('heading',{name:'Driver private inbox fixture',exact:true}).count(),0);
+ await tapNotice(ownedNotice.id);
+ await inbox.waitForURL(url=>url.searchParams.get('notice')===ownedNotice.id);
  await inbox.evaluate(id=>{window.qaUserId=id;window.qaAppListeners.appStateChange({isActive:true})},ids.driver);
  await inbox.getByRole('heading',{name:'Driver private inbox fixture',exact:true}).waitFor();
  assert.equal(await inbox.getByRole('heading',{name:'Owner private inbox fixture',exact:true}).count(),0,'Foreground identity change clears prior private inbox');

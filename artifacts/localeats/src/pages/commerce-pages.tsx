@@ -20,7 +20,8 @@ import { LedgerReport } from "./ledger-report";
 import { OperationalConsole } from "./operational-console";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
+import { notificationTarget } from "../lib/mobile-return";
 import {
   getListMyOrdersQueryKey, getGetMyOrderQueryKey,
 } from "@workspace/api-client-react";
@@ -294,10 +295,12 @@ export function OrderActions({ order }: { order: Order }) {
   );
 }
 export function NotificationsPage() {
+  const { userId } = useAuth();
+  const target = notificationTarget(new URLSearchParams(useSearch()).get("notice"));
   const client = useQueryClient();
   const inbox = useQuery({
-    queryKey: ["notifications"],
-    queryFn: () =>
+    queryKey: ["notifications", userId],
+    queryFn: ({ signal }) =>
       customFetch<
         Array<{
           id: string;
@@ -306,14 +309,22 @@ export function NotificationsPage() {
           readAt: string | null;
           createdAt: string;
         }>
-      >("/api/notifications"),
+      >("/api/notifications", { signal }),
+    enabled: !!userId,
     refetchInterval: 10000,
   });
+  const notices = inbox.isError ? [] : inbox.data ?? [];
+  const selected = notices.find((notice) => notice.id === target);
+  const selectedId = selected?.id;
+  const displayed = selected ? [selected, ...notices.filter((notice) => notice !== selected)] : notices;
+  useEffect(() => {
+    if (selectedId) document.getElementById(`notice-${selectedId}`)?.focus();
+  }, [selectedId]);
   const mark = useMutation({
     mutationFn: (id: string) =>
       customFetch(`/api/notifications/${id}/read`, { method: "POST" }),
     onSuccess: () =>
-      void client.invalidateQueries({ queryKey: ["notifications"] }),
+      void client.invalidateQueries({ queryKey: ["notifications", userId] }),
   });
   return (
     <main className="roco-main">
@@ -325,9 +336,10 @@ export function NotificationsPage() {
       <ErrorText error={mark.error} />
       {inbox.isPending ? (
         <p>Loading…</p>
-      ) : inbox.data?.length ? (
-        inbox.data.map((n) => (
-          <article className="roco-card" key={n.id}>
+      ) : displayed.length ? (
+        displayed.map((n) => (
+          <article className="roco-card" key={n.id} id={`notice-${n.id}`}
+            tabIndex={n.id === selectedId ? -1 : undefined} aria-current={n.id === selectedId ? "true" : undefined}>
             <h2>{n.title}</h2>
             <p>{n.body}</p>
             <p>{new Date(n.createdAt).toLocaleString()}</p>
@@ -342,7 +354,7 @@ export function NotificationsPage() {
             )}
           </article>
         ))
-      ) : (
+      ) : !inbox.isError && (
         <p>No notifications yet.</p>
       )}
     </main>

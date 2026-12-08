@@ -1,3 +1,21 @@
+# December 8 — Open the notification that was tapped
+
+Android and iOS notification taps now focus the matching item in the signed-in
+account's inbox when the payload includes a valid notification ID. Legacy taps
+and unavailable items open the general inbox. Payload routes are ignored and
+read acknowledgement remains explicit. Notification queries are keyed by
+account and the inbox API response disables HTTP caching.
+
+The disposable API and simulated native browser checks reproduced the missing
+focus and passed after the fix. The checks cover legacy and matching taps,
+foreign IDs, account changes, and sign-out. Website typecheck passed. Physical
+receipt and tap acceptance remains in the [owner-assisted procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
+Resume at `Focus the authorized inbox item on native notification taps` on
+`feature/rocoeats-launch-readiness`, then verify the foreground driver upload
+also honors the order-specific location acknowledgement. No hosted or provider
+operation occurred.
+
 # December 8 — Preserve an already bound checkout session
 
 Manual checkout reconciliation could replace a saved session with another

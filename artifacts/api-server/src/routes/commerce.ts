@@ -653,6 +653,7 @@ router.get("/admin/financial-operations", requireAuth, async (req, res) => {
 router.get("/notifications", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
   if (!profile) return;
+  res.setHeader("Cache-Control", "no-store");
   res.json(
     await db
       .select()

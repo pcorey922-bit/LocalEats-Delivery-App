@@ -1,4 +1,9 @@
 import { appReturnScheme, type AppAudience } from './app-audience';
+
+export function notificationTarget(value: unknown): string | null {
+  return typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+    ? value.toLowerCase() : null;
+}
 export function mobileReturnRoute(
   raw: string,
   hasGuest = false,

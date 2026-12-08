@@ -2,7 +2,7 @@ import {createPushTokenRefresh} from './push-token-refresh';
 import { nativeStep } from './native-startup';
 import pushPolicy from '../../../../config/native-push-policy.json';
 import { readNativeRequest } from './native-auth-request';
-import { mobileReturnRoute, mobileCallbackRoute } from "./mobile-return";
+import { mobileReturnRoute, mobileCallbackRoute, notificationTarget } from "./mobile-return";
 import { readGuestToken } from "./guest-session";
 import { useEffect, useRef } from "react";
 import { useAuth } from "./auth";
@@ -291,12 +291,16 @@ export function MobileLifecycle() {
     void retain(
       PushNotifications.addListener(
         "pushNotificationReceived",
-        () => void client.invalidateQueries({ queryKey: ["notifications"] }),
+        () => {
+          if (!disposed) void client.invalidateQueries({ queryKey: ["notifications"] });
+        },
       ),
     );
     void retain(
-      PushNotifications.addListener("pushNotificationActionPerformed", () => {
-        navigate("/notifications");
+      PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+        if (disposed) return;
+        const target = notificationTarget(notification.data?.notificationId);
+        navigate(target ? `/notifications?notice=${target}` : "/notifications");
         void client.invalidateQueries();
       }),
     );
