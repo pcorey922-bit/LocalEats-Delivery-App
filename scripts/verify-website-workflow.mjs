@@ -259,9 +259,24 @@ try {
   await customer.unroute(trackingPath);
   await refreshTracking.click();
   await mapLink.waitFor();
-  const codeResponse = customer.waitForResponse(r => r.url().endsWith('/delivery-code'));
-  await customer.getByRole('button', { name: 'Generate handoff code', exact: true }).click();
-  const { code } = await (await codeResponse).json();
+  const generateCode = async () => {
+    const response = customer.waitForResponse(r => r.url().endsWith('/delivery-code'));
+    await customer.getByRole('button', { name: 'Generate handoff code', exact: true }).click();
+    return (await response).json();
+  };
+  await customer.clock.install();
+  const original = await generateCode();
+  const originalCode = customer.getByText(original.code, { exact: true });
+  await originalCode.waitFor();
+  const remaining = await customer.evaluate(deadline => Date.parse(deadline) - Date.now(), original.expiresAt);
+  await customer.clock.fastForward(remaining + 1000);
+  const expiredCode = customer.getByText(/^This handoff code has expired\./);
+  await expiredCode.waitFor();
+  assert.equal(await originalCode.count(), 0);
+  await customer.clock.setSystemTime(Date.now());
+  const { code } = await generateCode();
+  await customer.getByText(code, { exact: true }).waitFor();
+  assert.equal(await expiredCode.count(), 0);
   await driver.getByLabel('Customer handoff code', { exact: true }).fill(code);
   await driver.getByRole('button', { name: 'Confirm delivery with code', exact: true }).click();
   await driver.getByText(`Order ${order.id} · delivered`, { exact: true }).waitFor();

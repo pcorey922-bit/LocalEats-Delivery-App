@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 export function CustomerHandoff({
@@ -15,6 +15,23 @@ export function CustomerHandoff({
         { method: "POST" },
       ),
   });
+  const receipt = code.data;
+  const [expiredReceipt, setExpiredReceipt] = useState<typeof receipt>();
+  const expiresAt = Date.parse(receipt?.expiresAt ?? "");
+  const isExpired = expiredReceipt === receipt || !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+  useEffect(() => {
+    if (delivered || !receipt || !Number.isFinite(expiresAt)) return;
+    const expire = () => setExpiredReceipt(receipt);
+    const expireOnResume = () => {
+      if (expiresAt <= Date.now()) expire();
+    };
+    const timer = window.setTimeout(expire, Math.max(0, expiresAt - Date.now()));
+    document.addEventListener("visibilitychange", expireOnResume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expireOnResume);
+    };
+  }, [delivered, expiresAt, receipt]);
   const proof = useQuery({
     queryKey: ["delivery-proof", orderId],
     queryFn: () =>
@@ -47,15 +64,17 @@ export function CustomerHandoff({
           >
             Generate handoff code
           </button>
-          {code.data && (
+          {receipt && (isExpired ? (
+            <p role="status">This handoff code has expired. Generate a new code when your driver arrives.</p>
+          ) : (
             <p role="status">
               <strong style={{ fontSize: 28, letterSpacing: 5 }}>
-                {code.data.code}
+                {receipt.code}
               </strong>
               <br />
-              Expires {new Date(code.data.expiresAt).toLocaleTimeString()}
+              Expires {new Date(expiresAt).toLocaleTimeString()}
             </p>
-          )}
+          ))}
           {code.isError && <p role="alert">{code.error.message}</p>}
         </>
       )}

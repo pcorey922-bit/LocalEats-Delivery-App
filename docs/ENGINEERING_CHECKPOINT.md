@@ -1,3 +1,25 @@
+# December 8 — Expire displayed delivery handoff codes
+
+The customer order view now removes the handoff code at its server-issued
+deadline and checks expiry when the app becomes visible again. Registered and
+guest customers use the same component and can generate a replacement. The
+server still decides whether the driver can accept a code.
+
+Website typecheck passed. The disposable website and API workflow advanced the
+customer clock past the deadline, verified the old code disappeared, generated a
+replacement and completed driver handoff, customer receipt and balanced ledger
+checks. The preceding website production build and broad browser run passed.
+The earlier native notification and driver GPS regressions are recorded below.
+
+Resume at `Hide expired customer handoff codes` on
+`feature/rocoeats-launch-readiness`, after `2d7b4a8`. Check the exact head's two
+Validate runs and unsigned Android/iOS jobs in PR #1. Keep the proven Android
+Customer callback and iOS simulator results. Signed device acceptance for
+push, foreground and background GPS, app returns and handoff, plus protected
+hosted and Stripe TEST acceptance, remain in the [owner-assisted procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No release, production ordering change, provider operation, bank connection or
+real financial transaction occurred.
+
 # December 8 — Return drivers from website earnings to the Driver app
 
 The website earnings page now uses the authenticated profile and configured
