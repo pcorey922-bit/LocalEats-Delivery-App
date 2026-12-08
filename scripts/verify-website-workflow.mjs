@@ -230,7 +230,23 @@ try {
   assert.equal(apple.searchParams.get('daddr'), google.searchParams.get('destination'));
   assert.equal(google.searchParams.get('travelmode'), 'driving');
   assert.equal(apple.searchParams.get('dirflg'), 'd');
+  await api('driver', `/driver/orders/${order.id}/location`, 'POST', {
+    latitude: 35.86, longitude: -84.67, accuracyMeters: 9, observedAt: new Date().toISOString(),
+  });
   await customer.reload();
+  const tracking = customer.getByRole('region', { name: 'Delivery tracking', exact: true });
+  const mapLink = tracking.getByRole('link', { name: "View driver's reported location", exact: true });
+  const refreshTracking = tracking.getByRole('button', { name: 'Refresh tracking', exact: true });
+  await mapLink.waitFor();
+  const trackingPath = `**/api/orders/${order.id}/tracking`;
+  await customer.route(trackingPath, route => route.fulfill({ status: 403, json: { error: 'Tracking access changed' } }));
+  await refreshTracking.click();
+  await tracking.getByRole('alert').waitFor();
+  assert.equal(await mapLink.count(), 0, 'A denied tracking refresh must remove the cached location link');
+  assert.equal(await tracking.getByText(/^Driver:/).count(), 0, 'A denied tracking refresh must hide the previous courier');
+  await customer.unroute(trackingPath);
+  await refreshTracking.click();
+  await mapLink.waitFor();
   const codeResponse = customer.waitForResponse(r => r.url().endsWith('/delivery-code'));
   await customer.getByRole('button', { name: 'Generate handoff code', exact: true }).click();
   const { code } = await (await codeResponse).json();

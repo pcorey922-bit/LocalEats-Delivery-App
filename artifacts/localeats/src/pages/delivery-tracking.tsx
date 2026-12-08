@@ -207,7 +207,7 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
 export function OrderTracking({ orderId }: { orderId: string }) {
   const tracking = useQuery({
     queryKey: ["tracking", orderId],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customFetch<{
         status: string;
         driverAssigned: boolean;
@@ -223,9 +223,13 @@ export function OrderTracking({ orderId }: { orderId: string }) {
           accuracyMeters: number;
           observedAt: string;
         } | null;
-      }>(`/api/orders/${orderId}/tracking`),
+      }>(`/api/orders/${orderId}/tracking`, { signal }),
     refetchInterval: 10000,
+    retry: false,
   });
+  // A failed or paused refresh must not keep exposing the previous courier or GPS fix.
+  const unavailable = tracking.isError || tracking.isPaused;
+  const data = unavailable ? undefined : tracking.data;
   return (
     <section aria-label="Delivery tracking">
       <h3>Delivery tracking</h3>
@@ -238,63 +242,63 @@ export function OrderTracking({ orderId }: { orderId: string }) {
         Refresh tracking
       </button>
       {tracking.isLoading && <p role="status">Loading delivery progress…</p>}
-      {tracking.data && (
+      {data && (
         <>
-          <p>Order: {tracking.data.status.replaceAll("_", " ")}</p>
-          {tracking.data.assignedDriver && (
-            <p>Driver: {tracking.data.assignedDriver.displayName}</p>
+          <p>Order: {data.status.replaceAll("_", " ")}</p>
+          {data.assignedDriver && (
+            <p>Driver: {data.assignedDriver.displayName}</p>
           )}
-          {tracking.data.arrivedAt && (
+          {data.arrivedAt && (
             <p>
               Driver reported restaurant arrival:{" "}
-              {new Date(tracking.data.arrivedAt).toLocaleTimeString()}
+              {new Date(data.arrivedAt).toLocaleTimeString()}
             </p>
           )}
-          {tracking.data.pickedUpAt && (
+          {data.pickedUpAt && (
             <p>
               Pickup confirmed:{" "}
-              {new Date(tracking.data.pickedUpAt).toLocaleTimeString()}
+              {new Date(data.pickedUpAt).toLocaleTimeString()}
             </p>
           )}
-          {tracking.data.deliveredAt && (
+          {data.deliveredAt && (
             <p>
               Delivery completed:{" "}
-              {new Date(tracking.data.deliveredAt).toLocaleTimeString()}
+              {new Date(data.deliveredAt).toLocaleTimeString()}
             </p>
           )}
         </>
       )}
-      {tracking.data?.location ? (
+      {data?.location ? (
         <>
           <p>
             Location updated{" "}
-            {new Date(tracking.data.location.observedAt).toLocaleTimeString()} ·
+            {new Date(data.location.observedAt).toLocaleTimeString()} ·
             reported accuracy{" "}
-            {Math.round(tracking.data.location.accuracyMeters)} m
+            {Math.round(data.location.accuracyMeters)} m
           </p>
           <a
             className="roco-button"
             target="_blank"
             rel="noreferrer"
-            href={`https://www.google.com/maps/search/?api=1&query=${tracking.data.location.latitude},${tracking.data.location.longitude}`}
+            href={`https://www.google.com/maps/search/?api=1&query=${data.location.latitude},${data.location.longitude}`}
           >
             View driver's reported location
           </a>
         </>
-      ) : tracking.data ? (
+      ) : data ? (
         <p>
-          {tracking.data.locationStatus === "not_active"
-            ? ["delivered", "cancelled"].includes(tracking.data.status)
+          {data.locationStatus === "not_active"
+            ? ["delivered", "cancelled"].includes(data.status)
               ? "This order is closed. Live location sharing has ended."
               : "Live delivery location is available when the order is ready for pickup or on its way."
-            : tracking.data.locationStatus === "stale"
+            : data.locationStatus === "stale"
               ? "The last location is out of date. Waiting for a fresh update."
-              : tracking.data?.driverAssigned
+              : data.driverAssigned
                 ? "Driver assigned. Location has not been shared yet."
                 : "Waiting for a driver."}
         </p>
       ) : null}
-      {tracking.error && (
+      {unavailable && (
         <p className="roco-alert" role="alert">
           Tracking is temporarily unavailable. Refreshing automatically.
         </p>

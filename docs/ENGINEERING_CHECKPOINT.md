@@ -1,3 +1,18 @@
+# December 8 — Registered customer tracking and refresh privacy
+
+The signed-in customer order history now displays the existing tracking panel
+while an order is ready for pickup or out for delivery. The shared panel removes
+the previous courier and location whenever a refresh errors or pauses. A valid
+refresh restores the current data. Requests use the query's abort signal and the
+existing ten-second refresh interval.
+
+The mobile-width browser workflow reproduced the missing customer panel and
+now verifies live fixture location, a 403 refresh hiding the cached courier and
+map link, and recovery. It also completed the disposable delivery, handoff and
+ledger flow. Website typecheck passed. This affects the website and shared
+Android/iOS UI. Existing physical and runtime evidence remains scoped to the
+exact builds in the owner procedure.
+
 # December 8 — Verify the checkout session during cancellation
 
 The cancellation worker could call Stripe expiry on a session before verifying
