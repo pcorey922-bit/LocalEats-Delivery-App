@@ -1,3 +1,27 @@
+# December 8 — Recover per-delivery GPS sharing after an invalid fix
+
+The driver’s explicit per-delivery sharing control now rejects timestamps it
+cannot serialize before taking the upload slot. The next valid fix can reach
+the assigned order without restarting sharing. An invalid acknowledgement uses
+the existing recovery message, and the last-sent time requires acceptance.
+
+PR Validate `47994703035` and all four unsigned native jobs in `47994703050`
+passed for `66c03fc`. Signed staging and emulator jobs were skipped. The full
+disposable website and API workflow and website typecheck passed with this fix.
+The new regression exercised the driver’s sharing control with an invalid
+timestamp, a malformed receipt, the next accepted write, and the customer’s
+tracking link.
+
+Resume at `Recover manual delivery GPS from invalid fixes` on
+`feature/rocoeats-launch-readiness`, after `66c03fc`. Check the new head’s
+automatic Validate and unsigned native builds. Then use the existing
+[owner-assisted procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for the exact approved hosted revision, signed devices and TEST provider
+acceptance. In its dispatch and handoff step, check per-delivery sharing on the
+assigned order, customer tracking on the accepted fix, and sharing cleanup at
+handoff. Preserve the earlier signed Android callback and iOS simulator evidence.
+Production and financial safeguards were preserved throughout local validation.
+
 # December 8 — Expire displayed delivery handoff codes
 
 The customer order view now removes the handoff code at its server-issued

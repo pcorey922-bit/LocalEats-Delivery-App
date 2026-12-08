@@ -126,6 +126,11 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
           );
           return;
         }
+        const observedAt = new Date(position.timestamp);
+        if (!Number.isFinite(observedAt.getTime())) {
+          setError("Waiting for a GPS fix with a valid timestamp.");
+          return;
+        }
         if (inFlight || Date.now() - lastAttempt.current < 15000) return;
         lastAttempt.current = Date.now();
         inFlight = true;
@@ -138,18 +143,18 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
               latitude: position.coords.latitude,
               longitude: position.coords.longitude,
               accuracyMeters: position.coords.accuracy,
-              observedAt: new Date(position.timestamp).toISOString(),
+              observedAt: observedAt.toISOString(),
             }),
           },
         )
-          .then(({ accepted }) => {
-            if (!disposed) {
-              if (accepted) {
-                setError("");
-                setLastSent(Date.now());
-              } else {
-                setError("Waiting for a newer GPS fix.");
-              }
+          .then((receipt) => {
+            if (disposed) return;
+            if (typeof receipt?.accepted !== "boolean") throw new Error("Invalid delivery location acknowledgement");
+            if (receipt.accepted) {
+              setError("");
+              setLastSent(Date.now());
+            } else {
+              setError("Waiting for a newer GPS fix.");
             }
           })
           .catch(() => {

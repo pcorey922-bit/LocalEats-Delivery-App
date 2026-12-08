@@ -242,9 +242,35 @@ try {
   assert.equal(apple.searchParams.get('daddr'), google.searchParams.get('destination'));
   assert.equal(google.searchParams.get('travelmode'), 'driving');
   assert.equal(apple.searchParams.get('dirflg'), 'd');
-  await api('driver', `/driver/orders/${order.id}/location`, 'POST', {
-    latitude: 35.86, longitude: -84.67, accuracyMeters: 9, observedAt: new Date().toISOString(),
+  const deliveryLocationPath = `/api/driver/orders/${order.id}/location`;
+  let deliveryLocationWrites = 0;
+  driver.on('request', request => {
+    if (new URL(request.url()).pathname === deliveryLocationPath && request.method() === 'POST') deliveryLocationWrites++;
   });
+  await driver.clock.install();
+  await driver.getByRole('button', { name: 'Share delivery location', exact: true }).click();
+  await driver.waitForFunction(() => typeof window.qaEmitForegroundFix === 'function');
+  const emitDeliveryFix = (valid) => driver.evaluate(valid => window.qaEmitForegroundFix({
+    coords: { latitude: 35.86, longitude: -84.67, accuracy: 9 },
+    timestamp: valid ? Date.now() : NaN,
+  }), valid);
+  await emitDeliveryFix(false);
+  await driver.getByText('Waiting for a GPS fix with a valid timestamp.', { exact: true }).waitFor();
+  assert.equal(deliveryLocationWrites, 0);
+  const malformedLocation = `**${deliveryLocationPath}`;
+  await driver.route(malformedLocation, route => route.fulfill({ json: { accepted: 'false' } }));
+  await emitDeliveryFix(true);
+  await driver.getByText('Location update could not be sent. Sharing resumes when the connection returns.', { exact: true }).waitFor();
+  assert.equal(await driver.getByText(/Last sent/).count(), 0);
+  await driver.unroute(malformedLocation);
+  await driver.clock.fastForward(16000);
+  const locationReceipt = driver.waitForResponse(response => new URL(response.url()).pathname === deliveryLocationPath);
+  await emitDeliveryFix(true);
+  assert.equal((await (await locationReceipt).json()).accepted, true);
+  await driver.getByText(/Last sent/).waitFor();
+  assert.equal(deliveryLocationWrites, 2);
+  await driver.getByRole('button', { name: 'Stop location sharing', exact: true }).click();
+  await driver.clock.setSystemTime(Date.now());
   await customer.reload();
   const tracking = customer.getByRole('region', { name: 'Delivery tracking', exact: true });
   const mapLink = tracking.getByRole('link', { name: "View driver's reported location", exact: true });
