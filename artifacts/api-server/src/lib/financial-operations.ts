@@ -20,6 +20,7 @@ import {
   journalReversal,
 } from "./ledger";
 import { randomUUID } from "node:crypto";
+import type Stripe from "stripe";
 import {
   and,
   asc,
@@ -635,6 +636,29 @@ async function expectedReversal(job: FinancialOperation) {
   if(!payout || !Number.isSafeInteger(payout.amountCents) || payout.amountCents<=0 || !payout.providerTransferId || payout.providerTransferId!==job.payload.transferId) throw new ReversalEvidenceError();
   return {amountCents:payout.amountCents,transferId:payout.providerTransferId,orderId:job.orderId,operationId:job.id};
 }
+class CheckoutReconciliationError extends CommerceError {
+  readonly requiresReconciliation = true;
+
+  constructor() {
+    super(409, "Provider checkout does not match the saved request");
+  }
+}
+
+function verifiedCheckoutReceipt(
+  session: Stripe.Checkout.Session,
+  job: FinancialOperation,
+  savedSessionId?: string | null,
+): OperationResult {
+  if (
+    session.livemode !== false || session.mode !== "payment" || !session.id ||
+    (savedSessionId && session.id !== savedSessionId) ||
+    session.metadata?.operationId !== job.id || session.client_reference_id !== job.orderId ||
+    session.amount_total !== Number(job.payload.amount) || session.currency !== "usd" ||
+    (session.status !== "open" && session.status !== "complete" && session.status !== "expired")
+  ) throw new CheckoutReconciliationError();
+  return { id: session.id, status: session.status, url: session.status === "open" ? session.url : null };
+}
+
 export async function executeStripeOperation(
   job: FinancialOperation,
 ): Promise<OperationResult> {
@@ -685,13 +709,7 @@ export async function executeStripeOperation(
           },
           { idempotencyKey: job.id },
         );
-    if (session.livemode)
-      throw new CommerceError(503, "Live checkout rejected");
-    return {
-      id: session.id,
-      status: session.status ?? "open",
-      url: session.url,
-    };
+    return verifiedCheckoutReceipt(session, job, payment.checkoutSessionId);
   }
   if (job.kind === "transfer") {
     const account = await stripe.accounts.retrieve(String(p.accountId));
@@ -1060,22 +1078,8 @@ async function readFinancialReceipt(
     for await (const session of stripe.checkout.sessions.list({ limit: 100 })) {
       if (++seen > 1000) return undefined;
       if (session.metadata?.operationId === job.id) {
-        if (
-          session.livemode ||
-          session.amount_total !== Number(job.payload.amount) ||
-          session.currency !== "usd" ||
-          session.client_reference_id !== job.orderId
-        )
-          throw new CommerceError(
-            409,
-            "Provider checkout does not match the saved request",
-          );
         if (result) return undefined;
-        result = {
-          id: session.id,
-          status: session.status ?? "open",
-          url: session.url,
-        };
+        result = verifiedCheckoutReceipt(session, job);
       }
     }
   }

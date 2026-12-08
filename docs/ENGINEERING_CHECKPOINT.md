@@ -1,3 +1,22 @@
+# December 8 — Verify Stripe Checkout before publishing the URL
+
+Both Validate runs and all four unsigned native compile jobs passed for
+`5650eeb`. [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47623957398)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47623962202)
+· [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47623961998)
+
+The checkout worker now checks the same Stripe TEST session evidence as
+manual reconciliation before publishing a link. It verifies the saved
+operation, order, amount, USD, payment mode, status and any known session ID.
+Unverifiable evidence goes to reconciliation. Only an open session can return
+its URL. The disposable regression reproduced publication of a wrong amount
+and now verifies the hold, valid response, retrieved session identity and
+expiry. Both focused checkout regressions and the API typecheck passed.
+
+Next, verify the cancellation worker's session identity before expiry and
+before accepting a late payment receipt. No hosted change or provider call
+was made. Preserve the existing protected staging and native evidence.
+
 # December 6 — Payment identity after refund
 
 `recordPayment` now checks the saved provider payment ID for refunded and

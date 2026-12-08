@@ -5395,6 +5395,61 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
 });
 
 // Top-level so recovery regressions can run without replaying the commerce suite.
+test("checkout worker holds mismatched Stripe session receipts", async () => {
+  const order = await create();
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").checkout.sessions);
+  const prior = { create: resource.create, retrieve: resource.retrieve, provider: process.env.PAYMENT_PROVIDER,
+    key: process.env.STRIPE_SECRET_KEY, webhook: process.env.STRIPE_WEBHOOK_SECRET };
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_fixture";
+  const path = `/orders/${order.id}/checkout`;
+  try {
+    const queued = await api(path, ids.customer, "POST");
+    assert.equal(queued.status, 202);
+    const id = queued.data.operationId;
+    const [job] = await db.update(financialOperationsTable).set({ createdAt: new Date(0), nextAttemptAt: new Date(0) })
+      .where(eq(financialOperationsTable.id, id)).returning();
+    const valid = {
+      id: `cs_worker_fixture_${order.id}`, client_reference_id: order.id, metadata: { operationId: id },
+      livemode: false, mode: "payment", amount_total: order.totalCents, currency: "usd", status: "open",
+      url: "https://checkout.stripe.com/test-worker-fixture",
+    };
+    resource.create = async () => ({ ...valid, amount_total: order.totalCents + 1 });
+    assert.equal(await processFinancialOperation(), true);
+    const [held] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id));
+    assert.equal(held.state, "reconciliation");
+    assert.equal((await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id)))[0].checkoutSessionId, null);
+    const retry = await api(path, ids.customer, "POST");
+    assert.equal(retry.data.operationId, id);
+    assert.equal(retry.data.url, null);
+
+    for (const patch of [{ livemode: true }, { currency: "eur" }, { mode: "setup" }, { status: null },
+      { client_reference_id: randomUUID() }, { metadata: { operationId: "another-checkout" } }]) {
+      resource.create = async () => ({ ...valid, ...patch });
+      await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
+    }
+    resource.create = async () => valid;
+    assert.deepEqual(await executeStripeOperation(job), { id: valid.id, status: "open", url: valid.url });
+    await db.update(paymentsTable).set({ checkoutSessionId: valid.id }).where(eq(paymentsTable.id, payment.id));
+    resource.retrieve = async () => ({ ...valid, id: "cs_wrong_retrieved_fixture" });
+    await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
+    resource.retrieve = async () => ({ ...valid, status: "expired" });
+    assert.deepEqual(await executeStripeOperation(job), { id: valid.id, status: "expired", url: null });
+  } finally {
+    resource.create = prior.create;
+    resource.retrieve = prior.retrieve;
+    await db.delete(financialOperationsTable).where(eq(financialOperationsTable.orderId, order.id));
+    await db.update(paymentsTable).set({ provider: "sandbox", checkoutSessionId: null }).where(eq(paymentsTable.id, payment.id));
+    for (const [key, value] of [["PAYMENT_PROVIDER", prior.provider], ["STRIPE_SECRET_KEY", prior.key], ["STRIPE_WEBHOOK_SECRET", prior.webhook]] as const) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    await api(`/orders/${order.id}/cancel`, ids.customer, "POST", { reason: "Close isolated checkout worker fixture" });
+  }
+});
+
 test("checkout reconciliation requires one matching session in a complete provider search", async () => {
   const order = await create();
   const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutAttempt: 1 })
@@ -5407,7 +5462,7 @@ test("checkout reconciliation requires one matching session in a complete provid
   }).returning();
   const session = {
     id: "cs_test_reconciliation_fixture", metadata: { operationId: id }, client_reference_id: order.id,
-    livemode: false, amount_total: payment.amountCents, currency: "usd", status: "open",
+    livemode: false, mode: "payment", amount_total: payment.amountCents, currency: "usd", status: "open",
     url: "https://checkout.stripe.com/test-reconciliation-fixture",
   };
   const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").checkout.sessions);
