@@ -206,6 +206,18 @@ try {
   await admin.clock.resume();
   await dispatch.getByText(/driver assigned/).first().waitFor();
   await dispatch.locator(`option[value="${ids.driver}"]:checked`).waitFor({ state: 'attached' });
+  const dispatchPath = '**/api/admin/dispatch';
+  const dispatchPanel = admin.locator('#dispatch');
+  const dispatchAddresses = dispatchPanel.getByRole('region', { name: 'Delivery destination', exact: true });
+  await dispatchAddresses.first().waitFor();
+  await admin.route(dispatchPath, route => route.fulfill({ status: 403, json: { error: 'Dispatch access changed' } }));
+  await dispatch.getByRole('button', { name: 'Refresh assignment values', exact: true }).click();
+  await dispatchPanel.getByRole('alert').filter({ hasText: 'Dispatch access changed' }).first().waitFor();
+  assert.equal(await dispatchAddresses.count(), 0, 'A denied dispatch refresh must hide cached delivery addresses');
+  assert.equal(await assignedDriver.count(), 0, 'A denied dispatch refresh must hide assignment controls');
+  await admin.unroute(dispatchPath);
+  await admin.clock.fastForward(11000);
+  await dispatchAddresses.first().waitFor();
   await assignedDriver.selectOption('');
   await dispatch.getByLabel('Reason for dispatch change').fill('Verify release before pickup');
   const assignment = () => admin.waitForResponse(r => r.url().endsWith(`/api/admin/orders/${order.id}/assignment`) && r.request().method() === 'POST');

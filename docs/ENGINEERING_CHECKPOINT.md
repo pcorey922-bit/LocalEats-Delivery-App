@@ -1,3 +1,15 @@
+# December 8 — Hide dispatch details when refresh fails
+
+Dispatch could leave customer destinations and assignment controls visible
+after a refresh returned 403. Its query now hides previous orders, addresses,
+controls and driver map data when a refresh fails or pauses. The existing poll
+restores the display after access and connectivity recover.
+
+The disposable browser workflow observed cached addresses after denial on the
+prior implementation. The updated workflow checks their removal after 403,
+restoration on poll, and normal release and reassignment afterward. Production
+build and typechecks passed. No hosted change was made.
+
 # December 8 — Registered customer tracking and refresh privacy
 
 The signed-in customer order history now displays the existing tracking panel

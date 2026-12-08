@@ -443,7 +443,7 @@ function AssignmentControls({
 export function DispatchOperations() {
   const dispatch = useQuery({
     queryKey: ["admin-dispatch"],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customFetch<{
         orders: Array<{
           orderId: string;
@@ -461,28 +461,31 @@ export function DispatchOperations() {
         }>;
         drivers: DispatchDriver[];
         mapConfig?: DispatchMapConfig | null;
-      }>("/api/admin/dispatch"),
+      }>("/api/admin/dispatch", { signal }),
     refetchInterval: 10000,
+    retry: false,
   });
+  const unavailable = dispatch.isError || dispatch.isPaused;
+  const data = unavailable ? undefined : dispatch.data;
   return (
     <section>
       <h2>Dispatch oversight</h2>
-      {dispatch.data && (
+      {data && (
         <DispatchMap
-          drivers={dispatch.data.drivers}
-          config={dispatch.data.mapConfig}
+          drivers={data.drivers}
+          config={data.mapConfig}
         />
       )}
-      {dispatch.error && (
+      {unavailable && (
         <p role="alert" className="roco-alert">
-          {dispatch.error.message}
+          {dispatch.error?.message ?? "Dispatch is unavailable while offline."}
         </p>
       )}
-      <p>
-        {dispatch.data?.drivers.filter((d) => d.online).length ?? 0} approved
+      {data && <p>
+        {data.drivers.filter((d) => d.online).length} approved
         drivers online
-      </p>
-      {dispatch.data?.orders.map((order) => (
+      </p>}
+      {data?.orders.map((order) => (
         <article key={order.orderId} className="roco-card">
           <h3>{order.restaurantName}</h3>
           <NavigationActions
@@ -514,7 +517,7 @@ export function DispatchOperations() {
             <AssignmentControls
               key={order.orderId}
               order={order}
-              drivers={dispatch.data?.drivers ?? []}
+              drivers={data.drivers}
               refreshOrder={async () => {
                 const { data } = await dispatch.refetch({ throwOnError: true });
                 return data?.orders.find((latest) => latest.orderId === order.orderId);
