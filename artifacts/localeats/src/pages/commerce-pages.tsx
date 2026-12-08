@@ -21,6 +21,7 @@ import { OperationalConsole } from "./operational-console";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
+import { appReturnScheme } from "../lib/app-audience";
 import { notificationTarget } from "../lib/mobile-return";
 import {
   getListMyOrdersQueryKey, getGetMyOrderQueryKey,
@@ -362,6 +363,11 @@ export function NotificationsPage() {
 }
 export function EarningsPage() {
   const client = useQueryClient();
+  const profile = useAccountProfile();
+  const role = profile.isSuccess ? profile.data.role : undefined;
+  const returnAudience = role === 'driver' || (role === 'admin' && import.meta.env.VITE_APP_AUDIENCE === 'driver')
+    ? 'driver'
+    : role === 'restaurant' || role === 'admin' ? 'customer' : undefined;
   const payouts = useQuery({
     queryKey: ["my-payouts"],
     queryFn: () => customFetch<Payout[]>("/api/payouts/me"),
@@ -388,9 +394,11 @@ export function EarningsPage() {
   return (
     <main className="roco-main">
       <Link href="/">← RoCoEats</Link>
-      <p>
-        <a href="rocoeats://earnings">Return to mobile app</a>
-      </p>
+      {!Capacitor.isNativePlatform() && returnAudience && (
+        <p>
+          <a href={`${appReturnScheme(returnAudience)}://earnings`}>Return to mobile app</a>
+        </p>
+      )}
       <h1>Test earnings</h1>
       <CommerceBanner />
       <p>

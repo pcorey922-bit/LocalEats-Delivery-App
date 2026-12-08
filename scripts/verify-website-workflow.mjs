@@ -283,6 +283,14 @@ try {
   assert.equal(payouts.find(p => p.kind === 'driver').amountCents, 699);
   assert.equal(payouts.find(p => p.kind === 'restaurant').amountCents, 1035);
   for (const journal of ledger.journals) assert.equal(journal.lines.reduce((sum, line) => sum + line.amountCents, 0), 0);
+  for (const [role, scheme] of [['driver', 'rocoeats-driver'], ['restaurant', 'rocoeats']]) {
+    const page = await actor(role);
+    await page.goto(origin + '/earnings');
+    const returnLink = page.getByRole('link', { name: 'Return to mobile app', exact: true });
+    await returnLink.waitFor();
+    assert.equal(await returnLink.getAttribute('href'), `${scheme}://earnings`);
+    await page.getByText(`Order ${order.id}`, { exact: true }).waitFor();
+  }
   await admin.goto(origin + '/admin');
   await admin.getByRole('button', { name: 'Menu', exact: true }).click();
   await admin.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Driver', exact: true }).click();

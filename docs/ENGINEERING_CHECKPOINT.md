@@ -1,3 +1,19 @@
+# December 8 — Return drivers from website earnings to the Driver app
+
+The website earnings page now uses the authenticated profile and configured
+app schemes for its return link. A driver returns to RoCoEats Driver and a
+restaurant operator returns to RoCoEats. The native page omits the self-launch
+link. The change affects navigation only.
+
+The website typecheck and production build passed. The disposable website
+delivery flow verified both role-specific links and their saved earnings.
+
+Resume at `Route website earnings back to the matching mobile app` on
+`feature/rocoeats-launch-readiness`, after `3d24003`. The next focused item
+is expiring displayed handoff codes at the saved deadline. Physical push,
+GPS and app-return checks and exact-revision hosted acceptance remain in the
+[owner-assisted procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 8 — Confirm foreground delivery location uploads
 
 An accepted dispatch position no longer reports delivery tracking success when
