@@ -274,7 +274,7 @@ type DriverDelivery = {
   arrivedAt?:string|null;
   orderId: string; status: string; orderStatus?: string; restaurantName: string;
   pickupStreet: string; pickupCity: string; pickupRegion?:string; pickupPostalCode?:string;
-  deliveryAddress?: { street1: string; street2?: string | null; city: string; region: string; postalCode: string; deliveryInstructions?: string | null };
+  deliveryAddress?: { street1: string; street2?: string | null; city: string; region: string; postalCode: string; deliveryInstructions?: string | null } | null;
 };
 export function DriverPage() {
   const { getToken, userId } = useAuth();
@@ -294,12 +294,16 @@ export function DriverPage() {
   if (profile.isError && accountStatus(profile.error) === 404) return <Redirect to="/account/setup?join=driver" />;
   if (profile.isError) return <Shell><main className="roco-main"><PageIntro eyebrow="Driver access" title="We couldn’t open your workspace."/><LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/><p><Link href="/account/access?join=driver">Check account access</Link> · <button className="roco-button" onClick={() => { setSignOutFailed(false); if (userId) dutyIntent.set(userId, false); void unregisterPush().catch(() => {}).then(() => signOut({ redirectUrl: "/sign-in?join=driver" })).catch(() => setSignOutFailed(true)); }}>Sign out and sign in again</button></p>{signOutFailed && <p role="alert">Sign-out could not finish. Retry or reopen the app. No account permissions changed.</p>}</main></Shell>;
   if (!enabled) return <Shell><main className="roco-main"><PageIntro eyebrow="Driver access" title="Your delivery workspace.">Sign in with an active, administrator-approved driver profile to view deliveries.</PageIntro><p><Link href="/account/access?join=driver">Check driver access</Link></p></main></Shell>;
-  const card = (d: DriverDelivery, offer: boolean) => <article className="roco-card" key={d.orderId}>
+  const card = (d: DriverDelivery, offer: boolean) => {
+    const active = (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup') ||
+      (d.status === 'picked_up' && d.orderStatus === 'out_for_delivery');
+    const destination = !offer && active ? d.deliveryAddress : null;
+    return <article className="roco-card" key={d.orderId}>
     {d.status==='picked_up'&&d.orderStatus==='out_for_delivery'&&<DriverHandoff orderId={d.orderId} onCompleted={()=>{void client.invalidateQueries({queryKey:['driver-availability']});void client.invalidateQueries({queryKey:['driver-deliveries']});void client.invalidateQueries({queryKey:['driver-offers']});}}/>}
     {!offer&&<SupportDesk orderId={d.orderId}/>}<h3>{d.restaurantName}</h3><p>Pickup: {d.pickupStreet}, {d.pickupCity}</p><p className="roco-meta">Order {d.orderId} · {statusText(d.status)}</p>
-    {d.deliveryAddress && <><p>Deliver to: {d.deliveryAddress.street1} {d.deliveryAddress.street2}, {d.deliveryAddress.city}, {d.deliveryAddress.region} {d.deliveryAddress.postalCode}</p><p>{d.deliveryAddress.deliveryInstructions}</p></>}
+    {destination && <><p>Deliver to: {destination.street1} {destination.street2}, {destination.city}, {destination.region} {destination.postalCode}</p><p>{destination.deliveryInstructions}</p></>}
     <NavigationActions label="Navigate to Restaurant" address={{street1:d.pickupStreet,city:d.pickupCity,region:d.pickupRegion,postalCode:d.pickupPostalCode}}/>
-    {!offer&&d.deliveryAddress&&<NavigationActions label="Navigate to Customer" address={d.deliveryAddress}/>}
+    {destination && <NavigationActions label="Navigate to Customer" address={destination} />}
     {!offer&&!["delivered","cancelled"].includes(d.status)&&<GuestDeliveryContact orderId={d.orderId}/>}
 
     {d.status==='assigned'&&(d.arrivedAt?<p role="status">Arrival reported at {new Date(d.arrivedAt).toLocaleTimeString()}</p>:<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'arrive'})}>I’m at the restaurant</button>)}
@@ -307,8 +311,9 @@ export function DriverPage() {
     {!offer&&['assigned','picked_up'].includes(d.status)&&<DriverLocationControl orderId={d.orderId}/>}
     {offer&&<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'decline-offer'})}>Decline for 15 min</button>}
     {(offer || (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup')) && <button className="roco-button primary" disabled={update.isPending} onClick={() => update.mutate({ orderId: d.orderId, action: offer ? 'claim' : d.status === 'assigned' ? 'pickup' : 'deliver' })}>{offer ? 'Claim delivery' : d.status === 'assigned' ? 'Confirm pickup' : 'Confirm delivered'}</button>}
-  </article>;
-  return <Shell><main className="roco-main"><PageIntro eyebrow="Driver" title="Local deliveries.">Paid orders ready for pickup appear here. Customer addresses are available after you claim a delivery.</PageIntro>
+    </article>;
+  };
+  return <Shell><main className="roco-main"><PageIntro eyebrow="Driver" title="Local deliveries.">Paid orders ready for pickup appear here. Customer addresses are shown during active deliveries.</PageIntro>
     {update.isError && <p className="roco-alert" role="alert">{update.error.message}</p>}
     {profile.data?.role==='admin'&&<p className="roco-notice">Administrator delivery workspace · Your administrator access stays active. Delivery eligibility is verified by the server. <Link href="/admin">Return to owner dashboard</Link></p>}<DriverApplication/><SupportDesk/><DriverAvailability/>{import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}<h2>My deliveries</h2>{deliveries.isPending ? <Loading/> : deliveries.isError ? <LoadError retry={() => void deliveries.refetch()} message={accountReadMessage(deliveries.error)}/> : <div className="roco-list">{deliveries.data?.length ? deliveries.data.map(d => card(d, false)) : <p>No assigned deliveries.</p>}</div>}
     <h2>Available offers</h2>{offers.isPending ? <Loading/> : offers.isError ? (accountStatus(offers.error) === 409 ? <p className="roco-notice" role="status">Go online or reconnect on this device to receive delivery offers.</p> : <LoadError retry={() => void offers.refetch()} message={accountReadMessage(offers.error)}/>) : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}

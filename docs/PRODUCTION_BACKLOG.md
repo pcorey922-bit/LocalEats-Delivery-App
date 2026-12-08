@@ -1,3 +1,12 @@
+# December 8 — Active release work
+
+Checkout publication and cancellation verify Stripe TEST session identity.
+Registered customer tracking is connected to the shared order history, and
+denied tracking or dispatch refreshes clear cached details. Driver history
+retains delivery records without exposing closed-order addresses. The remaining
+hosted and physical acceptance steps are in the existing owner procedure.
+[Engineering checkpoint](ENGINEERING_CHECKPOINT.md#december-8--driver-address-privacy-after-handoff)
+
 # December 6 — Active release work
 
 Checkout recovers a verified expiry that arrives before the worker response.

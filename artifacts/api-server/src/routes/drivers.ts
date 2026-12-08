@@ -189,6 +189,7 @@ router.get(
         403,
         "Driver approval is required before accessing deliveries",
       );
+    res.setHeader("Cache-Control", "no-store");
     const deliveries = await db
       .select({
         orderId: ordersTable.id,
@@ -200,7 +201,12 @@ router.get(
         pickupCity: restaurantsTable.city,
         pickupRegion: restaurantsTable.region,
         pickupPostalCode: restaurantsTable.postalCode,
-        deliveryAddress: ordersTable.addressSnapshot,
+        deliveryAddress: sql<(typeof ordersTable.$inferSelect)["addressSnapshot"] | null>`
+          case when (${deliveriesTable.status} = 'assigned' and ${ordersTable.status} = 'ready_for_pickup')
+                 or (${deliveriesTable.status} = 'picked_up' and ${ordersTable.status} = 'out_for_delivery')
+            then ${ordersTable.addressSnapshot}
+            else null
+          end`,
       })
       .from(deliveriesTable)
       .innerJoin(ordersTable, eq(ordersTable.id, deliveriesTable.orderId))

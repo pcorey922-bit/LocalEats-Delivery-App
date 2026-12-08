@@ -5710,11 +5710,24 @@ test("completed handoff retries remain successful after refund", async () => {
   assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
   const driverPath = `/driver/orders/${order.id}`;
   assert.equal((await api(`${driverPath}/claim`, courier, "POST")).status, 201);
+  const readDriverDelivery = async () => {
+    const response = await fetch(`${origin}/api/driver/deliveries`, { headers: { "x-test-user": courier } });
+    assert.equal(response.status, 200);
+    const rows = await response.json() as Array<{ orderId: string; status: string; deliveryAddress: typeof order.deliveryAddress | null }>;
+    return { response, delivery: rows.find(row => row.orderId === order.id) };
+  };
+  assert.equal((await readDriverDelivery()).delivery?.deliveryAddress?.street1, order.deliveryAddress.street1);
   assert.equal((await api(`${driverPath}/pickup`, courier, "POST")).status, 200);
+  assert.equal((await readDriverDelivery()).delivery?.deliveryAddress?.street1, order.deliveryAddress.street1);
   const handoff = await api(`/orders/${order.id}/delivery-code`, ids.customer, "POST");
   assert.equal(handoff.status, 200);
   const body = { code: handoff.data.code };
   assert.equal((await api(`${driverPath}/deliver`, courier, "POST", body)).status, 200);
+  const completed = await readDriverDelivery();
+  assert.equal(completed.delivery?.status, "delivered");
+  assert.equal(completed.delivery?.deliveryAddress, null, "Driver history must not include the home address after handoff");
+  assert.equal(completed.response.headers.get("cache-control"), "no-store");
+  assert.deepEqual((await api(`/orders/${order.id}`, ids.customer)).data.deliveryAddress, order.deliveryAddress);
   const proofPath = `/orders/${order.id}/delivery-proof`;
   const proof = await api(proofPath, ids.customer);
   assert.equal(proof.data.method, "customer_code");

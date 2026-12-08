@@ -265,6 +265,8 @@ try {
   await driver.getByLabel('Customer handoff code', { exact: true }).fill(code);
   await driver.getByRole('button', { name: 'Confirm delivery with code', exact: true }).click();
   await driver.getByText(`Order ${order.id} · delivered`, { exact: true }).waitFor();
+  assert.equal(await driver.getByRole('region', { name: 'Navigate to Customer', exact: true }).count(), 0);
+  assert.equal(await driver.getByText(/200 Test Delivery/).count(), 0);
   await customer.reload();
   await customer.getByRole('heading', { name: 'Delivery receipt', exact: true }).waitFor();
   await customer.getByText(/Delivery confirmed by customer code at/).waitFor();

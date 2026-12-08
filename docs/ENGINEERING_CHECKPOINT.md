@@ -1,3 +1,25 @@
+# December 8 — Driver address privacy after handoff
+
+The driver deliveries API now returns the customer address and instructions
+only during an active assignment or pickup. Completed and cancelled deliveries
+keep their history without the address. Responses use `Cache-Control: no-store`.
+The shared driver workspace also hides customer navigation outside active
+deliveries, including when connected to an older API. The customer's own
+immutable order snapshot and delivery proof remain available.
+
+The focused regression reproduced the historical disclosure and passed after
+the change. The final production build and mobile-width browser delivery flow
+passed, including active Google/Apple directions, removal of directions and
+address on delivery, proof, and ledger checks. The combined API suite for the
+payment milestones passed 320 tests locally with one PostgreSQL-only skip.
+
+Resume at `Limit driver addresses to active deliveries` and use its automatic
+Validate and native compile evidence. Earlier checkpoints preserve the separate
+payment and tracking regressions. Use the [consolidated owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for the exact approved hosted revision, signed physical devices, TEST provider
+evidence and protected acceptance. No deployment, provider operation, bank
+connection or live transaction occurred.
+
 # December 8 — Hide dispatch details when refresh fails
 
 Dispatch could leave customer destinations and assignment controls visible
