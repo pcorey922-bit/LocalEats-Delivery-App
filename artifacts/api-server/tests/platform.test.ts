@@ -5535,6 +5535,14 @@ test("checkout reconciliation requires one matching session in a complete provid
     await assert.rejects(() => reconcileFinancialOperation(id, actor), /checkout does not match/);
     assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
     assert.deepEqual(await readPayment(), payment);
+
+    const [bound] = await db.update(paymentsTable).set({ checkoutSessionId: session.id })
+      .where(eq(paymentsTable.id, payment.id)).returning();
+    sessions = [{ ...session, id: "cs_test_conflicting_saved_session_fixture" }];
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /checkout does not match/);
+    assert.deepEqual(await readPayment(), bound);
+    assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
+
     sessions = [session];
     const recovered = await reconcileFinancialOperation(id, actor);
     assert.equal(recovered.state, "succeeded");

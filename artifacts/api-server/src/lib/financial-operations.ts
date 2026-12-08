@@ -812,7 +812,8 @@ async function applyResult(
     .where(eq(paymentsTable.orderId, job.orderId))
     .limit(1);
   if (job.kind === "checkout") {
-    if (!result.id) throw new Error("Provider checkout ID missing");
+    if (!payment || !result.id || (payment.checkoutSessionId && payment.checkoutSessionId !== result.id))
+      throw new CheckoutReconciliationError();
     await tx
       .update(paymentsTable)
       .set({ checkoutSessionId: result.id })

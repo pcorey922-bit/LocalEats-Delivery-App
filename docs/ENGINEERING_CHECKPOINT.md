@@ -1,3 +1,19 @@
+# December 8 — Preserve an already bound checkout session
+
+Manual checkout reconciliation could replace a saved session with another
+otherwise matching receipt. The checkout result is now fenced against the
+saved session ID under the order lock. A conflicting receipt leaves the hold
+and payment unchanged. A receipt for the bound session can resolve the hold.
+The focused regression reproduced the overwrite and now passes, along with the
+worker and cancellation regressions and API typecheck.
+
+Resume at `Preserve the bound checkout session during recovery` on
+`feature/rocoeats-launch-readiness`. The preceding UI milestone is `e25642f`.
+Use the automatic CI for the new head. The remaining hosted, provider and
+physical-device acceptance needs the existing owner-assisted session. See the
+[consolidated procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No hosted changes or real payment-provider calls occurred.
+
 # December 8 — Driver address privacy after handoff
 
 The driver deliveries API now returns the customer address and instructions
