@@ -1,3 +1,27 @@
+# December 9 — Owner acceptance ready to start at hosted preflight
+
+PR and push Validate plus all four unsigned native compile jobs passed on
+software revision `3c3681a3d2170dd21cb95db652c809bdc783e267`. The following
+documentation-only checkpoint `20b54928424266ebdd8da2ff6780073e047503ac` also
+passed the PR and push Validate and native workflow. No software change was
+needed to prepare the next acceptance session.
+
+Read-only requests to the existing Render staging service returned HTTP 200
+for liveness, dependency readiness and mobile readiness. The observed deployed
+SHA was `c59c45e7862281bcb4e6d92c588814fe2a248327`. Staging reported ready,
+private staging active, both ordering switches closed, live charges and TEST
+payouts disabled, and native protocol version 1. These public checks do not
+establish authenticated role, provider or signed-device acceptance.
+
+Resume at `Prepare the verified release for owner acceptance` on
+`feature/rocoeats-launch-readiness`. Start the [consolidated owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+by confirming the retained rollback and getting approval for the exact software
+candidate if a release is needed. Then verify hosted owner and invited roles,
+signed-device behavior, and the existing $19.19 order’s ledger scope and Stripe
+TEST source. Physical push and GPS and any new TEST delivery remain subject to
+their existing approvals. No deployment, settings change or provider operation
+occurred.
+
 # December 8 — Recover per-delivery GPS sharing after an invalid fix
 
 The driver’s explicit per-delivery sharing control now rejects timestamps it

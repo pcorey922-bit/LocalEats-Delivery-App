@@ -460,6 +460,13 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
+The verified software candidate is `3c3681a3d2170dd21cb95db652c809bdc783e267`.
+On December 9 the existing staging service still reported
+`c59c45e7862281bcb4e6d92c588814fe2a248327`. Confirm the actual rollback revision
+in Render. Start with the hosted preflight below. Use the candidate for a
+manual release only after the owner approves its exact SHA. Keep all ordering
+and provider execution windows closed during the release.
+
 Use this procedure after approval of the relevant exercise. Record the full API
 SHA and each app's source, audience, version and signing identity. Reuse the
 Android 15 signed Customer callback and iOS 26.5 Customer startup results for
@@ -485,6 +492,9 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    approval returns to the intended workspace, session restoration after a
    relaunch, and recovery after reconnecting to the network. Confirm that
    declining a permission leaves the corresponding sharing or enrollment off.
+   In the signed-in driver’s system browser, use **Return to mobile app** on
+   the website earnings page and confirm RoCoEats Driver opens its earnings
+   page. Use an existing session and leave payout setup untouched.
    For Maps, use an authorized fixture destination and compare the displayed
    address to the destination in Google Maps and, on iOS, Apple Maps. Return to
    the app and confirm the assignment is still current. Record package/version,
@@ -500,19 +510,24 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
 4. **Push receipt.** Keep sending closed during provider and enrollment checks.
    Use separate approval for FCM or APNs execution and a controlled send. In the
    approved window verify the durable inbox item, provider acknowledgement,
-   background OS notification and tap through to the correct authenticated
-   inbox. Record each result for each authorized app/device and close the
-   sending window. Restore test enrollment to its agreed state.
+   background OS notification and tap through to the matching item in the
+   authenticated inbox. Confirm the tap leaves the item unread until the tester
+   chooses **Mark read**. Record each result for each authorized app and device,
+   then close the sending window. Restore test enrollment to its agreed state.
    [Notification-only procedure](#notification-only-acceptance-preparation-not-authorized-to-run-yet)
 5. **Dispatch tracking and handoff.** Exercise a new delivery only during the
    separately approved [single TEST delivery window](#supervised-single-delivery-checklist).
    Verify one active assignment and a fresh on-order GPS fix. After release or
    reassignment, confirm the old location clears and the replaced courier loses
    tracking access.
-   Require a fresh fix for the new assignment. After pickup, confirm customer
-   code handoff, a single delivery event, the original proof timestamp and the
-   expected earnings. On a lost response, reload the order and recover the
-   recorded state before taking another action. If a retry is needed, keep the
+   Require a fresh fix for the new assignment. Use **Share delivery location**
+   in the driver's active delivery, then confirm the accepted upload and the
+   customer’s tracking link. At handoff, verify the code disappears at its
+   15-minute deadline if exercising expiry, then generate a fresh code. Confirm
+   one delivery event, the proof timestamp, expected earnings, and removal of
+   the delivery sharing control and customer tracking link. On a lost response,
+   reload the order and recover the recorded state before taking another action.
+   If a retry is needed, keep the
    same order and check for duplicate completion events or earnings. The
    post-refund replay is covered by the disposable regression. Close the test
    ordering window and verify the closed gates again.
