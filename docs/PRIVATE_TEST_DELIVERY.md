@@ -467,7 +467,11 @@ in Render. Start with the hosted preflight below. Use the candidate for a
 manual release only after the owner approves its exact SHA. Keep all ordering
 and provider execution windows closed during the release.
 
-Use this procedure after approval of the relevant exercise. Record the full API
+Run public and read-only checks directly. For protected checks, reuse only
+already authorized sessions. If none is accessible, hand off sign-in in the
+shared browser and resume after the owner or invited tester returns control.
+Keep credentials and codes out of chat. Consolidate device and separate
+execution approvals after completing all available checks. Record the full API
 SHA and each app's source, audience, version and signing identity. Reuse the
 Android 15 signed Customer callback and iOS 26.5 Customer startup results for
 the builds already tested. Reuse the owner-reported Driver240 Samsung

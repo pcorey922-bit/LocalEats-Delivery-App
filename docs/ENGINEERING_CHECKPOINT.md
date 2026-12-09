@@ -1,3 +1,36 @@
+# December 9 — Verified hosted release and secured acceptance handoff
+
+The owner confirmed rollback revision `c59c45e7862281bcb4e6d92c588814fe2a248327`,
+the expected Render branch and runtime, auto-deploy off, private staging and
+closed ordering, Stripe TEST, disabled push sending and TEST payouts, and clean
+recovery queues before approving and manually deploying
+`3c3681a3d2170dd21cb95db652c809bdc783e267` to the existing staging service.
+
+At `2026-12-09T05:54:53.739Z`, the repository’s GET/OPTIONS verifier independently
+passed all 23 hosted checks on that exact SHA. Dependencies were ready.
+Private staging was active. Both ordering switches, live charges, TEST
+payouts, webhook retention, and municipal enforcement were disabled. Public
+route shells and unauthenticated API denial passed. The shared Cloud browser
+loaded Clerk’s hosted sign-in form when opening Account access. It had no
+authenticated staging session or supported credential-entry capability, so
+the invited-role, hosted owner, and order-scoped Stripe TEST checks remain open.
+
+The candidate’s four native builds passed in CI run `47995572383`. Its
+available artifacts are unconfigured builds and simulator outputs. Signing
+and physical acceptance were not run for this candidate. Preserve the earlier
+signed Android Customer callback, iOS simulator, and Samsung Driver240 evidence
+only for the versions originally exercised.
+
+Next, resume with an existing authorized owner session and the separate
+invited test sessions. Complete hosted role checks, check post-release
+Operations and the existing $19.19 order’s scoped ledger and read-only Stripe
+TEST source. Signed devices are required for current physical lifecycle, Maps,
+GPS and receipt checks. Controlled push, a new TEST delivery, and any recording
+of financial evidence remain separate approvals. See the
+[acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+This verification created no orders, made no provider calls, changed no
+settings, and made no further deployments.
+
 # December 9 — Owner acceptance ready to start at hosted preflight
 
 PR and push Validate plus all four unsigned native compile jobs passed on
