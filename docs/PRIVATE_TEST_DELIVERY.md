@@ -460,12 +460,11 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
-The verified software candidate is `3c3681a3d2170dd21cb95db652c809bdc783e267`.
-On December 9 the existing staging service still reported
-`c59c45e7862281bcb4e6d92c588814fe2a248327`. Confirm the actual rollback revision
-in Render. Start with the hosted preflight below. Use the candidate for a
-manual release only after the owner approves its exact SHA. Keep all ordering
-and provider execution windows closed during the release.
+On December 9, the owner deployed `3c3681a3d2170dd21cb95db652c809bdc783e267`
+to the existing staging service, and the hosted verifier passed all 23 checks.
+The owner confirmed `c59c45e7862281bcb4e6d92c588814fe2a248327` as the rollback
+revision. Continue with authenticated acceptance on the verified revision. Any
+further deployment requires separate approval of its exact SHA.
 
 Run public and read-only checks directly. For protected checks, reuse only
 already authorized sessions. If none is accessible, hand off sign-in in the

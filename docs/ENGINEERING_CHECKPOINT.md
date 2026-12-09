@@ -1,3 +1,37 @@
+# December 9 — Hosted public UI verified and Windows handoff ready
+
+On hosted revision `3c3681a3d2170dd21cb95db652c809bdc783e267`, a signed-out
+Chromium session at 390 px followed the public About, How it works, Contact &
+support, FAQ, Privacy and Terms links. All six rendered with the private-staging
+TEST banner and fit the viewport. The restaurant directory showed the sign-in
+gate. Privacy and Terms both showed that approved documents are pending. These
+are hosted browser results, separate from the previously recorded 23 HTTP
+checks, native compiles and local fixtures. PR #1 was open and draft.
+
+Resume on Windows with the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
+1. Sign in to the existing owner account in the shared browser. Review hosted
+   Operations, including worker freshness, queues, disabled push and payouts,
+   and the owner’s Administrator → Driver → Administrator navigation. In
+   separate existing invited sessions verify Customer, Restaurant and Driver
+   access and confirm an invited non-admin is denied Operations.
+2. In the owner session, inspect the existing $19.19 delivery’s order-scoped
+   ledger and run the read-only Stripe TEST charge preview. Verify the exact
+   source, $0.86 fee and $18.33 available net. Obtain separate approval for any
+   ledger write. Keep both ordering gates closed.
+3. Use approved signed apps and physical Android/iOS devices for outstanding
+   browser return, relaunch, permission, Maps and lock-screen GPS checks. Reuse
+   the earlier device evidence for the exact builds it covers.
+4. Obtain separate approvals for a controlled push receipt and tap check and
+   for a single private TEST delivery. Exercise dispatch, tracking and handoff
+   only in their approved scope. Close any authorized test window and verify
+   safeguards afterward.
+5. Before commercial launch, obtain approved Privacy, Terms and support content
+   and close the existing geography, production hosting and recovery gates.
+
+No order, provider action, settings change, deployment, or permission change
+was made in this verification.
+
 # December 9 — Verified hosted release and secured acceptance handoff
 
 The owner confirmed rollback revision `c59c45e7862281bcb4e6d92c588814fe2a248327`,
