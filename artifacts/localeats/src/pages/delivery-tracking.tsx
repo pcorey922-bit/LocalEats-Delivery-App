@@ -7,6 +7,7 @@ import { dutyIntent } from "../lib/duty-intent";
 import { NavigationActions } from "./navigation-actions";
 import type { NavigationAddress } from "../lib/navigation";
 import { useAuth } from "../lib/auth";
+import { foregroundLocationPayload } from "../lib/foreground-location";
 import {
   DispatchMap,
   type DispatchDriver,
@@ -126,25 +127,21 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
           );
           return;
         }
-        const observedAt = new Date(position.timestamp);
-        if (!Number.isFinite(observedAt.getTime())) {
-          setError("Waiting for a GPS fix with a valid timestamp.");
+        const now = Date.now();
+        const payload = foregroundLocationPayload(position, now);
+        if (!payload) {
+          setError("Waiting for a fresh, valid GPS fix.");
           return;
         }
-        if (inFlight || Date.now() - lastAttempt.current < 15000) return;
-        lastAttempt.current = Date.now();
+        if (inFlight || now - lastAttempt.current < 15000) return;
+        lastAttempt.current = now;
         inFlight = true;
         void customFetch<{ accepted: boolean }>(
           `/api/driver/orders/${orderId}/location`,
           {
             method: "POST",
             signal: controller.signal,
-            body: JSON.stringify({
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-              accuracyMeters: position.coords.accuracy,
-              observedAt: observedAt.toISOString(),
-            }),
+            body: payload,
           },
         )
           .then((receipt) => {

@@ -255,7 +255,12 @@ try {
     timestamp: valid ? Date.now() : NaN,
   }), valid);
   await emitDeliveryFix(false);
-  await driver.getByText('Waiting for a GPS fix with a valid timestamp.', { exact: true }).waitFor();
+  await driver.getByText('Waiting for a fresh, valid GPS fix.', { exact: true }).waitFor();
+  await driver.evaluate(() => {
+    window.qaEmitForegroundFix({ coords: null, timestamp: Date.now() });
+    window.qaEmitForegroundFix({ coords: { latitude: 91, longitude: -84.67, accuracy: 9 }, timestamp: Date.now() });
+    window.qaEmitForegroundFix({ coords: { latitude: 35.86, longitude: -84.67, accuracy: 9 }, timestamp: Date.now() - 121000 });
+  });
   assert.equal(deliveryLocationWrites, 0);
   const malformedLocation = `**${deliveryLocationPath}`;
   await driver.route(malformedLocation, route => route.fulfill({ json: { accepted: 'false' } }));

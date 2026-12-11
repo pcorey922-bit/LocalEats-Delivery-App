@@ -1,4 +1,5 @@
 import { nativeStep } from '../lib/native-startup';
+import { foregroundLocationPayload } from '../lib/foreground-location';
 import { useEffect, useRef, useState } from "react";
 import { Geolocation } from "@capacitor/geolocation";
 import { useAppForeground } from "../hooks/use-app-foreground";
@@ -39,22 +40,15 @@ export function DutyLocation({
           );
           return;
         }
-        const coords = position.coords, age = Date.now() - position.timestamp;
-        if (!coords || ![coords.latitude, coords.longitude, coords.accuracy, position.timestamp].every(Number.isFinite) ||
-            Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180 || coords.accuracy < 0 || coords.accuracy > 10000 ||
-            age > 120000 || age < -30000) {
+        const now = Date.now();
+        const payload = foregroundLocationPayload(position, now);
+        if (!payload) {
           setMessage('GPS fix rejected: a fresh, valid device position is required.');
           return;
         }
-        if (inFlight || Date.now() - attempt.current < 15000) return;
-        attempt.current = Date.now();
+        if (inFlight || now - attempt.current < 15000) return;
+        attempt.current = now;
         inFlight = true;
-        const payload = JSON.stringify({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracyMeters: position.coords.accuracy,
-          observedAt: new Date(position.timestamp).toISOString(),
-        });
         void upload<{ accepted: boolean }>("/api/driver/location", payload)
           .then(async (result) => {
             if (disposed) return;

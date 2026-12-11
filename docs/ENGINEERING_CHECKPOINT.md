@@ -1,3 +1,19 @@
+# December 11 — Reject unusable fixes before foreground GPS upload
+
+The explicit per-delivery control now validates coordinates, accuracy, and
+timestamp freshness before taking the upload slot. It shares the existing
+on-duty validation rules. Malformed or stale GPS data cannot delay the next
+usable fix. Existing location consent and server acceptance rules apply.
+
+Website typecheck and the simulated native GPS regression passed. The local
+website delivery regression covers missing coordinates, an invalid timestamp,
+an out-of-range fix, a stale fix, and recovery through the real disposable API.
+
+Resume at `Validate per-delivery GPS fixes before uploading` on
+`feature/rocoeats-launch-readiness`, after `e1838e2`. The hosted revision and
+the [remaining owner acceptance](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+are recorded below. No hosted settings or provider operations changed.
+
 # December 9 — Hosted public UI verified and Windows handoff ready
 
 On hosted revision `3c3681a3d2170dd21cb95db652c809bdc783e267`, a signed-out
