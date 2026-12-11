@@ -1,3 +1,22 @@
+# December 11 — Hide guest order details when a refresh is denied
+
+The guest order page could show a denied refresh alongside the previous order
+reference and tracking controls. It now displays details only for the current
+guest session after a successful order read. The cache follows the guest token,
+and React Query can cancel requests when the session or order changes.
+
+The disposable guest browser regression observed stale details alongside a 403
+before the fix. It now passes with details removed on denial and automatically
+restored by an authorized refresh. Guest cancellation and support still passed,
+along with website typecheck.
+
+Resume at `Hide guest order details after a denied refresh` on
+`feature/rocoeats-launch-readiness`, after `ea1fa12`. Check automatic CI for
+the new head. The hosted revision remains `3c3681a`, and the Windows handoff and
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+remain the next hosted steps. No orders, settings changes, or provider operations
+were performed on staging.
+
 # December 11 — Reject unusable fixes before foreground GPS upload
 
 The explicit per-delivery control now validates coordinates, accuracy, and

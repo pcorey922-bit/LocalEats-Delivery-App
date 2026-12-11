@@ -79,5 +79,16 @@ export async function verifyGuestService({ actor, api, origin, ids }) {
   assert.equal(saved.paymentCollected, false);
   assert.equal(saved.paymentStatus, 'failed');
   assert.equal(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  console.log('PASS: guest browser checkout/order tracking, support request, administrator response, guest reply and immediate unpaid cancellation with polling paused; refresh preserves cancellation. Real disposable local API; no payment/provider call.');
+  const reference = guest.getByText(`Order reference: ${order.id}`, { exact: true });
+  await reference.waitFor();
+  const orderPath = `**/api/orders/${order.id}`;
+  await guest.route(orderPath, route => route.fulfill({ status: 403, json: { error: 'Guest order access denied' } }));
+  await guest.clock.fastForward(11000);
+  await guest.getByRole('alert').filter({ hasText: 'Guest order access denied' }).waitFor();
+  assert.equal(await reference.count(), 0, 'A denied refresh must hide the cached guest order');
+  assert.equal(await guest.getByRole('region', { name: 'Delivery tracking', exact: true }).count(), 0);
+  await guest.unroute(orderPath);
+  await guest.clock.fastForward(11000);
+  await reference.waitFor();
+  console.log('PASS: guest browser checkout, tracking, support and unpaid cancellation. A denied refresh hides order details and an authorized refresh restores them. Real disposable local API; no payment/provider call.');
 }

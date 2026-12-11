@@ -116,22 +116,27 @@ export function GuestOrderPage() {
     client = useQueryClient();
   const { isSignedIn } = useAuth();
   const [message, setMessage] = useState("");
+  const guestActive = !!token && !isSignedIn;
   const access = useQuery({
     queryKey: ["guest-current-order", token],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customFetch<{ orderId: string | null; expiresAt: string }>(
         "/api/guest/session",
+        { signal },
       ),
-    enabled: !!token && !isSignedIn,
+    enabled: guestActive,
     retry: false,
   });
+  const currentAccess = guestActive && access.isSuccess ? access.data : undefined;
+  const orderId = currentAccess?.orderId;
   const order = useQuery({
-    queryKey: ["guest-order", access.data?.orderId],
-    queryFn: () => customFetch<Order>(`/api/orders/${access.data!.orderId}`),
-    enabled: !!access.data?.orderId,
+    queryKey: ["guest-order", orderId, token],
+    queryFn: ({ signal }) => customFetch<Order>(`/api/orders/${orderId}`, { signal }),
+    enabled: !!orderId,
     refetchInterval: 10000,
     retry: false,
   });
+  const guestOrder = orderId && order.isSuccess ? order.data : undefined;
   const claim = useMutation({
     mutationFn: () =>
       customFetch("/api/guest/claim", {
@@ -231,41 +236,41 @@ export function GuestOrderPage() {
           </p>
         ))}
       {access.isLoading && <p role="status">Retrieving your order…</p>}
-      {access.data && !access.data.orderId && (
+      {currentAccess && !orderId && (
         <p>
           No order submitted yet. <Link href="/cart">Return to checkout</Link>
         </p>
       )}
-      {order.data && (
+      {guestOrder && (
         <article className="roco-card">
-          <h2>{order.data.restaurantName}</h2>
-          <p>Order reference: {order.data.id}</p>
+          <h2>{guestOrder.restaurantName}</h2>
+          <p>Order reference: {guestOrder.id}</p>
           <p>
-            Payment: {order.data.paymentStatus}. Restaurant acceptance is
+            Payment: {guestOrder.paymentStatus}. Restaurant acceptance is
             separate from payment.
           </p>
-          <p>Total ${(order.data.totalCents / 100).toFixed(2)}</p>
+          <p>Total ${(guestOrder.totalCents / 100).toFixed(2)}</p>
           <ul>
-            {order.data.items.map((i) => (
+            {guestOrder.items.map((i) => (
               <li key={i.id}>
                 {i.quantity} × {i.itemName}
               </li>
             ))}
           </ul>
-          <OrderTracking orderId={order.data.id} />
-          <OrderActions order={order.data} />
-          {["out_for_delivery", "delivered"].includes(order.data.status) && (
+          <OrderTracking orderId={guestOrder.id} />
+          <OrderActions order={guestOrder} />
+          {["out_for_delivery", "delivered"].includes(guestOrder.status) && (
             <CustomerHandoff
-              orderId={order.data.id}
-              delivered={order.data.status === "delivered"}
+              orderId={guestOrder.id}
+              delivered={guestOrder.status === "delivered"}
             />
           )}
         </article>
       )}
       {token &&
         !isSignedIn &&
-        order.data &&
-        ["cancelled", "delivered"].includes(order.data.status) && (
+        guestOrder &&
+        ["cancelled", "delivered"].includes(guestOrder.status) && (
           <NextGuestOrder token={token} />
         )}
       <p>
