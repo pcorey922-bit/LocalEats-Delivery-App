@@ -20,6 +20,7 @@ const cursorSchema = z
 router.get("/admin/ledger", requireAuth, async (req, res) => {
   const actor = await getActiveProfile(req, res);
   if (!actor || !requireRole(actor, ["admin"], res)) return;
+  res.setHeader("Cache-Control", "no-store");
   const query = z
     .object({
       from: z.string().datetime({ offset: true }).optional(),

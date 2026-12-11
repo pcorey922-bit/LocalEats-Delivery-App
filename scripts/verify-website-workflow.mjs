@@ -406,6 +406,7 @@ try {
   assert.ok(allOrders.journals.every(journal => journal.orderId === order.id));
   const filteredLedger = await applyLedgerFilter(order.id);
   assert.ok(filteredLedger.ok());
+  assert.equal(filteredLedger.headers()['cache-control'], 'no-store');
   const filtered = await filteredLedger.json();
   assert.equal(filtered.scope.orderId, order.id);
   assert.deepEqual(filtered.journals, allOrders.journals);
@@ -431,7 +432,22 @@ try {
   await admin.setViewportSize(mobileViewport);
   assert.ok((await applyLedgerFilter(order.id)).ok());
   await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();
-  console.log('PASS: operational ledger confirms the server-applied order scope at desktop and phone widths, handles an empty order, and clears back to all orders.');
+  const ledgerPath = '**/api/admin/ledger?*';
+  let deniedLedgerReads = 0;
+  await admin.route(ledgerPath, route => {
+    deniedLedgerReads++;
+    return route.fulfill({ status: 403, json: { error: 'Ledger access denied' } });
+  });
+  const refreshLedgerButton = ledgerPanel.getByRole('button', { name: 'Refresh', exact: true });
+  await refreshLedgerButton.click();
+  await ledgerPanel.getByRole('alert').filter({ hasText: 'Ledger access denied' }).waitFor();
+  assert.equal(await ledgerPanel.getByText(/Showing journals for order/).count(), 0);
+  assert.equal(await ledgerPanel.getByRole('table').count(), 0);
+  assert.equal(deniedLedgerReads, 1);
+  await admin.unroute(ledgerPath);
+  await refreshLedgerButton.click();
+  await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();
+  console.log('PASS: operational ledger confirms the server-applied scope at desktop and phone widths. A denied refresh removes the report, and an authorized refresh restores the same scope.');
   const reconciliationPath = `/api/admin/orders/${order.id}/reconcile-payment`;
   const simulateRecording = route => {
     assert.equal(route.request().method(), 'POST');

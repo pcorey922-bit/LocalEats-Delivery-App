@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+import { retryAccountRead } from "../lib/account-read";
 type Report = {
   balanced: boolean;
   currency: string;
@@ -36,8 +37,9 @@ export function LedgerReport() {
   const [filter, setFilter] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
-  const query = useQuery({
+  const query = useQuery<Report>({
     queryKey: ["admin-ledger", filter, cursor],
+    retry: retryAccountRead,
     queryFn: async ({ signal }) => {
       const report = await customFetch<Report>(
         `/api/admin/ledger?limit=20${filter ? `&orderId=${encodeURIComponent(filter)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
@@ -91,7 +93,7 @@ export function LedgerReport() {
         </p>
       )}
       {query.error && <p role="alert">{query.error.message}</p>}
-      {query.data && (
+      {query.isSuccess && (
         <>
           <p role="status">
             <span style={{ overflowWrap: "anywhere" }}>

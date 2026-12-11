@@ -1,3 +1,22 @@
+# December 11 — Clear the operational ledger after a denied refresh
+
+The ledger now hides previous balances, journals, and recipient references when
+a refresh fails. An access denial ends the automatic retry and leaves the
+selected filter available for an authorized refresh. The API sets `no-store`
+for the report. Journal creation and payment controls follow the existing rules.
+
+Website and API typechecks passed. The disposable website workflow verifies the
+ledger's confirmed order scope, rejection without stale rows, and recovery to
+that scope, along with the earlier guest and delivery GPS regressions.
+
+Resume at `Clear the ledger report when refresh fails` on
+`feature/rocoeats-launch-readiness`, after `60e561b`. Verify automatic CI for
+the new tip. The existing staging deployment remains on `3c3681a`. The next
+hosted checks require the owner and invited sessions, the existing Stripe TEST
+order, and signed physical devices as described in the
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+Keep closed ordering and existing financial and push restrictions.
+
 # December 11 — Hide guest order details when a refresh is denied
 
 The guest order page could show a denied refresh alongside the previous order
