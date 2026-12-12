@@ -1,0 +1,534 @@
+import { NativeDutyDiagnostics } from './native-duty-diagnostics';
+import { useDriverAvailability } from '../hooks/use-driver-availability';
+import { Capacitor } from '@capacitor/core';
+import { useAppForeground } from "../hooks/use-app-foreground";
+import { useDutyIntent, useDutyStatus, useDutyEvidence } from "../hooks/use-duty-intent";
+import { dutyIntent } from "../lib/duty-intent";
+import { NavigationActions } from "./navigation-actions";
+import type { NavigationAddress } from "../lib/navigation";
+import { useAuth } from "../lib/auth";
+import { foregroundLocationPayload } from "../lib/foreground-location";
+import {
+  DispatchMap,
+  type DispatchDriver,
+  type DispatchMapConfig,
+} from "./dispatch-map";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Geolocation } from "@capacitor/geolocation";
+import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+export function DriverAvailability() {
+  const { userId } = useAuth();
+  const intent = useDutyIntent(userId ?? null);
+  const locationStatus = useDutyStatus(userId ?? null);
+  const evidence = useDutyEvidence(userId ?? null);
+  const client = useQueryClient();
+  const state = useDriverAvailability();
+  const [error, setError] = useState("");
+  const update = useMutation({
+    mutationFn: (available: boolean) => {
+      if (!available && userId) dutyIntent.set(userId, false);
+      return customFetch("/api/driver/availability", {
+        method: "PUT",
+        body: JSON.stringify({ available }),
+      });
+    },
+    onSuccess: (_data, available) => {
+      if (userId) dutyIntent.set(userId, available);
+      setError("");
+      void client.invalidateQueries({ queryKey: ["driver-availability"] });
+      void client.invalidateQueries({ queryKey: ["driver-offers"] });
+    },
+    onError: (e) => setError(e.message),
+  });
+  return (
+    <section className="roco-card">
+      <h2>Your availability</h2>
+      <NativeDutyDiagnostics/>
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <><p role="status">Location session: {locationStatus}</p><p>Last server heartbeat acknowledgement: {evidence.heartbeatAt ? new Date(evidence.heartbeatAt).toLocaleTimeString() : 'Not yet confirmed'}. Last accepted GPS upload: {evidence.locationAt ? new Date(evidence.locationAt).toLocaleTimeString() : 'Not yet confirmed'}.</p>{evidence.failure && <p role="status">Location recovery: {evidence.failure}</p>}{evidence.locationFailure && <p role="status">GPS upload recovery: {evidence.locationFailure}</p>}</>}
+      <p>
+        Going online shares your current location with authorized dispatch while
+        the RoCoEats app is active and you choose to stay online. Going offline
+        stops routine sharing and clears the dispatch position.
+      </p>
+
+      <p>
+        {state.data?.online
+          ? "Online — ready for offers"
+          : "Offline — new deliveries will not be assigned"}
+      </p>
+      {state.data?.available && !state.data?.online && (
+        <p role="status">Your dispatch connection expired. No new offers will be assigned until you reconnect on this device.</p>
+      )}
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && state.data?.approved && (
+        state.data.online && intent && !state.isError
+          ? <p><a className="roco-button" href="#driver-background-sharing">Set up background sharing</a></p>
+          : <p>{state.data.available ? "Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online below to show background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
+      )}
+      <p>
+        {state.data?.activeOrderId
+          ? "You have an active delivery. Complete or release it before taking another."
+          : "One active delivery at a time."}
+      </p>
+      <button
+        className="roco-button primary"
+        disabled={
+          update.isPending || (!state.data?.approved && !state.data?.available)
+        }
+        onClick={() => update.mutate(!(state.data?.online && intent))}
+      >
+        {state.data?.online && intent
+          ? "Go offline"
+          : state.data?.available
+            ? "Reconnect on this device"
+            : "Go online"}
+      </button>
+      {state.data?.available && !(state.data?.online && intent) && (
+        <button
+          className="roco-button"
+          disabled={update.isPending}
+          onClick={() => update.mutate(false)}
+        >
+          Go offline everywhere
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="roco-alert">
+          {error}
+        </p>
+      )}
+      {state.error && (
+        <p role="alert" className="roco-alert">
+          {state.error.message}
+        </p>
+      )}
+    </section>
+  );
+}
+export function DriverLocationControl({ orderId }: { orderId: string }) {
+  const foreground = useAppForeground();
+  const [sharing, setSharing] = useState(false);
+  const [error, setError] = useState("");
+  const [lastSent, setLastSent] = useState<number | null>(null);
+  const lastAttempt = useRef(0);
+  useEffect(() => {
+    if (!sharing || !foreground) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    let disposed = false;
+    let watchId: string | undefined;
+    void Geolocation.watchPosition(
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 },
+      (position, failure) => {
+        if (disposed) return;
+        if (failure || !position) {
+          setError(
+            "Location unavailable. Check device permission and GPS signal.",
+          );
+          return;
+        }
+        const now = Date.now();
+        const payload = foregroundLocationPayload(position, now);
+        if (!payload) {
+          setError("Waiting for a fresh, valid GPS fix.");
+          return;
+        }
+        if (inFlight || now - lastAttempt.current < 15000) return;
+        lastAttempt.current = now;
+        inFlight = true;
+        void customFetch<{ accepted: boolean }>(
+          `/api/driver/orders/${orderId}/location`,
+          {
+            method: "POST",
+            signal: controller.signal,
+            body: payload,
+          },
+        )
+          .then((receipt) => {
+            if (disposed) return;
+            if (typeof receipt?.accepted !== "boolean") throw new Error("Invalid delivery location acknowledgement");
+            if (receipt.accepted) {
+              setError("");
+              setLastSent(Date.now());
+            } else {
+              setError("Waiting for a newer GPS fix.");
+            }
+          })
+          .catch(() => {
+            if (!disposed)
+              setError(
+                "Location update could not be sent. Sharing resumes when the connection returns.",
+              );
+          })
+          .finally(() => {
+            inFlight = false;
+          });
+      },
+    )
+      .then((id) => {
+        watchId = id;
+        if (disposed) void Geolocation.clearWatch({ id }).catch(() => {});
+      })
+      .catch(() => {
+        if (!disposed)
+          setError(
+            "Location permission is required to share your delivery position.",
+          );
+      });
+    return () => {
+      disposed = true;
+      controller.abort();
+      if (watchId) void Geolocation.clearWatch({ id: watchId }).catch(() => {});
+    };
+  }, [sharing, orderId, foreground]);
+  return (
+    <section>
+      <button
+        className="roco-button"
+        aria-pressed={sharing}
+        onClick={() => setSharing(!sharing)}
+      >
+        {sharing ? "Stop location sharing" : "Share delivery location"}
+      </button>
+      <p className="roco-meta">
+        {sharing && !foreground
+          ? "Location sharing is paused while the app is in the background."
+          : "Location sharing works while this screen is active."}{" "}
+        {lastSent
+          ? `Last sent ${new Date(lastSent).toLocaleTimeString()}.`
+          : ""}
+      </p>
+      {error && (
+        <p role="alert" className="roco-alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+export function OrderTracking({ orderId }: { orderId: string }) {
+  const tracking = useQuery({
+    queryKey: ["tracking", orderId],
+    queryFn: ({ signal }) =>
+      customFetch<{
+        status: string;
+        driverAssigned: boolean;
+        assignedDriver: { displayName: string } | null;
+        deliveryStatus: string;
+        arrivedAt: string | null;
+        pickedUpAt: string | null;
+        deliveredAt: string | null;
+        locationStatus: string;
+        location: {
+          latitude: number;
+          longitude: number;
+          accuracyMeters: number;
+          observedAt: string;
+        } | null;
+      }>(`/api/orders/${orderId}/tracking`, { signal }),
+    refetchInterval: 10000,
+    retry: false,
+  });
+  // A failed or paused refresh must not keep exposing the previous courier or GPS fix.
+  const unavailable = tracking.isError || tracking.isPaused;
+  const data = unavailable ? undefined : tracking.data;
+  return (
+    <section aria-label="Delivery tracking">
+      <h3>Delivery tracking</h3>
+      <button
+        type="button"
+        className="roco-button"
+        disabled={tracking.isFetching}
+        onClick={() => void tracking.refetch()}
+      >
+        Refresh tracking
+      </button>
+      {tracking.isLoading && <p role="status">Loading delivery progress…</p>}
+      {data && (
+        <>
+          <p>Order: {data.status.replaceAll("_", " ")}</p>
+          {data.assignedDriver && (
+            <p>Driver: {data.assignedDriver.displayName}</p>
+          )}
+          {data.arrivedAt && (
+            <p>
+              Driver reported restaurant arrival:{" "}
+              {new Date(data.arrivedAt).toLocaleTimeString()}
+            </p>
+          )}
+          {data.pickedUpAt && (
+            <p>
+              Pickup confirmed:{" "}
+              {new Date(data.pickedUpAt).toLocaleTimeString()}
+            </p>
+          )}
+          {data.deliveredAt && (
+            <p>
+              Delivery completed:{" "}
+              {new Date(data.deliveredAt).toLocaleTimeString()}
+            </p>
+          )}
+        </>
+      )}
+      {data?.location ? (
+        <>
+          <p>
+            Location updated{" "}
+            {new Date(data.location.observedAt).toLocaleTimeString()} ·
+            reported accuracy{" "}
+            {Math.round(data.location.accuracyMeters)} m
+          </p>
+          <a
+            className="roco-button"
+            target="_blank"
+            rel="noreferrer"
+            href={`https://www.google.com/maps/search/?api=1&query=${data.location.latitude},${data.location.longitude}`}
+          >
+            View driver's reported location
+          </a>
+        </>
+      ) : data ? (
+        <p>
+          {data.locationStatus === "not_active"
+            ? ["delivered", "cancelled"].includes(data.status)
+              ? "This order is closed. Live location sharing has ended."
+              : "Live delivery location is available when the order is ready for pickup or on its way."
+            : data.locationStatus === "stale"
+              ? "The last location is out of date. Waiting for a fresh update."
+              : data.driverAssigned
+                ? "Driver assigned. Location has not been shared yet."
+                : "Waiting for a driver."}
+        </p>
+      ) : null}
+      {unavailable && (
+        <p className="roco-alert" role="alert">
+          Tracking is temporarily unavailable. Refreshing automatically.
+        </p>
+      )}
+    </section>
+  );
+}
+type AssignmentOrder = {
+  orderId: string;
+  driverProfileId: string | null;
+  assignedAt: string | null;
+};
+function AssignmentControls({
+  order,
+  drivers,
+  refreshOrder,
+}: {
+  order: AssignmentOrder;
+  drivers: DispatchDriver[];
+  refreshOrder: () => Promise<AssignmentOrder | undefined>;
+}) {
+  const [driverId, setDriverId] = useState(order.driverProfileId ?? "");
+  const [reason, setReason] = useState("");
+  const [observed, setObserved] = useState(order);
+  const client = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () =>
+      customFetch<AssignmentOrder>(
+        `/api/admin/orders/${order.orderId}/assignment`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            driverProfileId: driverId || null,
+            expectedDriverProfileId: observed.driverProfileId,
+            expectedAssignedAt: observed.assignedAt,
+            reason,
+          }),
+        },
+      ),
+    onSuccess: (updated) => {
+      setObserved(updated);
+      setReason("");
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["admin-dispatch"] });
+    },
+  });
+  const refresh = useMutation({
+    mutationFn: refreshOrder,
+    onSuccess: (latest) => {
+      if (!latest) return;
+      setObserved(latest);
+      setDriverId(latest.driverProfileId ?? "");
+      setReason("");
+      mutation.reset();
+    },
+  });
+  const busy = mutation.isPending || refresh.isPending;
+  const error = refresh.error ?? mutation.error;
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        refresh.reset();
+        mutation.mutate();
+      }}
+    >
+      <label>
+        Delivery assignment
+        <select
+          aria-label={`Driver for order ${order.orderId}`}
+          value={driverId}
+          disabled={busy}
+          onChange={(event) => setDriverId(event.target.value)}
+        >
+          <option value="">Unassigned</option>
+          {drivers
+            .filter(
+              (d) =>
+                d.profileId === order.driverProfileId ||
+                (d.online && d.approved && !d.activeOrderId),
+            )
+            .map((d) => (
+              <option key={d.profileId} value={d.profileId}>
+                {d.displayName} · {d.status}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Reason for dispatch change
+        <input
+          required
+          minLength={5}
+          maxLength={500}
+          value={reason}
+          disabled={busy}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </label>
+      <button
+        className="roco-button"
+        type="submit"
+        disabled={
+          busy ||
+          reason.trim().length < 5 ||
+          (driverId || null) === order.driverProfileId
+        }
+      >
+        {mutation.isPending
+          ? "Updating assignment…"
+          : driverId
+            ? "Assign driver"
+            : "Release assignment"}
+      </button>
+      {error && <p role="alert">{error.message}</p>}
+      {(observed.driverProfileId !== order.driverProfileId ||
+        observed.assignedAt !== order.assignedAt) && (
+        <p role="status">
+          Assignment changed. Refresh values before another dispatch change.
+        </p>
+      )}
+      <button
+        type="button"
+        className="roco-button"
+        disabled={busy}
+        onClick={() => refresh.mutate()}
+      >
+        {refresh.isPending ? "Refreshing assignment values…" : "Refresh assignment values"}
+      </button>
+      {mutation.isSuccess && <p role="status">Assignment updated.</p>}
+      <p className="roco-meta">
+        Only online, approved drivers without another delivery are eligible.
+        Assignment is immediate; pickup confirms possession. Picked-up orders
+        require support review.
+      </p>
+    </form>
+  );
+}
+export function DispatchOperations() {
+  const dispatch = useQuery({
+    queryKey: ["admin-dispatch"],
+    queryFn: ({ signal }) =>
+      customFetch<{
+        orders: Array<{
+          orderId: string;
+          status: string;
+          restaurantName: string;
+          driverProfileId: string | null;
+          assignedAt: string | null;
+          arrivedAt: string | null;
+          waitingMinutes: number;
+          pickupStreet: string;
+          pickupCity: string;
+          pickupRegion: string;
+          pickupPostalCode: string;
+          deliveryAddress: NavigationAddress;
+        }>;
+        drivers: DispatchDriver[];
+        mapConfig?: DispatchMapConfig | null;
+      }>("/api/admin/dispatch", { signal }),
+    refetchInterval: 10000,
+    retry: false,
+  });
+  const unavailable = dispatch.isError || dispatch.isPaused;
+  const data = unavailable ? undefined : dispatch.data;
+  return (
+    <section>
+      <h2>Dispatch oversight</h2>
+      {data && (
+        <DispatchMap
+          drivers={data.drivers}
+          config={data.mapConfig}
+        />
+      )}
+      {unavailable && (
+        <p role="alert" className="roco-alert">
+          {dispatch.error?.message ?? "Dispatch is unavailable while offline."}
+        </p>
+      )}
+      {data && <p>
+        {data.drivers.filter((d) => d.online).length} approved
+        drivers online
+      </p>}
+      {data?.orders.map((order) => (
+        <article key={order.orderId} className="roco-card">
+          <h3>{order.restaurantName}</h3>
+          <NavigationActions
+            label="Pickup destination"
+            address={{
+              street1: order.pickupStreet,
+              city: order.pickupCity,
+              region: order.pickupRegion,
+              postalCode: order.pickupPostalCode,
+            }}
+          />
+          <NavigationActions
+            label="Delivery destination"
+            address={order.deliveryAddress}
+          />
+          <p>
+            {order.status.replaceAll("_", " ")} · placed {order.waitingMinutes}{" "}
+            minutes ago ·{" "}
+            {order.driverProfileId ? "driver assigned" : "no driver assigned"}
+          </p>
+          {order.arrivedAt && (
+            <p>
+              Driver reported restaurant arrival at{" "}
+              {new Date(order.arrivedAt).toLocaleTimeString()}.
+            </p>
+          )}
+          <p className="roco-meta">{order.orderId}</p>
+          {order.status === "ready_for_pickup" && (
+            <AssignmentControls
+              key={order.orderId}
+              order={order}
+              drivers={data.drivers}
+              refreshOrder={async () => {
+                const { data } = await dispatch.refetch({ throwOnError: true });
+                return data?.orders.find((latest) => latest.orderId === order.orderId);
+              }}
+            />
+          )}
+          <OrderTracking orderId={order.orderId} />
+        </article>
+      ))}
+    </section>
+  );
+}
