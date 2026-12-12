@@ -134,12 +134,15 @@ export function CheckoutPanel({
         }>
       >(`/api/orders/${orderId}/financial-operations`),
     enabled: Boolean(operationId),
+    retry: false,
     refetchInterval: 2000,
   });
-  const operation = operations.data?.find((op) => op.id === operationId);
-  const url = operation?.state === "succeeded" ? operation.result?.url : null;
+  const operation = operations.isSuccess ? operations.data.find((op) => op.id === operationId) : undefined;
+  const checkoutAvailable = config.isSuccess && config.data.orderingEnabled && confirmation.isSuccess &&
+    (confirmation.data.mode !== "telephone" || confirmation.data.status === "accepted");
+  const url = checkoutAvailable && operation?.state === "succeeded" ? operation.result?.url : null;
   const waiting = Boolean(
-    operationId &&
+    operationId && !operations.isError &&
     (!operation ||
       ["queued", "processing", "pending"].includes(operation.state)),
   );
@@ -157,7 +160,7 @@ export function CheckoutPanel({
       <button
         className="roco-button primary"
         disabled={
-          !config.data?.orderingEnabled || checkout.isPending || waiting || confirmation.isPending || confirmation.isError || (confirmation.data?.mode==="telephone" && confirmation.data.status!=="accepted")
+          !checkoutAvailable || checkout.isPending || waiting
         }
         onClick={() => checkout.mutate()}
       >

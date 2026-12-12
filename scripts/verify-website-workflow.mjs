@@ -164,6 +164,17 @@ try {
   const order = await saved.json();
   assert.equal(order.items[0].specialInstructions, 'No onions');
   assert.equal(order.items[0].modifierSnapshot[0].option, 'Green beans');
+  const checkoutPath = `**/api/orders/${order.id}/checkout`;
+  const operationPath = `**/api/orders/${order.id}/financial-operations`;
+  const operationId = 'checkout-browser-fixture';
+  let denyCheckoutRead = false;
+  await customer.route(checkoutPath, async route => {
+    const upstream = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.customer } });
+    await route.fulfill({ response: upstream, json: { ...await upstream.json(), operationId } });
+  });
+  await customer.route(operationPath, route => denyCheckoutRead
+    ? route.fulfill({ status: 403, json: { error: 'Checkout access denied' } })
+    : route.fulfill({ json: [{ id: operationId, state: 'succeeded', result: { url: 'https://checkout.example.invalid/test' } }] }));
   const checkoutResponse = customer.waitForResponse(response => response.url().endsWith(`/api/orders/${order.id}/checkout`) && response.request().method() === 'POST');
   await customer.getByRole('button', { name: 'Prepare secure test payment', exact: true }).click();
   // A completed browser click does not imply the server has committed checkout.
@@ -171,6 +182,15 @@ try {
   const checkoutResult = await checkoutResponse;
   assert.equal(checkoutResult.status(), 200);
   assert.equal((await checkoutResult.json()).mode, 'sandbox');
+  const openCheckout = customer.getByRole('button', { name: 'Open Stripe test checkout', exact: true });
+  await openCheckout.waitFor();
+  denyCheckoutRead = true;
+  await customer.getByRole('alert').filter({ hasText: 'Checkout access denied' }).waitFor();
+  assert.equal(await openCheckout.count(), 0);
+  denyCheckoutRead = false;
+  await openCheckout.waitFor();
+  await customer.unroute(checkoutPath);
+  await customer.unroute(operationPath);
   // Explicit stand-in for provider confirmation: only the simulator endpoint.
   // No Stripe API, hosted checkout, card, webhook delivery or transfer occurs.
   await api('customer', `/orders/${order.id}/sandbox-payment`, 'POST', { outcome: 'succeeded' });

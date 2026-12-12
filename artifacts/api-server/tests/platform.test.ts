@@ -677,6 +677,17 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const operationsPath = `/orders/${order.id}/financial-operations`;
     const openCheckout = await guest(operationsPath, token);
     assert.deepEqual(openCheckout.data[0].result, { status: "open", url: checkoutUrl });
+    process.env.ROCOEATS_ORDERING_ENABLED="false";
+    const closedOrdering = await guest(operationsPath, token);
+    assert.equal(closedOrdering.status, 200);
+    assert.deepEqual(closedOrdering.data[0].result, { status: "open", url: null });
+    assert.equal((await api(operationsPath, ids.admin)).data[0].result.url, null);
+    process.env.ROCOEATS_ORDERING_ENABLED="true";
+    assert.deepEqual((await guest(operationsPath, token)).data[0].result, openCheckout.data[0].result);
+    const [reservation] = await db.select({ expiresAt: ordersTable.reservationExpiresAt }).from(ordersTable).where(eq(ordersTable.id, order.id));
+    await db.update(ordersTable).set({ reservationExpiresAt: new Date(0) }).where(eq(ordersTable.id, order.id));
+    assert.deepEqual((await guest(operationsPath, token)).data[0].result, { status: "open", url: null });
+    await db.update(ordersTable).set({ reservationExpiresAt: reservation.expiresAt }).where(eq(ordersTable.id, order.id));
     assert.equal((await guest(`/admin/orders/${order.id}/payment-verification`, token)).status, 401);
     // Provider and identity adapters are simulated here. Production guests cannot invoke the simulator.
     await db.transaction(tx=>recordPayment(tx,order.id,`sandbox_guest_${order.id}`,order.totalCents,"usd"));

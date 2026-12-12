@@ -6,6 +6,7 @@ import { requireCustomerAuth, type GuestRequest } from "../lib/guest-access";
 import { isOwnerDriver } from "../lib/owner-access";
 import { restaurantCapacity } from "../lib/restaurant-availability";
 import { expireReservation } from "../lib/reservation-expiry";
+import { databaseNow } from "../lib/database-clock";
 import { driverDutyLocationsTable } from "@workspace/db";
 import {
   orderingEnabled,
@@ -599,9 +600,12 @@ router.get(
       .orderBy(desc(financialOperationsTable.createdAt))
       .limit(30);
     const guest = Boolean((req as GuestRequest).guestSession);
+    const checkoutAvailable = orderingEnabled() && owned.order.status === "placed" &&
+      owned.order.reservationExpiresAt > (await databaseNow());
+    res.setHeader("Cache-Control", "no-store");
     res.json(rows.map((row) => {
       const checkout = row.kind === "checkout";
-      const result = checkout && owned.order.status !== "placed"
+      const result = checkout && !checkoutAvailable && row.result
         ? { ...row.result, url: null }
         : row.result;
       return {

@@ -1,3 +1,27 @@
+# December 12 — Close saved checkout links when ordering is unavailable
+
+The customer financial-operations read now hides saved checkout URLs when
+ordering is closed, the reservation has expired by the database clock, or
+the order has left the placed state. It preserves operation status for recovery
+and disables HTTP caching. The checkout panel also clears its cached payment
+link when its operation read fails or checkout eligibility can’t be confirmed.
+Previously copied provider links remain governed by Stripe and the existing
+cancellation and reconciliation workflow.
+
+Both Validate workflows and all four native compile jobs passed for `48cb928`.
+Website and API typechecks passed. The local API suite passed 320 tests with
+one PostgreSQL-only test skipped, including ordering closure, reservation
+expiry and reopening with the same saved operation. The full local browser
+workflow passed, including a simulated checkout link disappearing after an
+injected access denial and returning after an authorized read.
+
+Resume at `Hide saved checkout links when ordering is unavailable` on
+`feature/rocoeats-launch-readiness`, after `48cb928`. Verify automatic CI for the
+new tip. Hosted staging remains on `3c3681a`. Authenticated hosted, Stripe TEST
+evidence, and signed-device acceptance remain in the
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No deployment, hosted mutation, payment, or push send occurred.
+
 # December 11 — Clear the operational ledger after a denied refresh
 
 The ledger now hides previous balances, journals, and recipient references when
