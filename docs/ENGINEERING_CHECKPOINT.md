@@ -1,3 +1,20 @@
+# December 13 — Fence first checkout attempts at reservation expiry
+
+The financial worker filters untouched checkout jobs by placed status and
+reservation deadline and repeats the check under the order lock using the
+database clock. The existing expiry worker releases stock and closes the job.
+Previously attempted operations retain the recovery path for provider evidence.
+
+API typecheck, build, and the disposable API suite passed. The new regression
+left an expired checkout untouched, processed another live reservation, and
+verified that inventory recovery cancelled the expired order and its job.
+
+Resume at `Skip untouched checkout after reservation expiry` on
+`feature/rocoeats-launch-readiness`, after `29f39c3`. The dispatch CI browser
+regression needs to wait for refreshed values before editing the form again.
+Existing hosted, signed-device and Stripe TEST acceptance remain in the
+[owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 13 — Enforce closed ordering in checkout workers
 
 The worker skips untouched checkout jobs while ordering is closed. An attempted

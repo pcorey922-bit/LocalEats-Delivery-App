@@ -320,6 +320,38 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [freshId, attemptedId, blockedExpiry, independentExpiry]));
     }
   });
+  await t.test("checkout workers skip untouched expired reservations and leave them for inventory recovery", async () => {
+    const expired = await create();
+    const active = await create();
+    const expiredId = `checkout:past-deadline:${expired.id}`;
+    const activeId = `checkout:before-deadline:${active.id}`;
+    const [expiredPayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+      .where(eq(paymentsTable.orderId, expired.id)).returning();
+    const [activePayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+      .where(eq(paymentsTable.orderId, active.id)).returning();
+    await db.update(ordersTable).set({ reservationExpiresAt: new Date(1) }).where(eq(ordersTable.id, expired.id));
+    await db.insert(financialOperationsTable).values([
+      { id: expiredId, orderId: expired.id, resourceId: expiredPayment.id, kind: "checkout", provider: "stripe_test", payload: {}, createdAt: new Date(1) },
+      { id: activeId, orderId: active.id, resourceId: activePayment.id, kind: "checkout", provider: "stripe_test", payload: {} },
+    ]);
+    try {
+      const executed: string[] = [];
+      await processFinancialOperation(async job => {
+        executed.push(job.id);
+        return { id: "cs_active_reservation_fixture", status: "open" };
+      });
+      assert.deepEqual(executed, [activeId]);
+      const [skipped] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, expiredId));
+      assert.equal(skipped.attempts, 0);
+      assert.equal(skipped.firstAttemptAt, null);
+      assert.equal(await processReservationExpiry(), true);
+      const [cleaned] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, expiredId));
+      assert.equal(cleaned.state, "cancelled");
+      assert.equal((await api(`/orders/${expired.id}`, ids.customer)).data.status, "cancelled");
+    } finally {
+      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [expiredId, activeId, `expire:${expired.id}`]));
+    }
+  });
   await t.test("proxied native auth isolates real clients, ignores forged prefixes and caps anonymous mutations atomically", async () => {
     const names=['RENDER','RENDER_EXTERNAL_URL','PUBLIC_APP_URL','ROCOEATS_PRIVATE_STAGING','PAYMENT_PROVIDER','API_ANONYMOUS_MUTATION_LIMIT_PER_MINUTE'];
     const prior=Object.fromEntries(names.map(n=>[n,process.env[n]]));

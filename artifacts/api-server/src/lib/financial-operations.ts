@@ -414,6 +414,15 @@ async function claimOperation(): Promise<FinancialOperation | null> {
         inArray(operations.state, ["queued", "processing", "pending"]),
         payoutsEnabled ? undefined : ne(operations.kind, "transfer"),
         checkoutEnabled ? undefined : or(ne(operations.kind, "checkout"), isNotNull(operations.firstAttemptAt)),
+        or(
+          ne(operations.kind, "checkout"),
+          isNotNull(operations.firstAttemptAt),
+          exists(db.select({ id: ordersTable.id }).from(ordersTable).where(and(
+            eq(ordersTable.id, operations.orderId),
+            eq(ordersTable.status, "placed"),
+            gt(ordersTable.reservationExpiresAt, sql`clock_timestamp()`),
+          ))),
+        ),
         lte(operations.nextAttemptAt, sql`clock_timestamp()`),
         notExists(
           db
@@ -490,7 +499,7 @@ async function claimOperation(): Promise<FinancialOperation | null> {
   for (const { orderId } of candidates) {
     const claimed = await db.transaction(async (tx) => {
       const [order] = await tx
-        .select({ id: ordersTable.id })
+        .select({ id: ordersTable.id, status: ordersTable.status, reservationExpiresAt: ordersTable.reservationExpiresAt })
         .from(ordersTable)
         .where(eq(ordersTable.id, orderId))
         .for("update", { skipLocked: true })
@@ -546,13 +555,15 @@ async function claimOperation(): Promise<FinancialOperation | null> {
               transfer: 3,
               checkout: 4,
             }[j.kind] ?? 5);
+      const canClaim = (job: FinancialOperation) => allowed(job) &&
+        (job.kind !== "checkout" || (canStartCheckout &&
+          (!!job.firstAttemptAt || (order.status === "placed" && order.reservationExpiresAt > now))));
       const job =
-        (running && allowed(running) && (canStartCheckout || running.kind !== "checkout") ? running : undefined) ??
+        (running && canClaim(running) ? running : undefined) ??
         jobs
           .filter(
             (j) =>
-              allowed(j) &&
-              (canStartCheckout || j.kind !== "checkout") &&
+              canClaim(j) &&
               ["queued", "pending"].includes(j.state) &&
               j.nextAttemptAt <= now,
           )
