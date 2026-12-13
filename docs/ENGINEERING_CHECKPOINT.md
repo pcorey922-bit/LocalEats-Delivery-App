@@ -1,3 +1,23 @@
+# December 13 — Align the checkout CSP fixture with the operation API
+
+Both Validate runs at `9bb49e3` stopped at the simulated account browser's
+checkout redirect. The fixture lacked the operation's `kind` and always
+returned a prepared operation. It now returns an empty list before the POST
+and a typed checkout receipt afterward. The browser still checks strict CSP,
+intercepted Stripe TEST navigation and the 44 px owner touch targets. The
+owner geometry probe waits for the viewport to settle before measuring it.
+
+The corrected account browser suite passed the previously failing redirect
+locally. The earlier native run compiled Android Driver and both iOS audiences.
+Android Customer stopped before compilation when Maven Central returned HTTP
+429 during bounded Gradle retries. The next automatic matrix can retest that
+transport failure with the existing sources and dependency settings.
+
+Resume at `Restore checkout recovery coverage in account CI` on
+`feature/rocoeats-launch-readiness`. Check both Validate workflows and the native
+matrix for that exact head. Existing hosted, provider and physical acceptance
+blockers are recorded below. This change covers test fixtures and assertions.
+
 # December 13 — Recover driver handoff after a lost response
 
 Driver custody actions refresh assignments, eligibility, and offers after

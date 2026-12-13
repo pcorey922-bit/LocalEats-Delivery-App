@@ -173,6 +173,7 @@ const ownerFixture = location.search.includes('owner=true') || sessionStorage.ge
 if (ownerFixture) sessionStorage.setItem('qa-owner-fixture', 'true');
 window.qaOwnerWrites=[];window.qaOwnerReads=[];
 window.qaOwnerHealth={financial:[],webhooks:[],provisioning:[],pushDeliveries:[],workers:[],pushConfiguration:{android:true,ios:false,deliveryEnabled:false,androidCredentialStatus:'locally_valid'},testPayoutsEnabled:false,webhookRetentionEnabled:false,observedAt:new Date().toISOString()};
+let checkoutCspPrepared = false;
 window.fetch = async (url, options = {}) => {
   if(ownerFixture){
     const path=String(url);
@@ -260,8 +261,13 @@ window.fetch = async (url, options = {}) => {
     if (path === '/api/commerce/config') return Response.json({ mode: 'stripe_test', orderingEnabled: true, testMode: true, liveChargesEnabled: false });
     if (path === '/api/orders/fixture-csp/confirmation') return Response.json({ mode: 'electronic', status: null, orderStatus: 'placed', preparationMinutes: null });
     if (path === '/api/orders/fixture-csp/payment') return Response.json({ reservationExpiresAt: new Date(Date.now()+900000).toISOString() });
-    if (path === '/api/orders/fixture-csp/checkout') return Response.json({ mode: 'stripe_test', operationId: 'fixture-csp-operation', url: null }, { status: 202 });
-    if (path === '/api/orders/fixture-csp/financial-operations') return Response.json([{ id: 'fixture-csp-operation', state: 'succeeded', result: { url: 'https://checkout.stripe.com/c/pay/cs_test_csp_fixture' }, errorCode: null }]);
+    if (path === '/api/orders/fixture-csp/checkout' && options.method === 'POST') {
+      checkoutCspPrepared = true;
+      return Response.json({ mode: 'stripe_test', operationId: 'fixture-csp-operation', url: null }, { status: 202 });
+    }
+    if (path === '/api/orders/fixture-csp/financial-operations') return Response.json(checkoutCspPrepared
+      ? [{ id: 'fixture-csp-operation', kind: 'checkout', state: 'succeeded', result: { url: 'https://checkout.stripe.com/c/pay/cs_test_csp_fixture' }, errorCode: null }]
+      : []);
   }
 
   if (String(url) === '/api/admin/orders/fixture-reconciliation/reconcile-payment') {
