@@ -1,3 +1,23 @@
+# December 13 — Recover a saved checkout after reload
+
+The shared checkout panel now reads existing operations for the eligible order
+on entry. It recovers the newest checkout's status and waits for a fresh
+authorized read before offering its link. Active attempts keep refreshing.
+The existing order, ordering, reservation and restaurant confirmation gates
+still apply. Reloading makes no checkout write.
+
+Both Validate workflows and all four unsigned native compiles passed for
+`045c345`. The disposable browser regression covered reload during a saved
+attempt, suppression of an older link, restoration after a denied read, and
+exactly one preparation request. Website typecheck passed.
+
+Resume at `Recover saved checkout on order reload` on
+`feature/rocoeats-launch-readiness`, after `045c345`. The next local item is
+restaurant status recovery when a response is lost. Hosted staging remains on
+`3c3681a`; authenticated, signed-device and Stripe TEST acceptance remain in the
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No hosted operation, deployment, payment or push send occurred.
+
 # December 12 — Close saved checkout links when ordering is unavailable
 
 The customer financial-operations read now hides saved checkout URLs when

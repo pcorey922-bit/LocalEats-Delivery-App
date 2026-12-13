@@ -96,6 +96,15 @@ export function CommerceBanner() {
     </aside>
   );
 }
+type OrderFinancialOperation = {
+  id: string;
+  kind: string;
+  state: string;
+  result: { url?: string | null } | null;
+};
+const checkoutIsPending = (operation: OrderFinancialOperation) =>
+  ["queued", "processing", "pending"].includes(operation.state);
+
 export function CheckoutPanel({
   orderId,
 }: {
@@ -104,7 +113,10 @@ export function CheckoutPanel({
 }) {
   const config = useCommerce();
   const confirmation = useRestaurantConfirmation(orderId);
-  const [operationId, setOperationId] = useState<string | null>(null);
+  const client = useQueryClient();
+  const operationsKey = ["financial-operations", orderId];
+  const checkoutAvailable = config.isSuccess && config.data.orderingEnabled && confirmation.isSuccess &&
+    (confirmation.data.mode !== "telephone" || confirmation.data.status === "accepted");
   const reservation = useQuery({
     queryKey: ["reservation", orderId],
     queryFn: () =>
@@ -118,34 +130,22 @@ export function CheckoutPanel({
         `/api/orders/${orderId}/checkout`,
         { method: "POST" },
       ),
-    onSuccess: (result) => {
-      setOperationId(result.operationId);
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: operationsKey }),
   });
   const operations = useQuery({
-    queryKey: ["financial-operations", orderId],
-    queryFn: () =>
-      customFetch<
-        Array<{
-          id: string;
-          state: string;
-          result: { url?: string | null } | null;
-          errorCode: string | null;
-        }>
-      >(`/api/orders/${orderId}/financial-operations`),
-    enabled: Boolean(operationId),
+    queryKey: operationsKey,
+    queryFn: ({ signal }) => customFetch<OrderFinancialOperation[]>(`/api/orders/${orderId}/financial-operations`, { signal }),
+    enabled: checkoutAvailable,
     retry: false,
-    refetchInterval: 2000,
+    refetchInterval: (query) => {
+      const latest = query.state.data?.find((op) => op.kind === "checkout");
+      return latest && (checkoutIsPending(latest) || (latest.state === "succeeded" && latest.result?.url)) ? 2000 : false;
+    },
   });
-  const operation = operations.isSuccess ? operations.data.find((op) => op.id === operationId) : undefined;
-  const checkoutAvailable = config.isSuccess && config.data.orderingEnabled && confirmation.isSuccess &&
-    (confirmation.data.mode !== "telephone" || confirmation.data.status === "accepted");
+  const operation = operations.isSuccess && operations.isFetchedAfterMount
+    ? operations.data.find((op) => op.kind === "checkout") : undefined;
   const url = checkoutAvailable && operation?.state === "succeeded" ? operation.result?.url : null;
-  const waiting = Boolean(
-    operationId && !operations.isError &&
-    (!operation ||
-      ["queued", "processing", "pending"].includes(operation.state)),
-  );
+  const waiting = !!operation && checkoutIsPending(operation);
   return (
     <section aria-label="Secure payment">
       {confirmation.data?.mode==="telephone"&&confirmation.data.status!=="accepted"&&<p>Waiting for genuine restaurant confirmation. No payment can be requested yet.</p>}
@@ -160,7 +160,7 @@ export function CheckoutPanel({
       <button
         className="roco-button primary"
         disabled={
-          !checkoutAvailable || checkout.isPending || waiting
+          !checkoutAvailable || (operations.isFetching && !operations.isFetchedAfterMount) || checkout.isPending || waiting || !!url
         }
         onClick={() => checkout.mutate()}
       >

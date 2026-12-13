@@ -168,13 +168,21 @@ try {
   const operationPath = `**/api/orders/${order.id}/financial-operations`;
   const operationId = 'checkout-browser-fixture';
   let denyCheckoutRead = false;
+  let savedCheckout = false;
+  let checkoutWrites = 0;
+  let checkoutProcessing = false;
   await customer.route(checkoutPath, async route => {
+    checkoutWrites++;
     const upstream = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.customer } });
+    savedCheckout = upstream.ok();
     await route.fulfill({ response: upstream, json: { ...await upstream.json(), operationId } });
   });
   await customer.route(operationPath, route => denyCheckoutRead
     ? route.fulfill({ status: 403, json: { error: 'Checkout access denied' } })
-    : route.fulfill({ json: [{ id: operationId, state: 'succeeded', result: { url: 'https://checkout.example.invalid/test' } }] }));
+    : route.fulfill({ json: savedCheckout ? [
+      { id: operationId, kind: 'checkout', state: checkoutProcessing ? 'processing' : 'succeeded', result: checkoutProcessing ? null : { url: 'https://checkout.example.invalid/test' } },
+      { id: 'older-checkout-fixture', kind: 'checkout', state: 'succeeded', result: { url: 'https://checkout.example.invalid/older' } },
+    ] : [] }));
   const checkoutResponse = customer.waitForResponse(response => response.url().endsWith(`/api/orders/${order.id}/checkout`) && response.request().method() === 'POST');
   await customer.getByRole('button', { name: 'Prepare secure test payment', exact: true }).click();
   // A completed browser click does not imply the server has committed checkout.
@@ -184,6 +192,15 @@ try {
   assert.equal((await checkoutResult.json()).mode, 'sandbox');
   const openCheckout = customer.getByRole('button', { name: 'Open Stripe test checkout', exact: true });
   await openCheckout.waitFor();
+  checkoutProcessing = true;
+  await customer.getByRole('link', { name: 'Track order', exact: true }).click();
+  await customer.waitForURL(origin + '/orders');
+  await customer.reload();
+  await customer.getByRole('button', { name: 'Preparing secure checkout…', exact: true }).waitFor();
+  assert.equal(await openCheckout.count(), 0, 'An older attempt cannot replace the current processing checkout');
+  checkoutProcessing = false;
+  await openCheckout.waitFor();
+  assert.equal(checkoutWrites, 1, 'Reloading order history must recover checkout without a second POST');
   denyCheckoutRead = true;
   await customer.getByRole('alert').filter({ hasText: 'Checkout access denied' }).waitFor();
   assert.equal(await openCheckout.count(), 0);
@@ -194,7 +211,7 @@ try {
   // Explicit stand-in for provider confirmation: only the simulator endpoint.
   // No Stripe API, hosted checkout, card, webhook delivery or transfer occurs.
   await api('customer', `/orders/${order.id}/sandbox-payment`, 'POST', { outcome: 'succeeded' });
-  await customer.getByRole('link', { name: 'Track order', exact: true }).click();
+  await customer.reload();
   await customer.getByText('Payment succeeded · collected', { exact: true }).waitFor();
   const restaurant = await actor('restaurant');
   await restaurant.goto(origin + '/restaurant');
