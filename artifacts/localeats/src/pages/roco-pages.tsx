@@ -303,9 +303,17 @@ export function DriverPage() {
   const enabled = ['driver','admin'].includes(profile.data?.role??'');
   const offers = useQuery({ queryKey: ['driver-offers'], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/offers', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled, refetchInterval: 15000 });
   const deliveries = useQuery({ queryKey: ['driver-deliveries'], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/deliveries', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled, refetchInterval: 15000 });
+  const refreshDelivery = () => Promise.all([
+    client.invalidateQueries({ queryKey: ['driver-availability'] }),
+    client.invalidateQueries({ queryKey: ['driver-offers'] }),
+    client.invalidateQueries({ queryKey: ['driver-deliveries'] }),
+  ]);
   const update = useMutation({
     mutationFn: ({ orderId, action }: { orderId: string; action: string }) => customFetch(`/api/driver/orders/${orderId}/${action}`, { method: 'POST' }),
-    onSuccess: () => { void client.invalidateQueries({queryKey:['driver-declined-offers']}); void client.invalidateQueries({queryKey:['driver-availability']}); void client.invalidateQueries({ queryKey: ['driver-offers'] }); void client.invalidateQueries({ queryKey: ['driver-deliveries'] }); },
+    onSettled: () => Promise.all([
+      refreshDelivery(),
+      client.invalidateQueries({ queryKey: ['driver-declined-offers'] }),
+    ]),
   });
   useNativeStartup(profile.data ? 'DRIVER_DATA' : 'PROFILE', profile.isError || (!!profile.data && (!enabled || !offers.isPending && !deliveries.isPending)));
   if (profile.isLoading) return <Shell><Loading label="Checking driver access"/></Shell>;
@@ -317,7 +325,7 @@ export function DriverPage() {
       (d.status === 'picked_up' && d.orderStatus === 'out_for_delivery');
     const destination = !offer && active ? d.deliveryAddress : null;
     return <article className="roco-card" key={d.orderId}>
-    {d.status==='picked_up'&&d.orderStatus==='out_for_delivery'&&<DriverHandoff orderId={d.orderId} onCompleted={()=>{void client.invalidateQueries({queryKey:['driver-availability']});void client.invalidateQueries({queryKey:['driver-deliveries']});void client.invalidateQueries({queryKey:['driver-offers']});}}/>}
+    {d.status==='picked_up'&&d.orderStatus==='out_for_delivery'&&<DriverHandoff orderId={d.orderId} refreshDelivery={refreshDelivery}/>}
     {!offer&&<SupportDesk orderId={d.orderId}/>}<h3>{d.restaurantName}</h3><p>Pickup: {d.pickupStreet}, {d.pickupCity}</p><p className="roco-meta">Order {d.orderId} · {statusText(d.status)}</p>
     {destination && <><p>Deliver to: {destination.street1} {destination.street2}, {destination.city}, {destination.region} {destination.postalCode}</p><p>{destination.deliveryInstructions}</p></>}
     <NavigationActions label="Navigate to Restaurant" address={{street1:d.pickupStreet,city:d.pickupCity,region:d.pickupRegion,postalCode:d.pickupPostalCode}}/>

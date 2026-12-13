@@ -83,10 +83,10 @@ export function CustomerHandoff({
 }
 export function DriverHandoff({
   orderId,
-  onCompleted,
+  refreshDelivery,
 }: {
   orderId: string;
-  onCompleted: () => void;
+  refreshDelivery: () => Promise<unknown>;
 }) {
   const [code, setCode] = useState("");
   const complete = useMutation({
@@ -96,11 +96,11 @@ export function DriverHandoff({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       }),
-    onSuccess: onCompleted,
+    onSettled: refreshDelivery,
   });
   function submit(e: FormEvent) {
     e.preventDefault();
-    complete.mutate();
+    if (!complete.isPending && code.length === 6) complete.mutate();
   }
   return (
     <form className="roco-card" onSubmit={submit}>
@@ -133,8 +133,7 @@ export function DriverHandoff({
       </button>
       {complete.isError && (
         <p role="alert">
-          {complete.error.message} Your order is not confirmed here. You can
-          retry safely.
+          {complete.error.message} Check the current delivery status before retrying.
         </p>
       )}
     </form>

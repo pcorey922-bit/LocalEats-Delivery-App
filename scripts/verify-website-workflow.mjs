@@ -372,9 +372,20 @@ try {
   const { code } = await generateCode();
   await customer.getByText(code, { exact: true }).waitFor();
   assert.equal(await expiredCode.count(), 0);
+  const handoffPath = `**/api/driver/orders/${order.id}/deliver`;
+  let handoffWrites = 0;
+  await driver.route(handoffPath, async route => {
+    handoffWrites++;
+    const upstream = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.driver } });
+    assert.ok(upstream.ok());
+    await route.abort('failed');
+  });
   await driver.getByLabel('Customer handoff code', { exact: true }).fill(code);
   await driver.getByRole('button', { name: 'Confirm delivery with code', exact: true }).click();
-  await driver.getByText(`Order ${order.id} · delivered`, { exact: true }).waitFor();
+  await driver.getByText(`Order ${order.id} · delivered`, { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(handoffWrites, 1);
+  await driver.unroute(handoffPath);
+  console.log('PASS: a lost driver handoff response recovers the committed delivery with one submission.');
   assert.equal(await driver.getByRole('region', { name: 'Navigate to Customer', exact: true }).count(), 0);
   assert.equal(await driver.getByText(/200 Test Delivery/).count(), 0);
   await customer.reload();

@@ -1,3 +1,22 @@
+# December 13 — Recover driver handoff after a lost response
+
+Driver custody actions refresh assignments, eligibility, and offers after
+their request settles. Driver handoff stays pending while the same reads
+recover a committed delivery after an ambiguous response. The driver can
+see the authoritative outcome before choosing whether to retry.
+
+Website typecheck and production build passed. The disposable browser
+workflow committed one handoff, dropped the response, and observed delivery
+recovery from the API. The same run covered the saved checkout, restaurant
+acceptance, and customer receipt and ledger.
+
+Resume at `Recover driver delivery state after a lost response` on
+`feature/rocoeats-launch-readiness`, after `464da67`. Use automatic CI for
+this exact head. Hosted staging remains on `3c3681a`; authenticated role
+checks, Stripe TEST source evidence, and signed physical-device acceptance
+remain in the [owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+No deployment, ordering change, payment, or push send occurred.
+
 # December 13 — Recover restaurant order status after a lost response
 
 Restaurant actions now stay locked for the affected order until its mutation
