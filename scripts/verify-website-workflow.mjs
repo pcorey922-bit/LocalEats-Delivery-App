@@ -220,7 +220,34 @@ try {
   await restaurantNav.getByRole('link', { name: 'Restaurant', exact: true }).waitFor();
   assert.equal(await restaurantNav.getByRole('link', { name: 'Driver', exact: true }).count(), 0);
   await restaurant.getByRole('tab', { name: 'Incoming orders', exact: true }).click();
-  for (const status of ['accepted', 'preparing', 'ready for pickup']) {
+  const restaurantOrder = restaurant.locator('article.roco-card').filter({ has: restaurant.getByRole('heading', { name: `Order ${order.id.slice(0, 8)}`, exact: true }) });
+  const restaurantStatusPath = `**/api/orders/${order.id}`;
+  let releaseStatusWrite;
+  const pausedStatusWrite = new Promise(resolve => { releaseStatusWrite = resolve; });
+  let acceptanceWrites = 0;
+  await restaurant.route(restaurantStatusPath, async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    acceptanceWrites++;
+    await pausedStatusWrite;
+    const upstream = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.restaurant } });
+    assert.ok(upstream.ok());
+    await route.abort('failed');
+  });
+  const acceptOrder = restaurantOrder.getByRole('button', { name: 'Mark accepted', exact: true });
+  try {
+    await acceptOrder.click();
+    await restaurantOrder.getByText('Updating this order…', { exact: true }).waitFor();
+    assert.equal(await acceptOrder.isDisabled(), true);
+    assert.equal(await restaurantOrder.getByRole('button', { name: 'Cancel / refund', exact: true }).isDisabled(), true);
+  } finally {
+    releaseStatusWrite();
+  }
+  await restaurantOrder.getByRole('alert').filter({ hasText: 'Order update could not be confirmed.' }).waitFor();
+  await restaurantOrder.getByRole('button', { name: 'Mark preparing', exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(acceptanceWrites, 1);
+  await restaurant.unroute(restaurantStatusPath);
+  console.log('PASS: restaurant status controls are locked per order until refresh and recover the committed status after a lost response.');
+  for (const status of ['preparing', 'ready for pickup']) {
     await restaurant.getByRole('button', { name: `Mark ${status}`, exact: true }).click();
   }
   const driver = await actor('driver', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148' });

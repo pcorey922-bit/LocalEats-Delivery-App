@@ -1,3 +1,20 @@
+# December 13 — Recover restaurant order status after a lost response
+
+Restaurant actions now stay locked for the affected order until its mutation
+and refresh settle. Each order keeps its own pending and error state. When a
+response is lost, the workspace reads the current status before offering the
+next action. Other orders retain their independent controls.
+
+Website typecheck passed. The disposable browser regression paused an accept
+request to check both buttons, let the real API commit, dropped the response,
+and recovered preparation from the refreshed order after one write.
+
+Resume at `Recover restaurant order updates after transport failure` on
+`feature/rocoeats-launch-readiness`, after `3a37045`. The next local check is
+driver handoff recovery. Hosted staging remains on `3c3681a`. The
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+still covers authenticated hosted, physical-device and Stripe TEST acceptance.
+
 # December 13 — Recover a saved checkout after reload
 
 The shared checkout panel now reads existing operations for the eligible order
