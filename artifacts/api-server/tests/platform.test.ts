@@ -268,6 +268,58 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     }
     await db.delete(financialOperationsTable).where(eq(financialOperationsTable.id,id));
   });
+  await t.test("closed ordering pauses untouched checkout and holds unknown attempts while other recovery continues", async () => {
+    const fresh = await create();
+    const ambiguous = await create();
+    const separate = await create();
+    const freshId = `checkout:closed:${fresh.id}`;
+    const attemptedId = `checkout:closed:${ambiguous.id}`;
+    const blockedExpiry = `expire:closed:${ambiguous.id}`;
+    const independentExpiry = `expire:closed:${separate.id}`;
+    const prior = process.env.ROCOEATS_ORDERING_ENABLED;
+    const [freshPayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+      .where(eq(paymentsTable.orderId, fresh.id)).returning();
+    const [separatePayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
+      .where(eq(paymentsTable.orderId, separate.id)).returning();
+    await db.insert(financialOperationsTable).values([
+      { id: freshId, orderId: fresh.id, resourceId: freshPayment.id, provider: "stripe_test", kind: "checkout", payload: {} },
+      { id: attemptedId, orderId: ambiguous.id, resourceId: ambiguous.id, provider: "stripe_test", kind: "checkout", payload: {},
+        state: "pending", attempts: 1, firstAttemptAt: new Date(1), nextAttemptAt: new Date(Date.now() + 60000) },
+      { id: blockedExpiry, orderId: ambiguous.id, resourceId: ambiguous.id, provider: "stripe_test", kind: "expire_checkout", payload: {}, createdAt: new Date(2) },
+      { id: independentExpiry, orderId: separate.id, resourceId: separatePayment.id, provider: "stripe_test", kind: "expire_checkout", payload: {}, createdAt: new Date(3) },
+    ]);
+    async function operation(id: string) {
+      const [row] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id));
+      return row;
+    }
+    try {
+      process.env.ROCOEATS_ORDERING_ENABLED = "false";
+      const pristine = await operation(freshId);
+      const executed: string[] = [];
+      await processFinancialOperation(async job => {
+        executed.push(job.id);
+        return { status: "expired" };
+      });
+      assert.deepEqual(executed, [independentExpiry]);
+      assert.deepEqual(await operation(freshId), pristine);
+      assert.equal((await operation(attemptedId)).errorCode, "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME");
+      assert.equal((await operation(attemptedId)).state, "reconciliation");
+      assert.equal((await operation(blockedExpiry)).attempts, 0);
+      await assert.rejects(executeStripeOperation(pristine), /ordering is not open/i);
+      process.env.ROCOEATS_ORDERING_ENABLED = "true";
+      await processFinancialOperation(async job => {
+        executed.push(job.id);
+        return { id: "cs_ordering_reopened_fixture", status: "open" };
+      });
+      assert.deepEqual(executed, [independentExpiry, freshId]);
+      assert.equal((await operation(freshId)).state, "succeeded");
+      assert.equal((await operation(attemptedId)).state, "reconciliation");
+    } finally {
+      if (prior === undefined) delete process.env.ROCOEATS_ORDERING_ENABLED;
+      else process.env.ROCOEATS_ORDERING_ENABLED = prior;
+      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [freshId, attemptedId, blockedExpiry, independentExpiry]));
+    }
+  });
   await t.test("proxied native auth isolates real clients, ignores forged prefixes and caps anonymous mutations atomically", async () => {
     const names=['RENDER','RENDER_EXTERNAL_URL','PUBLIC_APP_URL','ROCOEATS_PRIVATE_STAGING','PAYMENT_PROVIDER','API_ANONYMOUS_MUTATION_LIMIT_PER_MINUTE'];
     const prior=Object.fromEntries(names.map(n=>[n,process.env[n]]));

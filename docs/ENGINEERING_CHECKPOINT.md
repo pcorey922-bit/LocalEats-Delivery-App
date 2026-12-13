@@ -1,3 +1,22 @@
+# December 13 — Enforce closed ordering in checkout workers
+
+The worker skips untouched checkout jobs while ordering is closed. An attempted
+checkout with an unknown provider outcome moves to reconciliation once its lease
+allows review. Dependent writes wait for verified evidence. Unrelated checkout
+expiry and other recovery can still proceed. The provider execution boundary
+also checks the ordering gate before starting checkout work.
+
+API typecheck passed and the disposable API suite passed 321 tests with one
+PostgreSQL-only skip. The regression covers preserving untouched work, holding
+an unknown attempt ahead of its dependent expiry, resuming a fresh checkout
+after reopening, and progressing independent recovery without provider traffic.
+
+Resume at `Enforce the ordering gate in checkout workers` on
+`feature/rocoeats-launch-readiness`, after `57fc4ff`. The next local item is
+preventing a queued first attempt from starting after its reservation deadline.
+The existing [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+still applies. No deployment, ordering change, payment, or push send occurred.
+
 # December 13 — Recover recorded payment evidence after a lost response
 
 The reconciliation panel now waits for saved payment evidence and ledger

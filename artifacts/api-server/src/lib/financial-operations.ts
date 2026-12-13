@@ -59,7 +59,7 @@ import {
   recordPayment,
   type Transaction,
 } from "./commerce";
-import { CommerceError, testPayoutsEnabled, requireTestPayoutsEnabled } from "./commerce-policy";
+import { CommerceError, orderingEnabled, requireOrderingEnabled, testPayoutsEnabled, requireTestPayoutsEnabled } from "./commerce-policy";
 import {
   enqueueFinancialOperation,
   queueSettlementRecovery,
@@ -403,6 +403,7 @@ export async function requestProviderCancellation(
 
 async function claimOperation(): Promise<FinancialOperation | null> {
   const payoutsEnabled = testPayoutsEnabled();
+  const checkoutEnabled = orderingEnabled();
   const blocked = alias(operations, "blocked_operations");
   const heldRunning = alias(operations, "held_running_operations");
   const candidates = await db
@@ -412,6 +413,7 @@ async function claimOperation(): Promise<FinancialOperation | null> {
       and(
         inArray(operations.state, ["queued", "processing", "pending"]),
         payoutsEnabled ? undefined : ne(operations.kind, "transfer"),
+        checkoutEnabled ? undefined : or(ne(operations.kind, "checkout"), isNotNull(operations.firstAttemptAt)),
         lte(operations.nextAttemptAt, sql`clock_timestamp()`),
         notExists(
           db
@@ -512,6 +514,7 @@ async function claimOperation(): Promise<FinancialOperation | null> {
       // An earlier unknown transfer must continue blocking dependent writes.
       // Disabling payouts neither retries it nor declares it safe to skip.
       if (!testPayoutsEnabled() && jobs.some(j => j.kind === 'transfer' && j.firstAttemptAt && ['queued','processing','pending'].includes(j.state))) return null;
+      const canStartCheckout = orderingEnabled();
       const allowed = (j: FinancialOperation) =>
         (j.kind !== 'transfer' || testPayoutsEnabled()) &&
         (!hold || !["transfer", "refund", "partial_refund"].includes(j.kind));
@@ -521,6 +524,17 @@ async function claimOperation(): Promise<FinancialOperation | null> {
       const now = await databaseNow(tx);
       const running = jobs.find((j) => j.state === "processing");
       if (running?.leaseExpiresAt && running.leaseExpiresAt > now) return null;
+      if (!canStartCheckout) {
+        const attemptedCheckout = jobs.find(j => j.kind === "checkout" && j.firstAttemptAt &&
+          ["queued", "processing", "pending"].includes(j.state));
+        if (attemptedCheckout) {
+          await tx.update(operations).set({
+            state: "reconciliation", errorCode: "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME",
+            leaseToken: null, leaseExpiresAt: null,
+          }).where(eq(operations.id, attemptedCheckout.id));
+          return null;
+        }
+      }
       const priority = (j: FinancialOperation) =>
         j.firstAttemptAt && j.state === "queued"
           ? -1
@@ -533,11 +547,12 @@ async function claimOperation(): Promise<FinancialOperation | null> {
               checkout: 4,
             }[j.kind] ?? 5);
       const job =
-        (running && allowed(running) ? running : undefined) ??
+        (running && allowed(running) && (canStartCheckout || running.kind !== "checkout") ? running : undefined) ??
         jobs
           .filter(
             (j) =>
               allowed(j) &&
+              (canStartCheckout || j.kind !== "checkout") &&
               ["queued", "pending"].includes(j.state) &&
               j.nextAttemptAt <= now,
           )
@@ -674,6 +689,7 @@ export async function executeStripeOperation(
 ): Promise<OperationResult> {
   if (job.provider !== "stripe_test")
     throw new CommerceError(409, "Operation provider must be Stripe TEST");
+  if (job.kind === "checkout") requireOrderingEnabled();
   if (job.kind === "transfer") requireTestPayoutsEnabled();
   const stripe = stripeTest();
   const p = job.payload;
