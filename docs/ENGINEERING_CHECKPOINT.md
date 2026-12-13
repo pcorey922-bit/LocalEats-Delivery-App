@@ -1,3 +1,20 @@
+# December 13 — Require current dispatch values after an assignment changes
+
+Dispatch now keeps the affected form locked through the post-write refresh.
+When its expected assignment differs from current dispatch, the form requires
+an explicit refresh before another write. The server's existing assignment
+preconditions still protect concurrent changes.
+
+Website typecheck passed. The disposable browser workflow committed one
+release, dropped its response, observed the unassigned order, then verified
+that reassignment became available only after the dispatcher refreshed.
+
+Resume at `Require current dispatch values before another assignment` on
+`feature/rocoeats-launch-readiness`, after `23099b6`. The next local item is
+saved Stripe evidence recovery after a lost reconciliation response. Hosted,
+signed-device and Stripe TEST acceptance remain in the
+[owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 13 — Recover customer cancellation without exposing checkout
 
 Registered and guest order actions hide checkout while cancellation is pending.

@@ -345,9 +345,7 @@ function AssignmentControls({
       setObserved(updated);
       setReason("");
     },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["admin-dispatch"] });
-    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["admin-dispatch"] }),
   });
   const refresh = useMutation({
     mutationFn: refreshOrder,
@@ -360,12 +358,13 @@ function AssignmentControls({
     },
   });
   const busy = mutation.isPending || refresh.isPending;
+  const assignmentChanged = observed.driverProfileId !== order.driverProfileId || observed.assignedAt !== order.assignedAt;
   const error = refresh.error ?? mutation.error;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy) return;
+        if (busy || assignmentChanged) return;
         refresh.reset();
         mutation.mutate();
       }}
@@ -407,7 +406,7 @@ function AssignmentControls({
         className="roco-button"
         type="submit"
         disabled={
-          busy ||
+          busy || assignmentChanged ||
           reason.trim().length < 5 ||
           (driverId || null) === order.driverProfileId
         }
@@ -419,8 +418,7 @@ function AssignmentControls({
             : "Release assignment"}
       </button>
       {error && <p role="alert">{error.message}</p>}
-      {(observed.driverProfileId !== order.driverProfileId ||
-        observed.assignedAt !== order.assignedAt) && (
+      {assignmentChanged && (
         <p role="status">
           Assignment changed. Refresh values before another dispatch change.
         </p>
