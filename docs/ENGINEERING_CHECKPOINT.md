@@ -1,3 +1,20 @@
+# December 13 — Synchronize the dispatch recovery regression
+
+GitHub browser verification exposed a race between refreshing the assignment
+snapshot and the test editing the next assignment. The browser now waits for
+the stale notice to clear and the refreshed unassigned selection to appear
+before choosing the driver. It still verifies that a stale form cannot submit.
+
+The local combined lifecycle reached dispatch reassignment, delivery proof,
+and read-only ledger verification after the corrected refresh sequence. The
+API suite passed for the new worker safeguards with one PostgreSQL-only skip.
+
+Resume at `Wait for refreshed dispatch values in browser verification` on
+`feature/rocoeats-launch-readiness`, after `c1297d9`. Check the exact head's two
+Validate runs and unsigned native matrix. The existing staging revision is
+`3c3681a`; the [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+covers the remaining authenticated, Stripe TEST and signed-device work.
+
 # December 13 — Fence first checkout attempts at reservation expiry
 
 The financial worker filters untouched checkout jobs by placed status and
