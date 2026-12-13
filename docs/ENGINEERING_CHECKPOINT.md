@@ -1,3 +1,21 @@
+# December 13 — Recover customer cancellation without exposing checkout
+
+Registered and guest order actions hide checkout while cancellation is pending.
+Both successful and ambiguous responses refresh the order, tracking, payment,
+and operation reads before checkout can return. The refreshed cancelled state
+supersedes a transport error on the original request.
+
+Website typecheck and the disposable guest browser suite passed. With polling
+paused, the suite held one cancellation, checked that the payment button
+disappeared, let the API commit, and dropped the response. The page recovered
+the cancelled order without another write. Both Validate runs and all four
+unsigned native builds passed at the starting revision `6dd96b6`.
+
+Resume at `Recover cancelled orders after a lost response` on
+`feature/rocoeats-launch-readiness`. The next local item is fencing stale
+dispatch controls after a lost release response. The hosted and physical
+acceptance steps remain in the [owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 13 — Align the checkout CSP fixture with the operation API
 
 Both Validate runs at `9bb49e3` stopped at the simulated account browser's

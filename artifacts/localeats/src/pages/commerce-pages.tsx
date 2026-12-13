@@ -211,14 +211,12 @@ export function OrderActions({ order }: { order: Order }) {
         method: "POST",
         body: JSON.stringify({ reason: "Cancellation requested in app" }),
       }),
-    onSuccess: async () => {
-      // Guest tracking uses a different cache from registered order history.
-      // Refresh all visible order state after cancellation, before re-enabling
-      // controls; do not leave a cancelled order offering payment until polling.
+    onSettled: async () => {
+      // A request can commit even when the response never reaches the customer.
       await Promise.all([
         getListMyOrdersQueryKey(), getGetMyOrderQueryKey(order.id),
         ["guest-order", order.id], ["order-confirmation", order.id],
-        ["tracking", order.id], ["payment", order.id],
+        ["tracking", order.id], ["payment", order.id], ["financial-operations", order.id],
       ].map(queryKey => client.invalidateQueries({ queryKey })));
     },
   });
@@ -230,6 +228,7 @@ export function OrderActions({ order }: { order: Order }) {
       <RestaurantConfirmation orderId={order.id}/>
       {order.status === "placed" &&
         !order.paymentCollected &&
+        !cancel.isPending &&
         order.paymentStatus === "pending" && (
           <CheckoutPanel orderId={order.id} />
         )}
@@ -252,7 +251,8 @@ export function OrderActions({ order }: { order: Order }) {
       <button className="roco-button" onClick={() => setExpanded(!expanded)}>
         {expanded ? "Hide" : "View"} details
       </button>
-      <ErrorText error={cancel.error} />
+      {cancel.isPending && <p role="status">Checking the cancellation result…</p>}
+      {cancel.isError && order.status !== "cancelled" && <ErrorText error={cancel.error} />}
       <SupportDesk orderId={order.id} />
       {expanded && (
         <section>

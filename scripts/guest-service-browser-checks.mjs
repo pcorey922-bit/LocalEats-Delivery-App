@@ -50,8 +50,7 @@ export async function verifyGuestService({ actor, api, origin, ids }) {
   assert.ok((await reply).ok());
   await guest.getByText('Thank you. I will now cancel this unpaid test order.', { exact: true }).waitFor();
 
-  // Freeze browser interval timers: successful cancellation must invalidate its
-  // actual order, confirmation and tracking queries, not wait for the 10s poll.
+  // Freeze polling so a dropped cancellation response must still refresh the order.
   await guest.clock.install({ time: new Date('2026-11-15T00:00:00Z') });
   await guest.clock.pauseAt(new Date('2026-11-15T00:00:05Z'));
   await guest.clock.runFor(500);
@@ -59,12 +58,30 @@ export async function verifyGuestService({ actor, api, origin, ids }) {
   await guest.getByRole('region', { name: 'Delivery tracking', exact: true }).getByRole('button', { name: 'Refresh tracking', exact: true }).click();
   await currentTracking;
   await guest.clock.runFor(500);
+  const cancelPath = `**/api/orders/${order.id}/cancel`;
+  let releaseCancellation;
+  const pausedCancellation = new Promise(resolve => { releaseCancellation = resolve; });
+  let writes = 0;
+  await guest.route(cancelPath, async route => {
+    writes++;
+    await pausedCancellation;
+    const result = await route.fetch();
+    assert.ok(result.ok());
+    await route.abort('failed');
+  });
   guest.once('dialog', dialog => dialog.accept());
   const refreshed = guest.waitForResponse(r => r.url().endsWith(`/api/orders/${order.id}/tracking`) && r.request().method() === 'GET', { timeout: 3000 });
-  const cancelled = guest.waitForResponse(r => r.url().endsWith(`/api/orders/${order.id}/cancel`) && r.request().method() === 'POST');
-  await guest.getByRole('button', { name: 'Cancel / full test refund', exact: true }).click();
-  assert.ok((await cancelled).ok());
+  try {
+    await guest.getByRole('button', { name: 'Cancel / full test refund', exact: true }).click();
+    await guest.clock.runFor(100);
+    await guest.getByText('Checking the cancellation result…', { exact: true }).waitFor();
+    assert.equal(await guest.getByRole('button', { name: 'Prepare secure test payment', exact: true }).count(), 0);
+  } finally {
+    releaseCancellation();
+  }
   await refreshed;
+  assert.equal(writes, 1);
+  await guest.unroute(cancelPath);
   // Drain React Query's zero-delay notifications without reaching the 10s poll.
   await guest.clock.runFor(500);
   await guest.getByRole('region', { name: 'Delivery tracking', exact: true }).getByText('Order: cancelled', { exact: true }).waitFor({ timeout: 3000 });
