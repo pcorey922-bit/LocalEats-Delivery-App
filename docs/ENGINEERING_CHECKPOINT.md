@@ -1,3 +1,20 @@
+# December 13 — Recover recorded payment evidence after a lost response
+
+The reconciliation panel now waits for saved payment evidence and ledger
+refreshes after either response outcome. If recording may have succeeded, the
+owner can inspect those reads before deciding whether to retry. The existing
+manual confirmation, provider checks and financial restrictions apply.
+
+Website typecheck and production build passed. The disposable browser workflow
+observed a simulated recording response get lost, refreshed the same order's
+ledger and stored charge evidence, and verified one recording request.
+
+Resume at `Refresh recovery evidence after reconciliation settles` on
+`feature/rocoeats-launch-readiness`, after `5af42b0`. The next local item is
+applying the closed-ordering gate to the checkout worker. Authenticated hosted,
+signed-device and Stripe TEST acceptance remain in the
+[owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 13 — Require current dispatch values after an assignment changes
 
 Dispatch now keeps the affected form locked through the post-write refresh.

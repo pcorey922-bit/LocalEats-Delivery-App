@@ -104,10 +104,10 @@ export function PaymentReconciliation({ orderId }: { orderId: string }) {
         `/api/admin/orders/${orderId}/reconcile-payment`,
         { method: "POST", body: JSON.stringify({ reason }) },
       ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: savedPaymentKey(orderId) });
-      void client.invalidateQueries({ queryKey: ["admin-ledger"] });
-    },
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: savedPaymentKey(orderId) }),
+      client.invalidateQueries({ queryKey: ["admin-ledger"] }),
+    ]),
   });
   const evidence = (check.error as { data?: { code?: string; error?: string; availableOn?: string } } | null)?.data;
   const waiting = evidence?.code === 'STRIPE_BALANCE_PENDING' || evidence?.code === 'STRIPE_BALANCE_MISSING';
@@ -141,7 +141,7 @@ export function PaymentReconciliation({ orderId }: { orderId: string }) {
         <p>{evidence?.error}</p>
         {availableOn && <p>Stripe’s reported availability: {availableOn}. This is not confirmation that funds are available.</p>}
         <p>No fee or net evidence was recorded by this attempt. Keep this existing order; do not repeat its payment. Check Stripe and manually retry when the balance is available.</p>
-      </div> : <p role="alert">{check.error.message}</p>)}
+      </div> : <p role="alert">{check.error.message} Review the saved payment evidence and ledger before retrying.</p>)}
       {check.data && (
         <p role="status">
           Verified charge fee ${(check.data.feeCents / 100).toFixed(2)}; net to

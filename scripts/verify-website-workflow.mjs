@@ -542,7 +542,7 @@ try {
     assert.equal(route.request().method(), 'POST');
     assert.deepEqual(route.request().postDataJSON(), { reason: 'Verify the fixture charge and fee' });
     recorded = true;
-    return route.fulfill({ json: { feeCents: 86, netCents: 1833 } });
+    return route.abort('failed');
   };
   await admin.route(`**${reconciliationPath}`, simulateRecording);
   const refreshLedger = waitForLedger(order.id);
@@ -550,12 +550,14 @@ try {
   await orderCard.getByLabel('Review reason', { exact: true }).fill('Verify the fixture charge and fee');
   await orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' }).click();
   assert.ok((await refreshLedger).ok());
+  await orderCard.getByRole('alert').filter({ hasText: 'Review the saved payment evidence and ledger before retrying.' }).waitFor();
   await inspection.getByText('pi_browser_fixture', { exact: true }).waitFor();
   const recordedEvidence = inspection.getByText('Recorded gross, fee and net (USD)', { exact: true }).locator('..');
   for (const text of ['ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
     await recordedEvidence.getByText(text, { exact: true }).waitFor();
   }
   assert.deepEqual(reviewReads, ['GET', 'GET', 'GET', 'POST', 'GET']);
+  console.log('PASS: an ambiguous reconciliation response refreshes saved charge evidence and the scoped ledger without a second write. Provider recording is simulated.');
   await admin.unroute(`**${reconciliationPath}`, simulateRecording);
   await admin.unroute(`**${verificationPath}`, previewEvidence);
   admin.off('request', captureReview);
