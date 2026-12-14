@@ -45,10 +45,17 @@ GPS upload, availability, connection expiry, and offline behavior passed in an
 account that also has owner access. That evidence does not establish non-owner
 driver authorization. Leave invitations, permissions, and settings unchanged.
 
-Next owner step: in the existing owner session on `d27d982`, open Operations and
-read **Provider push sending** under **Service health and recovery**. The
-public verifier does not expose this gate. Confirm it displays **disabled**
-without running a validation, retry, or send. Continue with the remaining checks in the
+At 3:29:55 AM EST (08:29:55 UTC) on December 14, the owner observed in
+authenticated Operations on `d27d982` that Provider push sending, TEST payouts,
+and processed checkout payload retention displayed **Disabled**. Ordering was
+closed and live charges were disabled. The owner changed no controls or settings.
+Android push credentials reported locally valid. Provider delivery remains
+unverified, and iOS sandbox push still requires configuration.
+
+Next owner step: in the existing invited customer session, view `/orders` and
+record the expected order history or empty state. On an existing order, open
+View details and inspect the saved receipt without changing it. Continue with
+the remaining checks in the
 [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
