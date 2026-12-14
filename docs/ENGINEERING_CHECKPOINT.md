@@ -26,11 +26,16 @@ driver permissions. Opening `/operations` directly showed “Administrator acces
 required” and no protected Operations data was visible. This is owner-observed
 hosted evidence for that account and UI path.
 
-Next owner step: in the same restaurant session, open `/restaurant` and select
-Incoming orders. Confirm the expected restaurant workspace and report whether an
-existing order or an empty state appears. This read-only check establishes what
-the workspace renders. Address redaction in the API remains independently
-covered by the automated regression. Continue with the remaining checks in the
+The same invited session on `d27d982` opened Incoming orders for the approved
+RoCoEats Test Kitchen. The delivered $19.19 TEST order `c219f42d` showed all three
+expected menu items. No customer delivery address or raw payment provider
+identifiers were visible, and no errors appeared. The owner changed no orders or
+settings. This verifies the hosted restaurant UI for that order. The automated
+regression separately covers address redaction in the API.
+
+Next owner step: use a separate private browser session with an existing invited
+customer account. Open `/account/access` and confirm the customer role without
+administrator or driver permissions. Continue with the remaining checks in the
 [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
