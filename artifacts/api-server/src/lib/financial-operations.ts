@@ -533,12 +533,14 @@ async function claimOperation(): Promise<FinancialOperation | null> {
       const now = await databaseNow(tx);
       const running = jobs.find((j) => j.state === "processing");
       if (running?.leaseExpiresAt && running.leaseExpiresAt > now) return null;
-      if (!canStartCheckout) {
+      const reservationOpen = order.status === "placed" && order.reservationExpiresAt > now;
+      if (!canStartCheckout || !reservationOpen) {
         const attemptedCheckout = jobs.find(j => j.kind === "checkout" && j.firstAttemptAt &&
           ["queued", "processing", "pending"].includes(j.state));
         if (attemptedCheckout) {
           await tx.update(operations).set({
-            state: "reconciliation", errorCode: "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME",
+            state: "reconciliation",
+            errorCode: canStartCheckout ? "CHECKOUT_RESERVATION_CLOSED_WITH_UNKNOWN_OUTCOME" : "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME",
             leaseToken: null, leaseExpiresAt: null,
           }).where(eq(operations.id, attemptedCheckout.id));
           return null;
@@ -556,8 +558,7 @@ async function claimOperation(): Promise<FinancialOperation | null> {
               checkout: 4,
             }[j.kind] ?? 5);
       const canClaim = (job: FinancialOperation) => allowed(job) &&
-        (job.kind !== "checkout" || (canStartCheckout &&
-          (!!job.firstAttemptAt || (order.status === "placed" && order.reservationExpiresAt > now))));
+        (job.kind !== "checkout" || (canStartCheckout && reservationOpen));
       const job =
         (running && canClaim(running) ? running : undefined) ??
         jobs
@@ -665,8 +666,8 @@ async function expectedReversal(job: FinancialOperation) {
 class CheckoutReconciliationError extends CommerceError {
   readonly requiresReconciliation = true;
 
-  constructor() {
-    super(409, "Provider checkout does not match the saved request");
+  constructor(message = "Provider checkout does not match the saved request") {
+    super(409, message);
   }
 }
 
@@ -718,6 +719,9 @@ export async function executeStripeOperation(
       const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order?.restaurantId ?? '')).limit(1);
       if (!order || !restaurant) throw new CommerceError(409, 'Checkout restaurant or order is unavailable');
       await requireLaunchServiceArea(restaurant, order.addressSnapshot, (await readPricing()).allowedPostalCodes);
+      if (!payment?.checkoutSessionId && (order.status !== "placed" || order.reservationExpiresAt <= (await databaseNow()))) {
+        throw new CheckoutReconciliationError("Checkout reservation is closed. Verify any prior provider attempt before proceeding.");
+      }
     }
     const session = payment.checkoutSessionId
       ? await stripe.checkout.sessions.retrieve(payment.checkoutSessionId)

@@ -1,3 +1,21 @@
+# December 14 — Hold unfinished checkout after its reservation closes
+
+When a reservation is no longer eligible, the worker puts attempted checkout
+with an uncertain outcome into reconciliation before dependent expiry. It also
+checks the latest order state at the provider boundary before creating a
+session. Previously bound sessions can still be identified by read-only lookup.
+
+API typecheck and the disposable API suite passed. The regressions cover an
+unknown attempt ahead of dependent expiry, a live independent reservation,
+and an expired attempt reaching the execution boundary without a provider
+create. Both Validate workflows and all unsigned native builds passed at
+the starting revision `402e187`.
+
+Resume at `Fence ambiguous checkout retries after reservation closes` on
+`feature/rocoeats-launch-readiness`. Continue with the strict read-only staging
+acceptance command. Existing hosted and device gates remain in the
+[owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+
 # December 13 — Synchronize the dispatch recovery regression
 
 GitHub browser verification exposed a race between refreshing the assignment

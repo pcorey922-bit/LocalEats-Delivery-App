@@ -325,6 +325,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const active = await create();
     const expiredId = `checkout:past-deadline:${expired.id}`;
     const activeId = `checkout:before-deadline:${active.id}`;
+    const uncertainId = `checkout:uncertain-expired:${expired.id}`;
     const [expiredPayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
       .where(eq(paymentsTable.orderId, expired.id)).returning();
     const [activePayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
@@ -348,8 +349,20 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const [cleaned] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, expiredId));
       assert.equal(cleaned.state, "cancelled");
       assert.equal((await api(`/orders/${expired.id}`, ids.customer)).data.status, "cancelled");
+      await db.insert(financialOperationsTable).values({
+        id: uncertainId, orderId: expired.id, resourceId: expiredPayment.id, kind: "checkout", provider: "stripe_test", payload: {},
+        attempts: 1, firstAttemptAt: new Date(), nextAttemptAt: new Date(Date.now() + 60000),
+      });
+      assert.equal(await processFinancialOperation(async () => {
+        throw new Error("An uncertain checkout must hold its dependent expiry");
+      }), false);
+      const [uncertain] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, uncertainId));
+      assert.equal(uncertain.state, "reconciliation");
+      assert.equal(uncertain.errorCode, "CHECKOUT_RESERVATION_CLOSED_WITH_UNKNOWN_OUTCOME");
+      const [expiry] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, `expire:${expired.id}`));
+      assert.equal(expiry.attempts, 0);
     } finally {
-      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [expiredId, activeId, `expire:${expired.id}`]));
+      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [expiredId, activeId, uncertainId, `expire:${expired.id}`]));
     }
   });
   await t.test("proxied native auth isolates real clients, ignores forged prefixes and caps anonymous mutations atomically", async () => {
@@ -5528,6 +5541,11 @@ test("checkout worker holds mismatched Stripe session receipts", async () => {
     }
     resource.create = async () => valid;
     assert.deepEqual(await executeStripeOperation(job), { id: valid.id, status: "open", url: valid.url });
+    await db.update(ordersTable).set({ reservationExpiresAt: new Date(1) }).where(eq(ordersTable.id, order.id));
+    let lateCreates = 0;
+    resource.create = async () => { lateCreates++; return valid; };
+    await assert.rejects(() => executeStripeOperation(job), /checkout reservation is closed/i);
+    assert.equal(lateCreates, 0);
     await db.update(paymentsTable).set({ checkoutSessionId: valid.id }).where(eq(paymentsTable.id, payment.id));
     resource.retrieve = async () => ({ ...valid, id: "cs_wrong_retrieved_fixture" });
     await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
