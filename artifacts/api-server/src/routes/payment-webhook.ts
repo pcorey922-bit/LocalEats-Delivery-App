@@ -60,7 +60,9 @@ export async function processStripeEvent(event: Stripe.Event) {
           .limit(1);
         if (
           operation?.kind === "checkout" &&
+          operation.provider === "stripe_test" &&
           operation.orderId === orderId &&
+          operation.resourceId === payment.id &&
           operation.firstAttemptAt &&
           Number(operation.payload.attempt) === payment.checkoutAttempt
         ) {
@@ -74,6 +76,7 @@ export async function processStripeEvent(event: Stripe.Event) {
             .set({
               state: "succeeded",
               result: { id: session.id, status: "complete", url: null },
+              errorCode: null,
               completedAt: new Date(),
               leaseToken: null,
               leaseExpiresAt: null,

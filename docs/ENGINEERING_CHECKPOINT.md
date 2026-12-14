@@ -1,3 +1,20 @@
+# December 14 — Bind early paid webhook evidence to its exact payment
+
+An early paid receipt now binds only through an attempted Stripe TEST
+checkout operation for the exact saved payment and order. Successful recovery
+clears the old error code. A mismatched operation rolls back the payment and
+event together so a verified retry can still be processed.
+
+API typecheck and build passed. The disposable regression rejected a different
+payment resource and provider, then applied and replayed a matching receipt
+with exactly one payment journal. No provider request was made.
+
+Resume at `Bind early paid webhooks to the saved payment resource` on
+`feature/rocoeats-launch-readiness`, after `6bb3690`. Next, verify checkout
+controls follow the payment status independently of restaurant acceptance.
+The existing [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+still applies.
+
 # December 14 — Keep checkout writes behind a verified status read
 
 Checkout now keeps preparation disabled until a fresh operations read succeeds.

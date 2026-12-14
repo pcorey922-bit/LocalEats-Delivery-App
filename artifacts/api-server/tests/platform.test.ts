@@ -5781,6 +5781,52 @@ test("checkout expiry survives a delayed worker response and fences stale attemp
   }
 });
 
+test("early paid checkout evidence binds only to an attempted operation for the saved Stripe TEST payment", async () => {
+  const order = await create();
+  const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutAttempt: 1 })
+    .where(eq(paymentsTable.orderId, order.id)).returning();
+  const id = `checkout:${order.id}:1`;
+  const sessionId = `cs_early_payment_${order.id}`;
+  await db.insert(financialOperationsTable).values({
+    id, kind: "checkout", orderId: order.id, resourceId: randomUUID(), provider: "stripe_test",
+    state: "reconciliation", attempts: 1, firstAttemptAt: new Date(),
+    errorCode: "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME", payload: { attempt: 1 },
+  });
+  const event = {
+    id: `evt_early_payment_${order.id}`, type: "checkout.session.completed", livemode: false,
+    data: { object: { id: sessionId, payment_status: "paid", amount_total: order.totalCents, currency: "usd",
+      client_reference_id: order.id, metadata: { orderId: order.id, operationId: id }, payment_intent: `pi_early_payment_${order.id}` } },
+  } as unknown as Stripe.Event;
+  await assert.rejects(() => processStripeEvent(event), /checkout session does not match/i);
+  await db.update(financialOperationsTable).set({ resourceId: payment.id, provider: "sandbox" }).where(eq(financialOperationsTable.id, id));
+  await assert.rejects(() => processStripeEvent(event), /checkout session does not match/i);
+  const [unbound] = await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id));
+  assert.equal(unbound.checkoutSessionId, null);
+  assert.equal(unbound.status, "pending");
+  assert.equal((await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId, order.id))).length, 0);
+  await db.update(financialOperationsTable).set({ provider: "stripe_test" }).where(eq(financialOperationsTable.id, id));
+  const priorProvider = process.env.PAYMENT_PROVIDER;
+  const priorKey = process.env.STRIPE_SECRET_KEY;
+  try {
+    process.env.PAYMENT_PROVIDER = "stripe_test";
+    process.env.STRIPE_SECRET_KEY = "sk_test_earlypaymentfixture";
+    await processStripeEvent(event);
+    await processStripeEvent(event);
+  } finally {
+    if (priorProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+    else process.env.PAYMENT_PROVIDER = priorProvider;
+    if (priorKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+    else process.env.STRIPE_SECRET_KEY = priorKey;
+  }
+  const [bound] = await db.select().from(paymentsTable).where(eq(paymentsTable.id, payment.id));
+  const [settled] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id));
+  assert.equal(bound.checkoutSessionId, sessionId);
+  assert.equal(bound.status, "succeeded");
+  assert.equal(settled.state, "succeeded");
+  assert.equal(settled.errorCode, null);
+  assert.equal((await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId, order.id))).length, 1);
+});
+
 test("refunded checkout events still require the recorded payment identity", async () => {
   const order = await create();
   await pay(order.id);
