@@ -488,10 +488,11 @@ screen-lock and recovery evidence for that build. Open a new device check
 when a build or backend change affects its behavior, or to close a documented
 physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#december-6--android-customer-callback-and-ios-restart-capture)
 
-1. **Hosted preflight.** Verify the deployed SHA and retained rollback revision
-   in the existing Render service. If the exercise needs a release, get exact
-   revision approval and follow the [existing service procedure](#website-release-to-the-existing-service-approval-required).
-   Run the read-only verifier for that SHA. Require ready dependencies and
+1. **Confirm the backend and hosted role access.** If the exercise needs a new
+   release, get exact revision approval, confirm the retained Render rollback,
+   and follow the [existing service procedure](#website-release-to-the-existing-service-approval-required).
+   Run the strict verifier for the new SHA. Reuse the verified public preflight
+   when staying on `4458f46` with the same configuration. Require ready dependencies and
    workers, restricted private staging, Stripe TEST and closed public/private
    ordering. Keep live charges, TEST payouts, push sending and geographic
    enforcement disabled. In separate invited sessions verify the customer,
@@ -546,16 +547,15 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    same order and check for duplicate completion events or earnings. The
    post-refund replay is covered by the disposable regression. Close the test
    ordering window and verify the closed gates again.
-6. **Historical payment and ledger.** Completed for the historical order on
-   `4458f46`. The following procedure remains available for a newly approved
-   payment exercise. In one authenticated owner session, use
-   the existing $19.19 order. Confirm the order-specific ledger scope, populated
-   journals, balanced trial balance and zero missing payment baselines. Use
-   **Verify Stripe TEST charge** to read the API source and confirm $19.19 gross,
-   $0.86 fee and $18.33 available net. Recording requires separate approval.
-   If authorized, record once and check for exactly one 86-cent fee journal,
-   opposite cash and fee lines and a balanced trial balance.
-   [Read-only verification details](#inspect-the-existing-1919-test-payment)
+6. **Commercial sign-off.** Confirm production hosting and recovery, approved
+   service geography, and public contact and legal content. Any settlement or
+   payout acceptance and any commercial activation require separate approvals.
+
+The historical Stripe TEST charge and fee journal are complete on `4458f46`.
+Reuse that evidence. For an approved new order, inspect its scoped ledger and
+Stripe TEST charge as part of that delivery exercise. Obtain separate approval
+for any evidence write, then record it once and confirm the balanced journal.
+[Read-only verification details](#inspect-the-existing-1919-test-payment)
 
 Keep timestamped pass, fail or blocked evidence for each exercised item. Use
 sanitized screenshots and error codes. Keep identities, locations, handoff

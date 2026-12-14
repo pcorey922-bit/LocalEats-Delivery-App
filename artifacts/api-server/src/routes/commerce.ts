@@ -2,7 +2,7 @@ import { testPayoutsEnabled } from "../lib/commerce-policy";
 import { requireLaunchServiceArea } from '../lib/municipal-delivery';
 import { requireLaunchPostalCodes, launchArea } from '../lib/delivery-area';
 import { requireTelephoneAcceptance } from "../lib/telephone-confirmation";
-import { requireCustomerAuth, type GuestRequest } from "../lib/guest-access";
+import { requireCustomerAuth } from "../lib/guest-access";
 import { isOwnerDriver } from "../lib/owner-access";
 import { restaurantCapacity } from "../lib/restaurant-availability";
 import { expireReservation } from "../lib/reservation-expiry";
@@ -256,7 +256,7 @@ router.get("/orders/:orderId/payment", requireCustomerAuth, async (req, res) => 
     .from(refundsTable)
     .where(eq(refundsTable.orderId, owned.order.id))
     .limit(1);
-  const guest = Boolean((req as GuestRequest).guestSession);
+  const administrator = owned.profile.role === "admin";
   res.json({
     testMode: true,
     reservationExpiresAt: owned.order.reservationExpiresAt,
@@ -269,15 +269,15 @@ router.get("/orders/:orderId/payment", requireCustomerAuth, async (req, res) => 
       id: r.id,
       amountCents: r.amountCents,
       status: r.status,
-      fundingPolicy: r.fundingPolicy,
+      ...(administrator && { fundingPolicy: r.fundingPolicy }),
       createdAt: r.createdAt,
     })),
-    payment: guest && payment ? {
+    payment: !administrator && payment ? {
       id: payment.id, orderId: payment.orderId, amountCents: payment.amountCents,
       currency: payment.currency, status: payment.status, provider: payment.provider,
       processedAt: payment.processedAt, createdAt: payment.createdAt, updatedAt: payment.updatedAt,
     } : payment,
-    refund: guest && refund ? {
+    refund: !administrator && refund ? {
       id: refund.id, orderId: refund.orderId, amountCents: refund.amountCents,
       status: refund.status, reason: refund.reason, createdAt: refund.createdAt,
     } : refund ?? null,
@@ -590,16 +590,16 @@ router.get(
         id: financialOperationsTable.id,
         kind: financialOperationsTable.kind,
         state: financialOperationsTable.state,
-        attempts: financialOperationsTable.attempts,
-        errorCode: financialOperationsTable.errorCode,
         result: financialOperationsTable.result,
         createdAt: financialOperationsTable.createdAt,
       })
       .from(financialOperationsTable)
-      .where(eq(financialOperationsTable.orderId, owned.order.id))
+      .where(and(
+        eq(financialOperationsTable.orderId, owned.order.id),
+        eq(financialOperationsTable.kind, "checkout"),
+      ))
       .orderBy(desc(financialOperationsTable.createdAt))
-      .limit(30);
-    const guest = Boolean((req as GuestRequest).guestSession);
+      .limit(1);
     const reservationOpen = orderingEnabled() && owned.order.status === "placed" &&
       owned.order.reservationExpiresAt > (await databaseNow());
     const [payable] = reservationOpen
@@ -607,22 +607,15 @@ router.get(
           .where(and(eq(paymentsTable.orderId, owned.order.id), eq(paymentsTable.status, "pending")))
           .limit(1)
       : [];
-    res.setHeader("Cache-Control", "no-store");
-    res.json(rows.map((row) => {
-      const checkout = row.kind === "checkout";
-      const result = checkout && !payable && row.result
-        ? { ...row.result, url: null }
-        : row.result;
-      return {
-        ...row,
-        result: guest && result ? {
-          status: result.status,
-          amount: result.amount,
-          currency: result.currency,
-          ...(checkout ? { url: result.url } : {}),
-        } : result,
-      };
-    }));
+    res.json(rows.map(({ result, ...row }) => ({
+      ...row,
+      result: result ? {
+        status: result.status,
+        amount: result.amount,
+        currency: result.currency,
+        url: payable ? result.url : null,
+      } : null,
+    })));
   },
 );
 router.post(

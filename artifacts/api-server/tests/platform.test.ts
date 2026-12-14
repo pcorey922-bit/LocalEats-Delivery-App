@@ -804,7 +804,14 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const guestRefund = await guest(`/orders/${order.id}/payment`, token);
     assert.equal(guestRefund.data.refund.status, "succeeded");
     assert.equal("providerRefundId" in guestRefund.data.refund, false);
+    const transferId = `private-transfer-fixture:${order.id}`;
+    await db.insert(financialOperationsTable).values({
+      id: transferId, orderId: order.id, kind: "transfer", resourceId: order.id,
+      provider: "stripe_test", payload: {}, state: "succeeded",
+      result: { id: "tr_private_fixture", destination: "acct_private_fixture", amount: 699 },
+    });
     const closedCheckout = await guest(operationsPath, token);
+    assert.deepEqual(closedCheckout.data.map((entry: { kind: string }) => entry.kind), ["checkout"]);
     assert.deepEqual(closedCheckout.data.find((entry: { kind: string }) => entry.kind === "checkout").result, { status: "open", url: null });
     const [payment]=await db.select().from(paymentsTable).where(eq(paymentsTable.orderId,order.id));assert.equal(payment.status,"refunded");
     process.env.ROCOEATS_PRIVATE_STAGING="true";
@@ -820,6 +827,12 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const claim=await fetch(`${origin}/api/guest/claim`,{method:"POST",headers:{"x-test-user":ids.other,"X-RoCoEats-Guest-Token":token}});assert.equal(claim.status,200);
     assert.equal((await guest("/guest/session",token)).status,401);
     assert.equal((await api(`/orders/${order.id}`,ids.other)).status,200);
+    const memberOperations = await api(operationsPath, ids.other);
+    assert.deepEqual(memberOperations.data, closedCheckout.data);
+    const memberPayment = await api(`/orders/${order.id}/payment`, ids.other);
+    assert.deepEqual(memberPayment.data, guestRefund.data);
+    assert.equal((await api("/admin/financial-operations", ids.admin)).data.some((entry: { id: string }) => entry.id === transferId), true);
+    assert.equal((await api("/admin/financial-operations", ids.other)).status, 403);
     assert.equal((await api("/support/cases",ids.other)).data.some((c:any)=>c.id===support.data.id),true);
     const second=await api("/guest/sessions",null,"POST",{name:"Expiry fixture",email:"expiry@example.test",phone:"8655550102"});
     await db.update(guestSessionsTable).set({createdAt:new Date(Date.now()-2*86400000),expiresAt:new Date(Date.now()-86400000)}).where(eq(guestSessionsTable.email,"expiry@example.test"));

@@ -1,3 +1,25 @@
+# December 14 — Restrict customer checkout reads to checkout evidence
+
+The order-scoped financial operations endpoint included partner transfer and
+other recovery rows. Signed-in customers also received raw provider results.
+The checkout UI now receives only the latest checkout record and its display
+fields. Saved URLs retain the open-reservation and pending-payment checks.
+Registered customers and guests receive the same payment and refund summary.
+Administrative payment evidence and the protected Operations queue remain
+available to administrators.
+
+The disposable regression first exposed a transfer row in the guest response.
+It now proves the guest and the registered customer who claims the order see
+the same checkout and payment summary, while the administrator's queue retains
+the transfer. The disposable API suite passed 323 tests with one PostgreSQL-only
+skip. API typecheck and the offline staging verifier fixtures also passed.
+
+Resume at `Limit order payment reads to customer checkout evidence`, after
+`77a0dfa`. Continue with the
+[consolidated owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+The live staging revision remains `4458f46`. This work used disposable data and
+did not change hosted ordering, payment, payout, or push settings.
+
 # December 14 — Close the embedded dispatch map when the last driver leaves
 
 The configured map kept its last viewport mounted after the final on-duty
