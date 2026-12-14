@@ -167,7 +167,7 @@ try {
   const checkoutPath = `**/api/orders/${order.id}/checkout`;
   const operationPath = `**/api/orders/${order.id}/financial-operations`;
   const operationId = 'checkout-browser-fixture';
-  let denyCheckoutRead = false;
+  let denyCheckoutRead = true;
   let savedCheckout = false;
   let checkoutWrites = 0;
   let checkoutProcessing = false;
@@ -183,8 +183,20 @@ try {
       { id: operationId, kind: 'checkout', state: checkoutProcessing ? 'processing' : 'succeeded', result: checkoutProcessing ? null : { url: 'https://checkout.example.invalid/test' } },
       { id: 'older-checkout-fixture', kind: 'checkout', state: 'succeeded', result: { url: 'https://checkout.example.invalid/older' } },
     ] : [] }));
+  await customer.getByRole('link', { name: 'Track order', exact: true }).click();
+  await customer.waitForURL(origin + '/orders');
+  await customer.reload();
+  const prepareCheckout = customer.getByRole('button', { name: 'Prepare secure test payment', exact: true });
+  await customer.getByRole('alert').filter({ hasText: 'Checkout access denied' }).waitFor();
+  assert.equal(await prepareCheckout.isDisabled(), true);
+  assert.equal(checkoutWrites, 0);
+  denyCheckoutRead = false;
+  const checkoutRead = customer.waitForResponse(response => response.url().endsWith(`/api/orders/${order.id}/financial-operations`) && response.ok());
+  await customer.getByRole('button', { name: 'Retry checkout status', exact: true }).click();
+  await checkoutRead;
+  assert.equal(checkoutWrites, 0, 'Restoring a checkout status read must not POST');
   const checkoutResponse = customer.waitForResponse(response => response.url().endsWith(`/api/orders/${order.id}/checkout`) && response.request().method() === 'POST');
-  await customer.getByRole('button', { name: 'Prepare secure test payment', exact: true }).click();
+  await prepareCheckout.click();
   // A completed browser click does not imply the server has committed checkout.
   // Wait for that prerequisite before sending the simulator confirmation.
   const checkoutResult = await checkoutResponse;
@@ -193,8 +205,6 @@ try {
   const openCheckout = customer.getByRole('button', { name: 'Open Stripe test checkout', exact: true });
   await openCheckout.waitFor();
   checkoutProcessing = true;
-  await customer.getByRole('link', { name: 'Track order', exact: true }).click();
-  await customer.waitForURL(origin + '/orders');
   await customer.reload();
   await customer.getByRole('button', { name: 'Preparing secure checkout…', exact: true }).waitFor();
   assert.equal(await openCheckout.count(), 0, 'An older attempt cannot replace the current processing checkout');

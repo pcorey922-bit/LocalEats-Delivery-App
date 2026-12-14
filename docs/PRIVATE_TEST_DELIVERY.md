@@ -466,6 +466,14 @@ The owner confirmed `c59c45e7862281bcb4e6d92c588814fe2a248327` as the rollback
 revision. Continue with authenticated acceptance on the verified revision. Any
 further deployment requires separate approval of its exact SHA.
 
+For the next owner session, confirm the rollback in Render and use the strict
+verifier for the approved revision. Then provide the existing owner and invited
+role sessions so the workspace, queue and $19.19 Stripe TEST evidence checks can
+be completed read-only. Use the approved signed apps for the device checks that
+remain open. Separate approvals are required for a controlled push, a private
+TEST delivery, or recording financial evidence. Keep these execution windows
+closed throughout the read-only checks.
+
 Run public and read-only checks directly. For protected checks, reuse only
 already authorized sessions. If none is accessible, hand off sign-in in the
 shared browser and resume after the owner or invited tester returns control.

@@ -1,3 +1,22 @@
+# December 14 — Keep checkout writes behind a verified status read
+
+Checkout now keeps preparation disabled until a fresh operations read succeeds.
+If the first read fails after a reload, the customer can retry status without
+submitting checkout. Existing checkout links remain subject to authorization,
+ordering, reservation and confirmation checks.
+
+Website typecheck and production build passed. The disposable browser verified
+that a denied first read blocks Prepare, its retry sends no write, and checkout
+can then be prepared once and recovered through reload. The same workflow
+covered restaurant, dispatch, delivery, and order-scoped ledger recovery.
+
+Resume at `Recover checkout status before allowing preparation` on
+`feature/rocoeats-launch-readiness`, after `f0c3f64`. Use exact-head CI. The
+[owner procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+lists the minimum authenticated, signed-device and separately approved TEST
+steps. The strict verifier passed on the existing `3c3681a` deployment. No
+deployment, ordering change, payment or external push send occurred.
+
 # December 14 — Require readiness in the closed-gate acceptance command
 
 `verify-staging-http.mjs --require-ready` requires the exact expected SHA,

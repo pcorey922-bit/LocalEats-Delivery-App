@@ -142,7 +142,8 @@ export function CheckoutPanel({
       return latest && (checkoutIsPending(latest) || (latest.state === "succeeded" && latest.result?.url)) ? 2000 : false;
     },
   });
-  const operation = operations.isSuccess && operations.isFetchedAfterMount
+  const hasVerifiedOperations = operations.isSuccess && operations.isFetchedAfterMount;
+  const operation = hasVerifiedOperations
     ? operations.data.find((op) => op.kind === "checkout") : undefined;
   const url = checkoutAvailable && operation?.state === "succeeded" ? operation.result?.url : null;
   const waiting = !!operation && checkoutIsPending(operation);
@@ -160,7 +161,7 @@ export function CheckoutPanel({
       <button
         className="roco-button primary"
         disabled={
-          !checkoutAvailable || (operations.isFetching && !operations.isFetchedAfterMount) || checkout.isPending || waiting || !!url
+          !checkoutAvailable || !hasVerifiedOperations || checkout.isPending || waiting || !!url
         }
         onClick={() => checkout.mutate()}
       >
@@ -168,6 +169,12 @@ export function CheckoutPanel({
       </button>
       <ErrorText error={checkout.error} />
       <ErrorText error={operations.error} />
+      {checkoutAvailable && operations.isError && (
+        <button className="roco-button" type="button" disabled={operations.isFetching}
+          onClick={() => void operations.refetch()}>
+          Retry checkout status
+        </button>
+      )}
       {waiting && (
         <p role="status">
           Your checkout request is saved. You can safely refresh if the
