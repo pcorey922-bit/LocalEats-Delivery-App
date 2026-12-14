@@ -1,3 +1,34 @@
+# December 14 — Release candidate live and verified on Render staging
+
+The owner reported Render Live after deploying approved revision
+`4458f46f659645c7b72bb4c83f33fc3268d3ed2d` to the existing staging service.
+At `2026-12-14T06:53:56.101Z`, the repository's strict GET/OPTIONS verifier
+confirmed that exact SHA and passed all 23 HTTP checks. No deployed dependency,
+configuration check, or safeguard covered by the verifier was unverified.
+
+`/livez`, `/readyz`, and `/api/mobile/readiness` returned HTTP 200. Readiness
+reported database connectivity, worker health, Clerk configuration, test
+pricing/service area, Stripe TEST provider and webhook signing configuration,
+and provisional postal delivery ready. Render CDN identity was confirmed.
+Private staging was enabled. Effective, public, and private TEST ordering,
+live charges, TEST payouts, webhook retention, and municipal enforcement were
+disabled. Native-origin CORS, signed-out API denial, spoofed-role rejection,
+hidden-file denial, and all eight public route shells passed.
+
+The initial direct Node attempt received no HTTP responses. The same verifier
+passed without modifications through the configured outbound proxy
+(`NODE_USE_ENV_PROXY=1`). This evidence covers public staging preflight.
+Authenticated role and queue checks, hosted push status, a provider transaction,
+and signed-device acceptance remain open. No staging writes were made.
+
+First authenticated step: sign in through the staging homepage with the existing
+owner account. At `/account/access`, confirm the server recognizes the owner and
+Administrator access. Then open `/operations` and review worker freshness and
+existing Finance, Webhooks, and Connect holds read-only. Capture unexpected
+results before any retry or recovery. Continue with the
+[consolidated owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+This documentation entry does not change the deployed software revision.
+
 # December 14 — Gate saved checkout links on the payment state
 
 An order can remain placed after its payment is collected. Checkout status
