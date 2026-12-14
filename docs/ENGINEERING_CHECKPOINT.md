@@ -39,10 +39,16 @@ Access showed an active customer profile, no owner identity match, and no
 administrator or driver access. Direct navigation to `/operations` showed
 “Administrator access required.”
 
-Next owner step: use a separate private browser session with an existing invited
-non-owner driver account. Open `/account/access` and confirm the expected driver
-profile and driver access, with no owner match or administrator access. Leave
-driver availability unchanged. Continue with the remaining checks in the
+Independent hosted driver role acceptance remains pending because no separate
+invited non-owner driver account exists. The previously recorded owner-driver
+GPS upload, availability, connection expiry, and offline behavior passed in an
+account that also has owner access. That evidence does not establish non-owner
+driver authorization. Leave invitations, permissions, and settings unchanged.
+
+Next owner step: in the existing owner session on `d27d982`, open Operations and
+read **Provider push sending** under **Service health and recovery**. The
+public verifier does not expose this gate. Confirm it displays **disabled**
+without running a validation, retry, or send. Continue with the remaining checks in the
 [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
