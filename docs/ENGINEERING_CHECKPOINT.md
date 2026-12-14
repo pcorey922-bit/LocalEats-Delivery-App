@@ -52,13 +52,46 @@ closed and live charges were disabled. The owner changed no controls or settings
 Android push credentials reported locally valid. Provider delivery remains
 unverified, and iOS sandbox push still requires configuration.
 
-Next owner step: in the existing invited customer session, view `/orders` and
-record the expected order history or empty state. On an existing order, open
-View details and inspect the saved receipt without changing it. Continue with
-the remaining checks in the
-[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
-Reuse prior Operations, GPS, and historical payment evidence within its recorded
-scope. Keep ordering, live charges, payouts, and push sending disabled.
+At approximately 3:33 AM EST (08:33 UTC) on December 14, the invited customer
+opened Order history and expanded the historical delivered TEST order on
+`d27d982`. The owner confirmed all three items, $14.48 food, $3.99 delivery,
+$0.72 service, and $19.19 total. Payment showed succeeded and collected. The
+customer's delivery address, complete order timeline, driver arrival, pickup,
+delivery timestamps, and customer-code receipt were visible. The page confirmed
+live location sharing had ended. No raw provider identifiers or partner transfer
+records were visible. The owner changed no orders or settings. This evidence
+covers the hosted customer UI and existing delivery record for that account.
+
+## December 14 — Consolidated acceptance and remaining blockers
+
+Reuse the 23 public preflight results, the retained rollback confirmation, the
+invited restaurant and customer role denials and order views, and the authenticated
+closed-gate review on `d27d982`. Reuse the earlier `4458f46` owner-driver GPS and
+presence acceptance, the displayed Operations queue/worker snapshot, and the
+historical $19.19 Stripe TEST reconciliation. Its $0.86 fee was posted, $18.33
+net was verified, and the trial balance remained balanced. Preserve that journal.
+
+The remaining launch acceptance is:
+
+- Independent hosted driver authorization needs an invited non-owner driver
+  account. No invitations or permissions are authorized to change in this session.
+- Open signed Android/iOS scopes need physical device verification of browser
+  return, session restoration and reconnect, permissions, navigation, and
+  locked-screen background GPS. Reuse earlier build-specific evidence.
+- Actual Android/iOS push receipt needs separate approval for provider execution
+  and a controlled send. iOS sandbox push configuration is outstanding.
+- A separately approved private TEST delivery must verify new checkout through
+  dispatch, active tracking, customer-code handoff, and ledger recovery on the
+  accepted release. Saved receipts and previous payment evidence can be reused
+  for their historical scope.
+- Commercial sign-off still needs approved production hosting and recovery,
+  service geography, public contact and legal content, and separately authorized
+  settlement or payout acceptance where required. Embedded Google Maps setup is
+  optional for Dispatch and requires owner-approved provider configuration.
+
+Follow the [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for the remaining scopes. Keep Stripe in TEST mode and public/private ordering,
+live charges, payouts, and push sending disabled.
 
 # December 14 — Keep residential destinations out of restaurant order views
 

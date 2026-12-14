@@ -476,8 +476,11 @@ any further separately approved deployment.
 [Hosted acceptance evidence](ENGINEERING_CHECKPOINT.md#december-14--hosted-owner-driver-and-stripe-test-reconciliation-passed)
 
 The December 14 authenticated Operations review is complete for its displayed
-rows and filters. Continue with any unverified invited roles. Use the approved
-signed apps for the device scopes still open. Separate approvals
+rows and filters. On `d27d982`, invited restaurant and customer role isolation,
+restaurant Incoming orders, and customer history and expanded receipt passed.
+Independent hosted driver authorization is pending because a separate invited
+non-owner driver account is unavailable. Use the approved signed apps for the
+device scopes still open. Separate approvals
 are required for a controlled push, a private TEST delivery, or any new
 financial evidence write. Keep these windows closed during read-only checks.
 
