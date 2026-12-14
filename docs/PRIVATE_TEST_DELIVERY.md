@@ -470,8 +470,9 @@ revision was `c59c45e7862281bcb4e6d92c588814fe2a248327`. Reconfirm rollback befo
 any further separately approved deployment.
 [Hosted acceptance evidence](ENGINEERING_CHECKPOINT.md#december-14--hosted-owner-driver-and-stripe-test-reconciliation-passed)
 
-Continue with any unverified invited roles and authenticated queue review. Use
-the approved signed apps for the device scopes still open. Separate approvals
+The December 14 authenticated Operations review is complete for its displayed
+rows and filters. Continue with any unverified invited roles. Use the approved
+signed apps for the device scopes still open. Separate approvals
 are required for a controlled push, a private TEST delivery, or any new
 financial evidence write. Keep these windows closed during read-only checks.
 
@@ -495,8 +496,10 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    ordering. Keep live charges, TEST payouts, push sending and geographic
    enforcement disabled. In separate invited sessions verify the customer,
    restaurant, driver and owner workspaces. Confirm an invited non-admin is
-   denied Operations. Review worker freshness and existing holds in Operations.
-   Stop on an unexpected release, open safeguard, stale worker or unexplained
+   denied Operations. Reuse the recorded Operations review. Refresh worker and
+   queue evidence after a release, after a material state change, or before an
+   approved test window. Require recent progress for each required worker type.
+   Stop on an unexpected release, open safeguard, missing recent progress or unexplained
    queue item. Capture the evidence before refreshing or taking recovery action.
 2. **Physical apps and Maps.** Use the approved signed apps and existing tester
    identities. iOS requires the owner's existing Apple team and device

@@ -19,12 +19,9 @@ ordering closed and the local checkout-to-delivery workflow retain their
 existing passing coverage. The native browser harness already covers restored
 sessions, timeout recovery, access denial, and explicit location reconnect.
 
-The available queue evidence is the owner's earlier report that recovery queues
-were clear during the preflight for `3c3681a`. Tonight's owner report on
-`4458f46` establishes the Stripe TEST reconciliation and driver/Dispatch results
-below. The record contains no authenticated Finance, Webhooks, or Connect queue
-snapshot for tonight, so current queue state remains unverified. No hosted
-queues, provider settings, or gates were changed in this engineering session.
+The authenticated Operations evidence for `4458f46` is recorded below with its
+display scope. No hosted queues, provider settings, or gates were changed in
+this engineering session.
 
 Public/private ordering, live charges, payouts, and push sending remain closed.
 Keep Stripe in TEST mode. Physical-device session recovery and background GPS,
@@ -48,11 +45,23 @@ evidence for the historical payment. Preserve the posted entry and skip repeat
 reconciliation or recording in the next acceptance session. The separate public
 preflight has 23 independently verified checks on this same SHA.
 
+At approximately 1:59 AM EST (06:59 UTC) on December 14, the owner observed in
+authenticated Operations that Finance displayed one succeeded job, Webhooks
+displayed one processed event, and Connect displayed no provisioning rows. All
+seven worker types showed recent progress alongside older stale worker records.
+All three payment event recovery filters returned no matching events. All five
+notification delivery recovery filters returned no matching deliveries. The
+views showed no active timeout incidents and no pending telephone orders.
+These are point-in-time observations of the displayed rows and selected filters.
+Full internal queue contents, the reason old worker records were stale, and
+later worker or queue state were not independently verified.
+
 Remaining launch acceptance:
 
 - Hosted role isolation for any invited customer, restaurant, or driver account
-  without recorded evidence, including non-admin denial of Operations. Confirm
-  the authenticated queue review if still outstanding.
+  without recorded evidence, including non-admin denial of Operations. Reuse the
+  Operations snapshot on this revision and review again only if release or state
+  changes, or before a separately approved test window.
 - Remaining signed Android and iOS device scopes for sign-in return, session
   restoration, reconnect, permission denial, and Maps. Verify locked-screen
   background GPS where open. The hosted owner-driver run establishes online
