@@ -31,6 +31,8 @@ try {
   // Never inherit hosted credentials, database connections, or ordering windows.
   for (const key of ['TEST_DATABASE_URL', 'DATABASE_URL', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'CLERK_SECRET_KEY', 'ROCOEATS_PRIVATE_STAGING', 'LOCALEATS_ADMIN_CLERK_USER_IDS', 'ROCOEATS_OWNER_DRIVER_CLERK_USER_IDS']) delete process.env[key];
   Object.assign(process.env, { NODE_ENV: 'test', LOG_LEVEL: 'silent', PAYMENT_PROVIDER: 'sandbox', ROCOEATS_ORDERING_ENABLED: 'true', ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED: 'false', API_MUTATION_LIMIT_PER_MINUTE: '10000', WEB_DIST_DIR: web });
+  process.env.ROCOEATS_GOOGLE_MAPS_BROWSER_KEY = 'offline-maps-fixture';
+  process.env.ROCOEATS_GOOGLE_MAPS_MAP_ID = 'offline-map-id';
   const cssDir = path.join(root, 'artifacts/localeats/dist/public/assets');
   const css = (await readdir(cssDir)).find(f => f.endsWith('.css'));
   await writeFile(path.join(web, 'app.css'), await readFile(path.join(cssDir, css)));
@@ -299,6 +301,50 @@ try {
   await admin.unroute(dispatchPath);
   await admin.clock.fastForward(11000);
   await dispatchAddresses.first().waitFor();
+  const mapPanel = dispatchPanel.getByRole('region', { name: 'On-duty driver map' });
+  const offlineNotice = mapPanel.getByText('No on-duty locations are currently available.', { exact: true });
+  await offlineNotice.waitFor();
+  const mapScript = 'https://maps.googleapis.com/maps/api/js?**';
+  await admin.route(mapScript, route => route.fulfill({ contentType: 'application/javascript', body: `
+    window.google = { maps: { importLibrary: async library => ({
+      maps: { Map: class { constructor(element, options) {
+        element.dataset.fixtureMapLatitude = options.center.lat;
+      } } },
+      marker: { AdvancedMarkerElement: class {} },
+      core: { LatLngBounds: class { extend() {} } },
+    })[library] } };
+    window.__rocoDispatchMapsReady();
+  ` }));
+  let driverOnline = true;
+  let latitude = 35.84;
+  await admin.route(dispatchPath, async route => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.admin } });
+    assert.ok(response.ok());
+    const snapshot = await response.json();
+    snapshot.drivers = snapshot.drivers.map(driver => driver.profileId === ids.driver ? {
+      ...driver, online: driverOnline, locationStatus: driverOnline ? 'live' : 'offline',
+      location: { latitude, longitude: -84.69, accuracyMeters: 8, observedAt: new Date().toISOString() },
+    } : driver);
+    await route.fulfill({ response, json: snapshot });
+  });
+  try {
+    await admin.clock.fastForward(11000);
+    await mapPanel.locator('[data-fixture-map-latitude="35.84"]').waitFor();
+    await mapPanel.getByRole('link', { name: 'Open reported location in Google Maps' }).waitFor();
+    driverOnline = false;
+    await admin.clock.fastForward(11000);
+    await offlineNotice.waitFor();
+    assert.equal(await mapPanel.locator('[data-fixture-map-latitude]').count(), 0);
+    assert.equal(await mapPanel.getByRole('link', { name: 'Open reported location in Google Maps' }).count(), 0);
+    driverOnline = true;
+    latitude = 35.9;
+    await admin.clock.fastForward(11000);
+    await mapPanel.locator('[data-fixture-map-latitude="35.9"]').waitFor();
+  } finally {
+    await admin.unroute(dispatchPath);
+    await admin.unroute(mapScript);
+  }
+  console.log('PASS: configured Dispatch clears the map viewport and coordinate links when the last driver goes offline, and recenters on the next fix. Google Maps was simulated.');
   await assignedDriver.selectOption('');
   await dispatch.getByLabel('Reason for dispatch change').fill('Verify release before pickup');
   const assignment = () => admin.waitForResponse(r => r.url().endsWith(`/api/admin/orders/${order.id}/assignment`) && r.request().method() === 'POST');

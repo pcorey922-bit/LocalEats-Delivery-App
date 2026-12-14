@@ -87,8 +87,12 @@ export function DispatchMap({
       : config?.mapId;
   const configured = !!key && !!mapId && mapId !== "DEMO_MAP_ID";
   const visible = drivers.filter((d) => d.online && d.location);
+  const showMap = configured && visible.length > 0;
   useEffect(() => {
-    if (!configured || !visible.length) return;
+    if (!showMap) {
+      map.current = null;
+      return;
+    }
     let disposed = false;
     const markers: MarkerInstance[] = [];
     void loadMaps(key!)
@@ -144,7 +148,7 @@ export function DispatchMap({
       disposed = true;
       for (const m of markers) m.map = null;
     };
-  }, [drivers, key, mapId, configured]);
+  }, [drivers, key, mapId, showMap]);
   return (
     <section aria-label="On-duty driver map">
       <h3>On-duty driver map</h3>
@@ -156,19 +160,20 @@ export function DispatchMap({
         </p>
       ) : (
         <>
-          <div
-            ref={element}
-            style={{
-              width: "100%",
-              height: 360,
-              borderRadius: 12,
-              background: "#edf0f2",
-            }}
-          />
-          {!visible.length && (
+          {showMap ? (
+            <div
+              ref={element}
+              style={{
+                width: "100%",
+                height: 360,
+                borderRadius: 12,
+                background: "#edf0f2",
+              }}
+            />
+          ) : (
             <p>No on-duty locations are currently available.</p>
           )}
-          {error && <p role="alert">{error}</p>}
+          {showMap && error && <p role="alert">{error}</p>}
         </>
       )}
       {drivers.map((d) => (
@@ -182,7 +187,7 @@ export function DispatchMap({
               : "No active assignment"}{" "}
             · Location: {d.locationStatus.replaceAll("_", " ")}
           </p>
-          {d.location && (
+          {d.online && d.location && (
             <>
               <p>
                 {d.location.latitude.toFixed(6)},{" "}

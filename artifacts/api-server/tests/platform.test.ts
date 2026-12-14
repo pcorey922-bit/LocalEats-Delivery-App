@@ -5454,6 +5454,20 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await api(restaurantPath, ids.other)).status, 403);
       assert.equal((await api(restaurantPath, ids.customer)).status, 200);
 
+      const workspaceAccess = [
+        [ids.customer, [200, 403, 403]],
+        [operator, [403, 200, 403]],
+        [ids.driver, [403, 403, 200]],
+      ] as const;
+      const paths = ["/addresses/me", "/restaurants/me", "/driver/availability"];
+      for (const [actor, expected] of workspaceAccess) {
+        for (const [index, path] of paths.entries()) {
+          assert.equal((await api(path, actor)).status, expected[index], path);
+        }
+        assert.equal((await api("/admin/dispatch", actor)).status, 403);
+      }
+      assert.equal((await api("/admin/dispatch", ids.admin)).status, 200);
+
       const cart = { ...input(), restaurantId, items };
       const quote = await api("/orders/quote", ids.customer, "POST", cart);
       assert.equal(quote.status, 200, JSON.stringify(quote.data));
@@ -5467,6 +5481,17 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal(driver.online, true);
       assert.equal(driver.activeOrderId, null);
       await api("/driver/availability", ids.driver, "PUT", { available: false });
+
+      const invitations = process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS;
+      process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS = [operator, ids.customer, ids.admin].join(",");
+      try {
+        assert.equal((await api("/session/access", ids.driver)).data.stagingAdmitted, false);
+        assert.equal((await api("/driver/availability", ids.driver)).status, 403);
+        assert.equal((await api("/driver/availability", ids.driver, "PUT", { available: true })).status, 403);
+      } finally {
+        process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS = invitations;
+      }
+      assert.equal((await api("/driver/availability", ids.driver)).data.online, false);
     } finally {
       delete process.env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED;
     }

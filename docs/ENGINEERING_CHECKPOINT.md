@@ -1,3 +1,38 @@
+# December 14 — Close the embedded dispatch map when the last driver leaves
+
+The configured map kept its last viewport mounted after the final on-duty
+driver disappeared. Dispatch now removes that viewport and suppresses coordinates
+and map links for offline drivers. A later online fix initializes a new viewport.
+The embedded map remains optional. It requires an owner-controlled Google Maps
+project with Maps JavaScript API, billing, a referrer-restricted browser key,
+and a real map ID. The list and external navigation links remain available for
+online fixes without embedded map credentials.
+[Configuration](DEPLOYMENT.md#dispatch-location-and-map-configuration)
+
+The website typecheck and disposable browser workflow passed with a simulated
+Google Maps SDK, covering viewport removal, hidden offline coordinates, and the
+next fix. The disposable API suite passed with one PostgreSQL-only skip. Its
+staging fixture verifies customer, restaurant, and driver workspace separation,
+denial of Dispatch to each invited member, and denial of driver reads and
+availability changes after invitation removal. Private TEST preparation with
+ordering closed and the local checkout-to-delivery workflow retain their
+existing passing coverage. The native browser harness already covers restored
+sessions, timeout recovery, access denial, and explicit location reconnect.
+
+The available queue evidence is the owner's earlier report that recovery queues
+were clear during the preflight for `3c3681a`. Tonight's owner report on
+`4458f46` establishes the Stripe TEST reconciliation and driver/Dispatch results
+below. The record contains no authenticated Finance, Webhooks, or Connect queue
+snapshot for tonight, so current queue state remains unverified. No hosted
+queues, provider settings, or gates were changed in this engineering session.
+
+Public/private ordering, live charges, payouts, and push sending remain closed.
+Keep Stripe in TEST mode. Physical-device session recovery and background GPS,
+real provider map/push rendering, and the private TEST delivery remain separate
+acceptance items. Reuse the recorded hosted GPS and historical payment results.
+Resume at `Clear offline driver locations from the dispatch map` after
+`66c9f38`. Check exact-head CI before using this revision as a future candidate.
+
 # December 14 — Hosted owner-driver and Stripe TEST reconciliation passed
 
 The owner reported authenticated acceptance on deployed staging revision
