@@ -5178,7 +5178,20 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await db.insert(profilesTable).values({id:drivers[i],clerkUserId:drivers[i],displayName:`Tracking courier ${i+1}`,role:'driver',driverApproved:true});
       assert.equal((await api('/driver/availability',drivers[i],'PUT',{available:true})).status,200);
     }
-    const order=await create();await ready(order.id);
+    const order = await create();
+    assert.ok(order.deliveryAddress.street1);
+    const orderPath = `/orders/${order.id}`;
+    const restaurantOrder = (await api("/orders/me", ids.restaurant)).data.find((entry: { id: string }) => entry.id === order.id);
+    assert.equal(restaurantOrder.deliveryAddress, null);
+    assert.equal((await api(orderPath, ids.restaurant)).data.deliveryAddress, null);
+    assert.deepEqual((await api(orderPath, ids.customer)).data.deliveryAddress, order.deliveryAddress);
+    assert.deepEqual((await api(orderPath, ids.admin)).data.deliveryAddress, order.deliveryAddress);
+    await pay(order.id);
+    for (const status of ["accepted", "preparing", "ready_for_pickup"]) {
+      const update = await api(orderPath, ids.restaurant, "PATCH", { status });
+      assert.equal(update.status, 200);
+      assert.equal(update.data.deliveryAddress, null);
+    }
     assert.equal((await api(`/driver/orders/${order.id}/claim`,drivers[0],'POST')).status,201);
     assert.equal((await api(`/driver/orders/${order.id}/arrive`,drivers[0],'POST')).status,200);
     assert.equal((await api(`/driver/orders/${order.id}/location`,drivers[0],'POST',{latitude:35.88,longitude:-84.51,accuracyMeters:8,observedAt:new Date()})).status,202);
@@ -5212,6 +5225,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api(`/driver/orders/${order.id}/deliver`,drivers[1],'POST',{code:handoff.data.code})).status,200);
     const ended=await api(`/orders/${order.id}/tracking`,ids.restaurant);
     assert.equal(ended.data.status,'delivered');assert.ok(ended.data.deliveredAt);assert.equal(ended.data.location,null);assert.equal(ended.data.locationStatus,'not_active');
+    assert.equal((await api(orderPath, ids.restaurant)).data.deliveryAddress, null);
     const response=await fetch(`${origin}/api/orders/${order.id}/tracking`,{headers:{'x-test-user':ids.customer}});
     assert.equal(response.headers.get('cache-control'),'no-store');
     for(const driver of drivers)await api('/driver/availability',driver,'PUT',{available:false});

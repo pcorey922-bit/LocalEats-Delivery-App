@@ -594,7 +594,7 @@ export const CreateMyOrderResponse = zod.object({
   "totalCents": zod.int(),
   "paymentStatus": zod.enum(['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'none']),
   "paymentCollected": zod.boolean(),
-  "deliveryAddress": zod.object({
+  "deliveryAddress": zod.union([zod.object({
   "label": zod.string(),
   "street1": zod.string(),
   "street2": zod.string().nullable(),
@@ -602,7 +602,7 @@ export const CreateMyOrderResponse = zod.object({
   "region": zod.string(),
   "postalCode": zod.string(),
   "deliveryInstructions": zod.string().nullable()
-}),
+}),zod.null()]).describe('Delivery destination visible to the customer and authorized operations staff. Restaurant views return null.'),
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "menuItemId": zod.uuid().nullable(),
@@ -642,7 +642,7 @@ export const ListMyOrdersResponseItem = zod.object({
   "totalCents": zod.int(),
   "paymentStatus": zod.enum(['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'none']),
   "paymentCollected": zod.boolean(),
-  "deliveryAddress": zod.object({
+  "deliveryAddress": zod.union([zod.object({
   "label": zod.string(),
   "street1": zod.string(),
   "street2": zod.string().nullable(),
@@ -650,7 +650,7 @@ export const ListMyOrdersResponseItem = zod.object({
   "region": zod.string(),
   "postalCode": zod.string(),
   "deliveryInstructions": zod.string().nullable()
-}),
+}),zod.null()]).describe('Delivery destination visible to the customer and authorized operations staff. Restaurant views return null.'),
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "menuItemId": zod.uuid().nullable(),
@@ -694,7 +694,7 @@ export const GetMyOrderResponse = zod.object({
   "totalCents": zod.int(),
   "paymentStatus": zod.enum(['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'none']),
   "paymentCollected": zod.boolean(),
-  "deliveryAddress": zod.object({
+  "deliveryAddress": zod.union([zod.object({
   "label": zod.string(),
   "street1": zod.string(),
   "street2": zod.string().nullable(),
@@ -702,7 +702,7 @@ export const GetMyOrderResponse = zod.object({
   "region": zod.string(),
   "postalCode": zod.string(),
   "deliveryInstructions": zod.string().nullable()
-}),
+}),zod.null()]).describe('Delivery destination visible to the customer and authorized operations staff. Restaurant views return null.'),
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "menuItemId": zod.uuid().nullable(),
@@ -749,7 +749,7 @@ export const UpdateOrderStatusResponse = zod.object({
   "totalCents": zod.int(),
   "paymentStatus": zod.enum(['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'none']),
   "paymentCollected": zod.boolean(),
-  "deliveryAddress": zod.object({
+  "deliveryAddress": zod.union([zod.object({
   "label": zod.string(),
   "street1": zod.string(),
   "street2": zod.string().nullable(),
@@ -757,7 +757,7 @@ export const UpdateOrderStatusResponse = zod.object({
   "region": zod.string(),
   "postalCode": zod.string(),
   "deliveryInstructions": zod.string().nullable()
-}),
+}),zod.null()]).describe('Delivery destination visible to the customer and authorized operations staff. Restaurant views return null.'),
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "menuItemId": zod.uuid().nullable(),

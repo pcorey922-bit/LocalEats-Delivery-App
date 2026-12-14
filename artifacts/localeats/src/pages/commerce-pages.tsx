@@ -274,9 +274,9 @@ export function OrderActions({ order }: { order: Order }) {
             {money(order.serviceFeeCents)} · test tax {money(order.taxCents)} ·
             tip {money(order.tipCents)}
           </p>
-          <p>
+          {order.deliveryAddress && <p>
             {order.deliveryAddress.street1}, {order.deliveryAddress.city}
-          </p>
+          </p>}
           {[
             "accepted",
             "preparing",

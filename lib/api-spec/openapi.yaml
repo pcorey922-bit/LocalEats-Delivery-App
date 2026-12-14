@@ -1177,7 +1177,10 @@ components:
         paymentCollected:
           type: boolean
         deliveryAddress:
-          $ref: "#/components/schemas/AddressSnapshot"
+          description: Delivery destination visible to the customer and authorized operations staff. Restaurant views return null.
+          anyOf:
+            - $ref: "#/components/schemas/AddressSnapshot"
+            - type: "null"
         items:
           type: array
           items:

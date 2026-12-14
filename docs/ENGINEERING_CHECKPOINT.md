@@ -1,3 +1,24 @@
+# December 14 — Keep residential destinations out of restaurant order views
+
+Restaurant order list, detail, and status update responses used the same full
+delivery destination as customer order history. The shared response now returns
+an address only to the customer who owns the order or an administrator. A
+restaurant receives `deliveryAddress: null` and retains its item details and
+preparation controls. Assigned drivers continue to receive the destination
+through their existing delivery workflow. The customer website tolerates the
+nullable shared address field, and the OpenAPI contract and generated validators
+describe the same behavior.
+
+The disposable lifecycle regression checks restaurant lists, detail, preparation
+updates, and delivered history, alongside retained customer and administrator
+addresses and the normal driver handoff. The API suite passed 323 tests with
+one PostgreSQL-only skip. Shared library, API, and website typechecks passed.
+
+Resume at `Hide customer delivery addresses from restaurant order views`, after
+`14a1def`. Follow the [ordered owner checklist](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+The live staging software is still `4458f46`. Approval is required for any
+deployment or external acceptance window.
+
 # December 14 — Restrict customer checkout reads to checkout evidence
 
 The order-scoped financial operations endpoint included partner transfer and

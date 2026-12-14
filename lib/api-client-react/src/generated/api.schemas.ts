@@ -431,7 +431,8 @@ export interface Order {
   totalCents: number;
   paymentStatus: OrderPaymentStatus;
   paymentCollected: boolean;
-  deliveryAddress: AddressSnapshot;
+  /** Delivery destination visible to the customer and authorized operations staff. Restaurant views return null. */
+  deliveryAddress: AddressSnapshot | null;
   items: OrderItem[];
   events: OrderEvent[];
   placedAt: string;

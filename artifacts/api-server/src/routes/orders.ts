@@ -49,6 +49,7 @@ import {
   profilesTable,
   platformSettingsTable,
   restaurantsTable,
+  type Profile,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
 import { requireLockedActiveProfile } from "../lib/transaction-access";
@@ -60,7 +61,7 @@ import { requireAuth } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
 
-async function readOrders(orderIds: string[]) {
+async function readOrders(orderIds: string[], viewer: Pick<Profile, "id" | "role">) {
   if (orderIds.length === 0) return [];
 
   const [rows, items, events, payments] = await Promise.all([
@@ -133,7 +134,9 @@ async function readOrders(orderIds: string[]) {
       totalCents: order.totalCents,
       paymentStatus: payment?.status ?? "none",
       paymentCollected: payment?.status === "succeeded",
-      deliveryAddress: order.addressSnapshot,
+      deliveryAddress: viewer.role === "admin" || viewer.id === order.customerProfileId
+        ? order.addressSnapshot
+        : null,
       items: (itemsByOrder.get(order.id) ?? []).map((item) => ({
         id: item.id,
         menuItemId: item.menuItemId,
@@ -190,7 +193,7 @@ router.post(
             409,
             "Idempotency key was already used for a different order",
           );
-        const [view] = await readOrders([existing.id]);
+        const [view] = await readOrders([existing.id], profile);
         res.status(200).json(CreateMyOrderResponse.parse(view));
         return;
       }
@@ -506,7 +509,7 @@ router.post(
       return order.id;
     });
 
-    const [orderView] = await readOrders([createdOrderId]);
+    const [orderView] = await readOrders([createdOrderId], profile);
     res
       .status(createdNewOrder ? 201 : 200)
       .json(CreateMyOrderResponse.parse(orderView));
@@ -550,7 +553,7 @@ router.get("/orders/me", requireCustomerAuth, async (req, res): Promise<void> =>
     return;
   }
 
-  const views = await readOrders(matchingOrders.map((order) => order.id));
+  const views = await readOrders(matchingOrders.map((order) => order.id), profile);
   res.json(ListMyOrdersResponse.parse(views));
 });
 
@@ -589,7 +592,7 @@ router.get("/orders/:orderId", requireCustomerAuth, async (req, res): Promise<vo
     res.status(403).json({ error: "You cannot access this order" });
     return;
   }
-  const [view] = await readOrders([order.id]);
+  const [view] = await readOrders([order.id], profile);
   res.json(GetMyOrderResponse.parse(view));
 });
 
@@ -657,7 +660,7 @@ router.patch(
         profile,
         "Order cancelled from order management",
       );
-      const [view] = await readOrders([order.id]);
+      const [view] = await readOrders([order.id], profile);
       res.json(UpdateOrderStatusResponse.parse(view));
       return;
     }
@@ -740,7 +743,7 @@ router.patch(
       return;
     }
 
-    const [view] = await readOrders([order.id]);
+    const [view] = await readOrders([order.id], profile);
     res.json(UpdateOrderStatusResponse.parse(view));
   },
 );
