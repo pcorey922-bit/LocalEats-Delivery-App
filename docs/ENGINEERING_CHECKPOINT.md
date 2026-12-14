@@ -1,3 +1,39 @@
+# December 14 — Hosted owner-driver and Stripe TEST reconciliation passed
+
+The owner reported authenticated acceptance on deployed staging revision
+`4458f46f659645c7b72bb4c83f33fc3268d3ed2d`. In the owner-driver session, the driver
+went online, uploaded GPS successfully, and appeared in Dispatch. Automatic
+connection expiry and manual offline status both passed. Dispatch cleared the
+coordinates and ended with zero online drivers.
+
+In the authenticated owner session, the historical Stripe TEST charge reconciled
+at $19.19 gross, $0.86 provider fee, and $18.33 net. The provider fee journal was
+posted, and the trial balance remained balanced. This is owner-reported hosted
+evidence for the historical payment. Preserve the posted entry and skip repeat
+reconciliation or recording in the next acceptance session. The separate public
+preflight has 23 independently verified checks on this same SHA.
+
+Remaining launch acceptance:
+
+- Hosted role isolation for any invited customer, restaurant, or driver account
+  without recorded evidence, including non-admin denial of Operations. Confirm
+  the authenticated queue review if still outstanding.
+- Remaining signed Android and iOS device scopes for sign-in return, session
+  restoration, reconnect, permission denial, and Maps. Verify locked-screen
+  background GPS where open. The hosted owner-driver run establishes online
+  presence and location clearing. Device background behavior is a separate check.
+- Real FCM/APNs notification receipt and an end-to-end private TEST delivery on
+  this revision, including assignment/reassignment, order-scoped tracking,
+  customer-code proof, and earnings. Each exercise requires separate approval.
+- Commercial activation still requires owner sign-off on production hosting and
+  recovery, service geography, public contact and legal content, and any required
+  provider settlement or payout acceptance under separate authorization.
+
+Resume with the remaining steps in the
+[consolidated owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+Keep public and private TEST ordering, live charges, payouts, and push sending
+disabled. Keep Stripe in TEST mode. This update changes documentation only.
+
 # December 14 — Release candidate live and verified on Render staging
 
 The owner reported Render Live after deploying approved revision
@@ -18,8 +54,9 @@ hidden-file denial, and all eight public route shells passed.
 The initial direct Node attempt received no HTTP responses. The same verifier
 passed without modifications through the configured outbound proxy
 (`NODE_USE_ENV_PROXY=1`). This evidence covers public staging preflight.
-Authenticated role and queue checks, hosted push status, a provider transaction,
-and signed-device acceptance remain open. No staging writes were made.
+The public verifier did not exercise authenticated roles, queues, push status,
+provider transactions, or signed devices. The later owner evidence is recorded
+above. The public verifier made no staging writes.
 
 First authenticated step: sign in through the staging homepage with the existing
 owner account. At `/account/access`, confirm the server recognizes the owner and

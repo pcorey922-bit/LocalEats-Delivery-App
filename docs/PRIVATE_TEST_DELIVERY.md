@@ -460,19 +460,20 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
-On December 9, the owner deployed `3c3681a3d2170dd21cb95db652c809bdc783e267`
-to the existing staging service, and the hosted verifier passed all 23 checks.
-The owner confirmed `c59c45e7862281bcb4e6d92c588814fe2a248327` as the rollback
-revision. Continue with authenticated acceptance on the verified revision. Any
-further deployment requires separate approval of its exact SHA.
+On December 14, the owner deployed `4458f46f659645c7b72bb4c83f33fc3268d3ed2d`
+to the existing staging service, and the strict hosted verifier passed all 23
+checks. The owner verified hosted driver presence, GPS visibility, expiry, and
+location clearing, and reconciled the historical $19.19 Stripe TEST charge.
+The provider fee journal was posted and the trial balance remained balanced.
+Skip those completed checks on this revision. The previously confirmed rollback
+revision was `c59c45e7862281bcb4e6d92c588814fe2a248327`. Reconfirm rollback before
+any further separately approved deployment.
+[Hosted acceptance evidence](ENGINEERING_CHECKPOINT.md#december-14--hosted-owner-driver-and-stripe-test-reconciliation-passed)
 
-For the next owner session, confirm the rollback in Render and use the strict
-verifier for the approved revision. Then provide the existing owner and invited
-role sessions so the workspace, queue and $19.19 Stripe TEST evidence checks can
-be completed read-only. Use the approved signed apps for the device checks that
-remain open. Separate approvals are required for a controlled push, a private
-TEST delivery, or recording financial evidence. Keep these execution windows
-closed throughout the read-only checks.
+Continue with any unverified invited roles and authenticated queue review. Use
+the approved signed apps for the device scopes still open. Separate approvals
+are required for a controlled push, a private TEST delivery, or any new
+financial evidence write. Keep these windows closed during read-only checks.
 
 Run public and read-only checks directly. For protected checks, reuse only
 already authorized sessions. If none is accessible, hand off sign-in in the
@@ -542,7 +543,9 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    same order and check for duplicate completion events or earnings. The
    post-refund replay is covered by the disposable regression. Close the test
    ordering window and verify the closed gates again.
-6. **Historical payment and ledger.** In one authenticated owner session, use
+6. **Historical payment and ledger.** Completed for the historical order on
+   `4458f46`. The following procedure remains available for a newly approved
+   payment exercise. In one authenticated owner session, use
    the existing $19.19 order. Confirm the order-specific ledger scope, populated
    journals, balanced trial balance and zero missing payment baselines. Use
    **Verify Stripe TEST charge** to read the API source and confirm $19.19 gross,
