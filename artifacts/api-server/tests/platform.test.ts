@@ -785,11 +785,16 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.update(ordersTable).set({ reservationExpiresAt: new Date(0) }).where(eq(ordersTable.id, order.id));
     assert.deepEqual((await guest(operationsPath, token)).data[0].result, { status: "open", url: null });
     await db.update(ordersTable).set({ reservationExpiresAt: reservation.expiresAt }).where(eq(ordersTable.id, order.id));
+    await db.update(paymentsTable).set({ status: "failed" }).where(eq(paymentsTable.orderId, order.id));
+    assert.deepEqual((await guest(operationsPath, token)).data[0].result, { status: "open", url: null });
+    await db.update(paymentsTable).set({ status: "pending" }).where(eq(paymentsTable.orderId, order.id));
     assert.equal((await guest(`/admin/orders/${order.id}/payment-verification`, token)).status, 401);
     // Provider and identity adapters are simulated here. Production guests cannot invoke the simulator.
     await db.transaction(tx=>recordPayment(tx,order.id,`sandbox_guest_${order.id}`,order.totalCents,"usd"));
     const guestPayment = await guest(`/orders/${order.id}/payment`, token);
     assert.equal(guestPayment.data.payment.status, "succeeded");
+    assert.equal((await api(`/orders/${order.id}`, ids.admin)).data.status, "placed");
+    assert.deepEqual((await guest(operationsPath, token)).data[0].result, { status: "open", url: null });
     assert.equal("providerPaymentId" in guestPayment.data.payment, false);
     assert.equal("checkoutSessionId" in guestPayment.data.payment, false);
     const support=await guest("/support/cases",token,"POST",{id:randomUUID(),orderId:order.id,category:"delivery",subject:"Guest question",message:"Please confirm the delivery details."});assert.equal(support.status,201);
@@ -5551,6 +5556,15 @@ test("checkout worker holds mismatched Stripe session receipts", async () => {
     await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
     resource.retrieve = async () => ({ ...valid, status: "expired" });
     assert.deepEqual(await executeStripeOperation(job), { id: valid.id, status: "expired", url: null });
+    await db.update(financialOperationsTable).set({ state: "succeeded", result: { id: valid.id, status: "open", url: valid.url } })
+      .where(eq(financialOperationsTable.id, id));
+    await db.update(ordersTable).set({ reservationExpiresAt: new Date(Date.now() + 60000) }).where(eq(ordersTable.id, order.id));
+    assert.equal((await api(path, ids.customer, "POST")).data.url, valid.url);
+    await db.update(paymentsTable).set({ status: "failed" }).where(eq(paymentsTable.id, payment.id));
+    const failedRetry = await api(path, ids.customer, "POST");
+    assert.equal(failedRetry.status, 202);
+    assert.equal(failedRetry.data.operationId, id);
+    assert.equal(failedRetry.data.url, null);
   } finally {
     resource.create = prior.create;
     resource.retrieve = prior.retrieve;

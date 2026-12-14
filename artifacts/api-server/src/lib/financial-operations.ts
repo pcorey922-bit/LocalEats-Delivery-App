@@ -163,7 +163,9 @@ export async function requestProviderCheckout(orderId: string, actor: Profile) {
       operationId: existing.id,
       status: existing.state,
       url:
-        existing.state === "succeeded" ? (existing.result?.url ?? null) : null,
+        payment.status === "pending" && existing.state === "succeeded"
+          ? (existing.result?.url ?? null)
+          : null,
     };
   });
 }

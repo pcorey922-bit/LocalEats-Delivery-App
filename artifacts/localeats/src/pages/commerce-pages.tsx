@@ -236,7 +236,7 @@ export function OrderActions({ order }: { order: Order }) {
       {order.status === "placed" &&
         !order.paymentCollected &&
         !cancel.isPending &&
-        order.paymentStatus === "pending" && (
+        ["pending", "failed"].includes(order.paymentStatus) && (
           <CheckoutPanel orderId={order.id} />
         )}
       {mayCancel && order.status !== "cancelled" && (

@@ -600,12 +600,17 @@ router.get(
       .orderBy(desc(financialOperationsTable.createdAt))
       .limit(30);
     const guest = Boolean((req as GuestRequest).guestSession);
-    const checkoutAvailable = orderingEnabled() && owned.order.status === "placed" &&
+    const reservationOpen = orderingEnabled() && owned.order.status === "placed" &&
       owned.order.reservationExpiresAt > (await databaseNow());
+    const [payable] = reservationOpen
+      ? await db.select({ id: paymentsTable.id }).from(paymentsTable)
+          .where(and(eq(paymentsTable.orderId, owned.order.id), eq(paymentsTable.status, "pending")))
+          .limit(1)
+      : [];
     res.setHeader("Cache-Control", "no-store");
     res.json(rows.map((row) => {
       const checkout = row.kind === "checkout";
-      const result = checkout && !checkoutAvailable && row.result
+      const result = checkout && !payable && row.result
         ? { ...row.result, url: null }
         : row.result;
       return {

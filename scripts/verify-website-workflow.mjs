@@ -183,6 +183,12 @@ try {
       { id: operationId, kind: 'checkout', state: checkoutProcessing ? 'processing' : 'succeeded', result: checkoutProcessing ? null : { url: 'https://checkout.example.invalid/test' } },
       { id: 'older-checkout-fixture', kind: 'checkout', state: 'succeeded', result: { url: 'https://checkout.example.invalid/older' } },
     ] : [] }));
+  const orderHistoryPath = '**/api/orders/me';
+  await customer.route(orderHistoryPath, async route => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.customer } });
+    const orders = await response.json();
+    await route.fulfill({ response, json: orders.map(item => item.id === order.id ? { ...item, paymentStatus: 'failed' } : item) });
+  });
   await customer.getByRole('link', { name: 'Track order', exact: true }).click();
   await customer.waitForURL(origin + '/orders');
   await customer.reload();
@@ -218,6 +224,7 @@ try {
   await openCheckout.waitFor();
   await customer.unroute(checkoutPath);
   await customer.unroute(operationPath);
+  await customer.unroute(orderHistoryPath);
   // Explicit stand-in for provider confirmation: only the simulator endpoint.
   // No Stripe API, hosted checkout, card, webhook delivery or transfer occurs.
   await api('customer', `/orders/${order.id}/sandbox-payment`, 'POST', { outcome: 'succeeded' });

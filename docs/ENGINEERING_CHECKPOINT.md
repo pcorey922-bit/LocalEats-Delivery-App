@@ -1,3 +1,25 @@
+# December 14 — Gate saved checkout links on the payment state
+
+An order can remain placed after its payment is collected. Checkout status
+and idempotent preparation now return a saved link only for a pending payment.
+The customer can reach the existing recovery flow after a failed payment.
+
+The disposable API suite passed with one PostgreSQL-only skip. Its regressions
+verify that both checkout endpoints suppress old links and preserve the saved
+operation. API and website typechecks, builds, and the disposable website
+lifecycle passed, including a failed payment followed by one preparation.
+The browser run used simulated sign-in and payment.
+
+Resume at `Use payment state to gate saved checkout links` on
+`feature/rocoeats-launch-readiness`, immediately after `1b2d77c`. Verify the
+exact commit in both Validate workflows and the unsigned native workflow.
+The strict read-only verifier passed 23 checks on currently deployed staging
+revision `3c3681a3d2170dd21cb95db652c809bdc783e267`. The new candidate requires
+separate deployment approval before hosted acceptance. Follow the consolidated
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for authenticated role checks, signed devices, Stripe TEST evidence and the
+separate approval for controlled writes.
+
 # December 14 — Bind early paid webhook evidence to its exact payment
 
 An early paid receipt now binds only through an attempted Stripe TEST
