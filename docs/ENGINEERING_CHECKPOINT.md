@@ -33,9 +33,16 @@ identifiers were visible, and no errors appeared. The owner changed no orders or
 settings. This verifies the hosted restaurant UI for that order. The automated
 regression separately covers address redaction in the API.
 
+The owner verified hosted customer role acceptance on `d27d982`. The existing
+invited customer authenticated and saw the expected customer dashboard. Account
+Access showed an active customer profile, no owner identity match, and no
+administrator or driver access. Direct navigation to `/operations` showed
+“Administrator access required.”
+
 Next owner step: use a separate private browser session with an existing invited
-customer account. Open `/account/access` and confirm the customer role without
-administrator or driver permissions. Continue with the remaining checks in the
+non-owner driver account. Open `/account/access` and confirm the expected driver
+profile and driver access, with no owner match or administrator access. Leave
+driver availability unchanged. Continue with the remaining checks in the
 [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
