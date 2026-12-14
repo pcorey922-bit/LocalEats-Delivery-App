@@ -20,10 +20,17 @@ The owner confirmed in Render that the prior verified revision
 button was visible and left untouched. `d27d982` remained Live. The earlier
 confirmed fallback `c59c45e7862281bcb4e6d92c588814fe2a248327` is historical evidence.
 
-Next owner step: in a separate private browser window, use an existing invited
-restaurant account to open `/operations` and confirm access is denied and no
-protected Operations data appears. Continue with the remaining invited-role
-and privacy checks in the
+The owner verified on `d27d982` that an invited restaurant account signed in.
+Account Access reported the restaurant role, with neither administrator nor
+driver permissions. Opening `/operations` directly showed “Administrator access
+required” and no protected Operations data was visible. This is owner-observed
+hosted evidence for that account and UI path.
+
+Next owner step: in the same restaurant session, open `/restaurant` and select
+Incoming orders. Confirm the expected restaurant workspace and report whether an
+existing order or an empty state appears. This read-only check establishes what
+the workspace renders. Address redaction in the API remains independently
+covered by the automated regression. Continue with the remaining checks in the
 [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
