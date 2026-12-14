@@ -460,9 +460,13 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
-On December 14, the owner deployed `4458f46f659645c7b72bb4c83f33fc3268d3ed2d`
+On December 14, the owner deployed `d27d982764a48b1cb2f771851947757d41c3bc36`
 to the existing staging service, and the strict hosted verifier passed all 23
-checks. The owner verified hosted driver presence, GPS visibility, expiry, and
+checks. Confirm that the prior verified SHA
+`4458f46f659645c7b72bb4c83f33fc3268d3ed2d` is available for rollback in Render.
+[Latest hosted preflight](ENGINEERING_CHECKPOINT.md#december-14--verify-the-privacy-release-on-render-staging)
+
+On `4458f46`, the owner verified hosted driver presence, GPS visibility, expiry, and
 location clearing, and reconciled the historical $19.19 Stripe TEST charge.
 The provider fee journal was posted and the trial balance remained balanced.
 Skip those completed checks on this revision. The previously confirmed rollback
@@ -492,7 +496,7 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    release, get exact revision approval, confirm the retained Render rollback,
    and follow the [existing service procedure](#website-release-to-the-existing-service-approval-required).
    Run the strict verifier for the new SHA. Reuse the verified public preflight
-   when staying on `4458f46` with the same configuration. Require ready dependencies and
+   when staying on `d27d982` with the same configuration. Require ready dependencies and
    workers, restricted private staging, Stripe TEST and closed public/private
    ordering. Keep live charges, TEST payouts, push sending and geographic
    enforcement disabled. In separate invited sessions verify the customer,

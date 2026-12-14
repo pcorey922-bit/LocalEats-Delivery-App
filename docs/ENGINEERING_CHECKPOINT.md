@@ -1,3 +1,29 @@
+# December 14 — Verify the privacy release on Render staging
+
+The owner reported Render Live for `d27d982764a48b1cb2f771851947757d41c3bc36`.
+At `2026-12-14T08:05:55.276Z`, the strict read-only GET/OPTIONS verifier matched
+the full SHA and passed all 23 checks. `/livez`, `/readyz`, and
+`/api/mobile/readiness` returned HTTP 200. Database, worker, Clerk, test pricing,
+provisional postal delivery, and Stripe TEST provider/webhook readiness passed.
+Private staging remained active. Public and private TEST ordering, live charges,
+TEST payouts, webhook retention, and municipal enforcement were disabled.
+Render CDN identity, CORS, signed-out denial, and public route shells passed.
+
+No database migration or Render configuration change was required for this
+release. Both Validate runs and all four unsigned native builds passed for the
+deployed SHA. Public preflight does not observe the Render rollback menu, push
+sending state, authenticated role behavior, or actual provider transactions. No
+staging writes or external setting changes were made during this verification.
+
+First owner step: confirm the Render deploy history still offers the prior
+verified revision `4458f46f659645c7b72bb4c83f33fc3268d3ed2d` as a rollback.
+Leave the rollback control untouched. The earlier confirmed fallback
+`c59c45e7862281bcb4e6d92c588814fe2a248327` is historical evidence. After the
+rollback check, continue with the outstanding invited-role and privacy checks
+in the [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+Reuse prior Operations, GPS, and historical payment evidence within its recorded
+scope. Keep ordering, live charges, payouts, and push sending disabled.
+
 # December 14 — Keep residential destinations out of restaurant order views
 
 Restaurant order list, detail, and status update responses used the same full
@@ -16,8 +42,9 @@ one PostgreSQL-only skip. Shared library, API, and website typechecks passed.
 
 Resume at `Hide customer delivery addresses from restaurant order views`, after
 `14a1def`. Follow the [ordered owner checklist](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
-The live staging software is still `4458f46`. Approval is required for any
-deployment or external acceptance window.
+The staging software at the time of this change was `4458f46`. The later
+deployment is recorded above. Approval is required for any external acceptance
+window.
 
 # December 14 — Restrict customer checkout reads to checkout evidence
 
