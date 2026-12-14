@@ -8,6 +8,7 @@ const origin = "https://qa.onrender.com";
 function fixture({
   revision = expected,
   ready = true,
+  readinessStatus = ready ? 200 : 503,
   gate = {},
   config = {},
 } = {}) {
@@ -43,7 +44,7 @@ function fixture({
             },
             ...config,
           },
-          { status: ready ? 200 : 503 },
+          { status: readinessStatus },
         );
       if (path === "/api/mobile/readiness")
         return Response.json({
@@ -191,6 +192,7 @@ test("CLI rejects unsafe hosts, credential-bearing URLs, short revisions and unk
     origin,
     expectedRevision: expected,
     privateTestWindow: false,
+    requireReady: false,
   });
   for (const args of [
     ["http://qa.onrender.com", expected],
@@ -199,8 +201,32 @@ test("CLI rejects unsafe hosts, credential-bearing URLs, short revisions and unk
     [origin + "?secret=do-not-echo", expected],
     [origin, "ecce823"],
     [origin, expected, "--unknown"],
+    [origin, "--require-ready"],
+    [origin, expected, "--require-ready", "--private-test-window"],
   ])
     assert.throws(() => stagingArguments(args));
+});
+
+test("strict closed-gate readiness requires an exact release and ready dependencies", async () => {
+  const options = stagingArguments([origin, expected, "--require-ready"]);
+  assert.equal(options.requireReady, true);
+  assert.equal((await verifyStaging(options, fixture().fetcher)).verificationPassed, true);
+  for (const change of [
+    { ready: false },
+    { readinessStatus: 503 },
+    { config: { webhookReady: false } },
+    { config: { workerReady: undefined } },
+  ]) {
+    const report = await verifyStaging(options, fixture(change).fetcher);
+    assert.equal(report.verificationPassed, false);
+    assert.equal(report.dependenciesReady, false);
+    assert.deepEqual(report.failures, ["dependency_health"]);
+    assert.ok(report.checks.some(check => check.path === "/operations"));
+  }
+  assert.equal((await verifyStaging(options, fixture({ revision: observed }).fetcher)).verificationPassed, false);
+  const diagnostic = await verifyStaging(stagingArguments([origin, expected]), fixture({ ready: false }).fetcher);
+  assert.equal(diagnostic.verificationPassed, true);
+  assert.equal(diagnostic.dependenciesReady, false);
 });
 
 test("geographic misconfiguration fails readiness and reports only known setting names", async () => {

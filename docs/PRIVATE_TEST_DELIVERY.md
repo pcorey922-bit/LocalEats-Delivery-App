@@ -693,10 +693,12 @@ change existing credentials, or enable ordering as part of this release.
    the placeholder with the approved 40-character GitHub SHA):
 
    ```sh
-   node scripts/verify-staging-http.mjs https://localeats-delivery-app.onrender.com/ APPROVED_FULL_COMMIT_SHA
+   node scripts/verify-staging-http.mjs https://localeats-delivery-app.onrender.com/ APPROVED_FULL_COMMIT_SHA --require-ready
    ```
 
-   Require `verificationPassed: true`, `revisionMatches: true`,
+   The `--require-ready` option exits nonzero unless all checks pass on the
+   exact revision with dependencies ready and ordering closed. Require
+   `verificationPassed: true`, `revisionMatches: true`,
    `dependenciesReady: true`, and empty `missingConfiguration`,
    `unverifiedDependencies`, `unverifiedSafeguards`, and `failures` arrays. The
    report must confirm Render CDN client identity and explicit closure of TEST

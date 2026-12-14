@@ -6,6 +6,7 @@ export function stagingArguments(args) {
   const originArg = args[0];
   const expectedRevision = args[1];
   const privateTestWindow = args[2] === "--private-test-window";
+  const requireReady = args[2] === "--require-ready";
   let origin;
   try {
     const url = new URL(originArg);
@@ -17,23 +18,23 @@ export function stagingArguments(args) {
     assert.equal(url.pathname, "/");
     assert.ok(
       args.length <= 2 ||
-        (args.length === 3 && privateTestWindow && expectedRevision),
+        (args.length === 3 && (privateTestWindow || requireReady) && expectedRevision),
     );
     assert.ok(!expectedRevision || /^[a-f0-9]{40}$/i.test(expectedRevision));
     origin = url.origin;
   } catch {
     throw new Error("Invalid staging verifier arguments");
   }
-  return { origin, expectedRevision, privateTestWindow };
+  return { origin, expectedRevision, privateTestWindow, requireReady };
 }
 
 export async function verifyStaging(
-  { origin, expectedRevision, privateTestWindow = false },
+  { origin, expectedRevision, privateTestWindow = false, requireReady = false },
   fetcher = fetch,
 ) {
   const checks = [],
     failures = [];
-  let live, readiness, mobile;
+  let live, readiness, readinessStatus, mobile;
   async function check(name, run) {
     try {
       await run();
@@ -67,7 +68,9 @@ export async function verifyStaging(
       assert.equal(live.revision.toLowerCase(), expectedRevision.toLowerCase());
   });
   await check("dependency_health", async () => {
-    readiness = await (await request("/readyz", [200, 503])).json();
+    const response = await request("/readyz", [200, 503]);
+    readinessStatus = response.status;
+    readiness = await response.json();
     assert.equal(readiness.liveChargesEnabled, false);
     assert.equal(readiness.clientIpPolicy, "render-cdn-chain-v1");
     assert.equal(readiness.clientIpSource, "render_cdn_chain");
@@ -76,7 +79,6 @@ export async function verifyStaging(
     assert.equal(readiness.geographicDelivery?.municipalEnforcementEnabled, false);
     assert.equal(readiness.database, true);
     assert.equal(readiness.deliveryAreaReady, true);
-    if (privateTestWindow) assert.equal(readiness.ready, true);
   });
   await check("private_staging_and_ordering_gates", async () => {
     mobile = await (await request("/api/mobile/readiness", [200])).json();
@@ -195,6 +197,11 @@ export async function verifyStaging(
   const unverifiedDependencies = Object.entries(requirements)
     .filter(([key]) => typeof readiness?.[key] !== "boolean")
     .map(([, label]) => label);
+  const dependenciesReady = readinessStatus === 200 && readiness?.ready === true &&
+    missingConfiguration.length === 0 && unverifiedDependencies.length === 0;
+  if ((requireReady || privateTestWindow) && !dependenciesReady && !failures.includes("dependency_health")) {
+    failures.push("dependency_health");
+  }
   return {
     origin,
     observedAt: new Date().toISOString(),
@@ -204,10 +211,7 @@ export async function verifyStaging(
       ? revision === expectedRevision.toLowerCase()
       : null,
     verificationPassed: failures.length === 0,
-    dependenciesReady:
-      readiness?.ready === true &&
-      missingConfiguration.length === 0 &&
-      unverifiedDependencies.length === 0,
+    dependenciesReady,
     readiness: Object.fromEntries(
       [
         "ready",
@@ -296,7 +300,7 @@ if (
     options = stagingArguments(process.argv.slice(2));
   } catch {
     console.error(
-      "Usage: node scripts/verify-staging-http.mjs https://<staging>.onrender.com [40-character revision [--private-test-window]]",
+      "Usage: node scripts/verify-staging-http.mjs https://<staging>.onrender.com [40-character revision [--require-ready | --private-test-window]]",
     );
     process.exitCode = 1;
   }

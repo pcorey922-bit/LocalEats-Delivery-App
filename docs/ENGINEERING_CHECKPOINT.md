@@ -1,3 +1,21 @@
+# December 14 — Require readiness in the closed-gate acceptance command
+
+`verify-staging-http.mjs --require-ready` requires the exact expected SHA,
+the closed safeguards, an HTTP 200 readiness response, and explicit readiness
+for every dependency. The diagnostic command remains available for inspecting
+incomplete states. Both modes run the same read-only checks.
+
+All 15 staging verifier, configuration, and startup tests passed locally. The
+strict command passed all 23 hosted checks on the existing `3c3681a` staging
+revision. That evidence belongs to the deployed revision. This branch has not
+been deployed, and the previous approved rollback remains recorded below.
+
+Resume at `Require readiness in the staging acceptance command` on
+`feature/rocoeats-launch-readiness`, after `e05c199`. Next, verify checkout
+recovery after the initial status read fails. The
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+uses the strict command for any separately approved candidate.
+
 # December 14 — Hold unfinished checkout after its reservation closes
 
 When a reservation is no longer eligible, the worker puts attempted checkout
