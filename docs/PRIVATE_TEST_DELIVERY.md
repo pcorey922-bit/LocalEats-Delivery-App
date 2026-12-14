@@ -462,8 +462,9 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 On December 14, the owner deployed `d27d982764a48b1cb2f771851947757d41c3bc36`
 to the existing staging service, and the strict hosted verifier passed all 23
-checks. Confirm that the prior verified SHA
-`4458f46f659645c7b72bb4c83f33fc3268d3ed2d` is available for rollback in Render.
+checks. The owner confirmed that Render offers the prior verified SHA
+`4458f46f659645c7b72bb4c83f33fc3268d3ed2d` for rollback. The rollback control
+was left untouched and `d27d982` remained Live.
 [Latest hosted preflight](ENGINEERING_CHECKPOINT.md#december-14--verify-the-privacy-release-on-render-staging)
 
 On `4458f46`, the owner verified hosted driver presence, GPS visibility, expiry, and

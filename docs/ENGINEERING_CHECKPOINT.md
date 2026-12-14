@@ -15,12 +15,16 @@ deployed SHA. Public preflight does not observe the Render rollback menu, push
 sending state, authenticated role behavior, or actual provider transactions. No
 staging writes or external setting changes were made during this verification.
 
-First owner step: confirm the Render deploy history still offers the prior
-verified revision `4458f46f659645c7b72bb4c83f33fc3268d3ed2d` as a rollback.
-Leave the rollback control untouched. The earlier confirmed fallback
-`c59c45e7862281bcb4e6d92c588814fe2a248327` is historical evidence. After the
-rollback check, continue with the outstanding invited-role and privacy checks
-in the [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+The owner confirmed in Render that the prior verified revision
+`4458f46f659645c7b72bb4c83f33fc3268d3ed2d` is available for rollback. The Rollback
+button was visible and left untouched. `d27d982` remained Live. The earlier
+confirmed fallback `c59c45e7862281bcb4e6d92c588814fe2a248327` is historical evidence.
+
+Next owner step: in a separate private browser window, use an existing invited
+restaurant account to open `/operations` and confirm access is denied and no
+protected Operations data appears. Continue with the remaining invited-role
+and privacy checks in the
+[owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 Reuse prior Operations, GPS, and historical payment evidence within its recorded
 scope. Keep ordering, live charges, payouts, and push sending disabled.
 
