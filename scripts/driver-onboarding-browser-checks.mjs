@@ -98,6 +98,14 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
     await page.getByRole('heading', { name: 'Your availability' }).waitFor();
   }
 
+  await page.route(applicationPath, route => route.request().method() === 'PUT'
+    ? route.fulfill({ json: { status: 'pending' } }) : route.fallback());
+  await form.getByRole('button', { name: 'Submit for review' }).click();
+  await page.getByText('Submission could not be confirmed. Your entries are still here. Try submitting again.').waitFor();
+  await assertDraft();
+  assert.equal(await api('applicant', '/driver/application'), null);
+  await page.unroute(applicationPath);
+
   let writes = 0;
   let submittedBody;
   await page.route(applicationPath, async route => {

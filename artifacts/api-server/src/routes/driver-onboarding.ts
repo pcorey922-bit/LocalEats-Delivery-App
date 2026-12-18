@@ -193,11 +193,16 @@ router.post(
       return;
     }
     const row = await db.transaction(async (tx) => {
-      const [driver] = await tx
+      const participants = await tx
         .select()
         .from(profilesTable)
-        .where(eq(profilesTable.id, id))
-        .for("update");
+        .where(inArray(profilesTable.id, [p.id, id]))
+        .orderBy(profilesTable.id)
+        .for("no key update");
+      const reviewer = participants.find(profile => profile.id === p.id);
+      if (!reviewer?.isActive || reviewer.role !== "admin")
+        throw new CommerceError(403, "Active administrator access is required");
+      const driver = participants.find(profile => profile.id === id);
       if (!driver || !["driver","admin"].includes(driver.role) || !driver.isActive)
         throw new CommerceError(404, "Active driver not found");
       const [current] = await tx

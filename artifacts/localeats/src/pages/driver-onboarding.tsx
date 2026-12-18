@@ -2,21 +2,24 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 import { useAuth } from "../lib/auth";
+import { z } from "zod";
 import { accountReadMessage, accountReadOptions, sessionRead } from "../lib/account-read";
 import { accountStatus } from "../lib/account-entry";
 
-type Application = {
-  profileId: string;
-  phone: string;
-  vehicleMake: string;
-  vehicleModel: string;
-  vehicleYear: number;
-  licenseState: string;
-  licenseExpiresOn: string;
-  status: string;
-  version: number;
-  reviewNote: string | null;
-};
+const applicationResponse = z.object({
+  profileId: z.string(),
+  phone: z.string(),
+  vehicleMake: z.string(),
+  vehicleModel: z.string(),
+  vehicleYear: z.number().int(),
+  licenseState: z.string(),
+  licenseExpiresOn: z.string(),
+  status: z.enum(["pending", "approved", "rejected"]),
+  version: z.number().int().positive(),
+  reviewNote: z.string().nullable(),
+});
+type Application = z.infer<typeof applicationResponse>;
+
 const applicationFields = [
   { name: "phone", label: "Contact phone", type: "tel", autoComplete: "tel", maxLength: 25 },
   { name: "vehicleMake", label: "Vehicle make", type: "text", maxLength: 80 },
@@ -51,8 +54,10 @@ export function DriverApplication({ principal, ownerDriverAccess }: { principal:
   const queryKey = ["driver-application", principal];
   const q = useQuery({
     queryKey,
-    queryFn: ({ signal }) => sessionRead((headers, requestSignal) =>
-      customFetch<Application | null>("/api/driver/application", { headers, signal: requestSignal }), getToken, { signal }),
+    queryFn: ({ signal }) => sessionRead(async (headers, requestSignal) =>
+      applicationResponse.nullable().parse(await customFetch("/api/driver/application", {
+        headers, signal: requestSignal, responseType: "json",
+      })), getToken, { signal }),
     ...accountReadOptions,
     enabled: !!isLoaded && userId === principal,
     refetchInterval: ({ state }) => state.data?.status === "pending" ? 15000 : false,
@@ -90,9 +95,9 @@ export function DriverApplication({ principal, ownerDriverAccess }: { principal:
     setBusy(true);
     setError("");
     try {
-      const saved = await customFetch<Application>("/api/driver/application", {
+      const saved = applicationResponse.parse(await customFetch("/api/driver/application", {
         method: "PUT",
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
+        signal: request.signal,
         body: JSON.stringify({
           phone: form.phone,
           vehicleMake: form.vehicleMake,
@@ -104,7 +109,7 @@ export function DriverApplication({ principal, ownerDriverAccess }: { principal:
           insuranceAttested: form.insurance,
           expectedVersion: form.expectedVersion,
         }),
-      });
+      }));
       await client.cancelQueries({ queryKey, exact: true });
       if (request.signal.aborted) return;
       client.setQueryData(queryKey, saved);

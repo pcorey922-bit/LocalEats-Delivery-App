@@ -10,17 +10,31 @@ are still pending. Preserve the earlier hosted evidence below.
 The driver route now keeps the same principal's form mounted during session
 restoration. The application uses a separate in-memory draft, bounded refresh
 and a single in-flight submission. Version-aware retries recover a committed
-application without reopening an administrator's review. A new application
+application without reopening an administrator's review. Reviews recheck the
+reviewer's current administrator authority inside the transaction. A new application
 still requires review before dispatch. Deliveries and offers wait for confirmed
 server eligibility, and denied availability or declined-offer refreshes hide
 stale dispatch data while leaving the explicit offline action available. The
 website sign-in, registration and account choices use compact navy and gold
-layouts with phone-sized controls.
+layouts with phone-sized controls. Applicant drafts are held in the open tab's
+memory. Account changes clear the draft. The corrected flow ignores an
+unvalidated submission response and retains the applicant's edits.
 
-Run the disposable browser and API suites, PostgreSQL restore drill, and build
-checks before treating the feature branch as a deployment candidate. The hosted
-driver account, Render, historical orders and financial records are unchanged by
-this engineering work. The [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+The assigned-delivery GPS controller stops its device watch on authentication
+or assignment denial and requires explicit consent to share again. Transient
+transport failures continue to recover on a fresh fix. The website browser
+workflow covers both paths alongside tracking and customer-code handoff.
+
+Local checks passed for the independent-driver browser flow, application
+submission and review authorization, revoked delivery GPS, production API/web
+build and typechecks, and the PostgreSQL backup and restore drill with ledger
+guards. The local Docker image build ran out of disk space after applying the
+Cloud proxy CA. Use GitHub Validate for the packaged image, migration, and
+container startup evidence. Require successful Validate and Android/iOS
+validation for the exact branch head before recommending deployment.
+
+The hosted driver account, Render, historical orders and financial records
+are unchanged by this engineering work. The [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 covers deployment, invited driver approval, signed devices, providers and
 commercial gates in order.
 

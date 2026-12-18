@@ -1595,6 +1595,48 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api("/driver/availability",ids.unapproved,"PUT",{available:true})).status,200);
     const listing=await api('/admin/driver-applications',ids.admin);assert.equal(listing.status,200);assert.ok(listing.data.some((r:any)=>r.application.profileId===ids.unapproved));
   });
+  await t.test("an in-flight driver review rechecks current administrator authority", async () => {
+    const reviewer = randomUUID();
+    const applicant = randomUUID();
+    await db.insert(profilesTable).values([
+      { id: reviewer, clerkUserId: reviewer, displayName: "Review authority fixture", role: "admin" },
+      { id: applicant, clerkUserId: applicant, displayName: "Application review fixture", role: "driver" },
+    ]);
+    const saved = await api('/driver/application', applicant, 'PUT', {
+      phone: '+1 865 555 0110', vehicleMake: 'Toyota', vehicleModel: 'Corolla',
+      vehicleYear: 2022, licenseState: 'TN', licenseExpiresOn: '2035-12-31',
+      eligibilityAttested: true, insuranceAttested: true, expectedVersion: 0,
+    });
+    assert.equal(saved.status, 200);
+    const original = db.transaction.bind(db);
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>(resolve => release = resolve);
+    const started = new Promise<void>(resolve => entered = resolve);
+    db.transaction = new Proxy(original, {
+      async apply(target, receiver, args) {
+        entered();
+        await gate;
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    const pending = api(`/admin/driver-applications/${applicant}/review`, reviewer, 'POST', {
+      version: saved.data.version, approved: true, identityChecked: true, screeningChecked: true,
+      insuranceChecked: true, note: 'Synthetic approval with all checks complete.',
+    });
+    try {
+      await Promise.race([started, pending.then(() => assert.fail('Review never entered its transaction'))]);
+      await db.update(profilesTable).set({ role: 'customer' }).where(eq(profilesTable.id, reviewer));
+      release();
+      assert.equal((await pending).status, 403);
+      assert.equal((await api('/driver/application', applicant)).data.status, 'pending');
+      assert.equal((await api('/driver/availability', applicant)).data.approved, false);
+    } finally {
+      db.transaction = original;
+      release();
+      await pending;
+    }
+  });
   await t.test(
     "customer cannot grant driver approval and admin revocation takes effect",
     async () => {

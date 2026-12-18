@@ -60,7 +60,7 @@ try {
           cancelAuthRequest:async()=>{},signOut:async()=>{sessionStorage.setItem('qa-native-signed-out','1');return{isLoaded:true,isSignedIn:false}}
         }:originalRegister(name,implementations);` }; });
       b.onResolve({filter:/^@capacitor\/geolocation$/},()=>({path:'geolocation',namespace:'native-fixture-geolocation'}));
-      b.onLoad({filter:/.*/,namespace:'native-fixture-geolocation'},()=>({loader:'js',contents:`export const Geolocation={watchPosition:async(options,callback)=>{window.qaEmitForegroundFix=position=>callback(position);return 'qa-foreground-watch';},clearWatch:async()=>{}};`}));
+      b.onLoad({filter:/.*/,namespace:'native-fixture-geolocation'},()=>({loader:'js',contents:`export const Geolocation={watchPosition:async(options,callback)=>{window.qaEmitForegroundFix=position=>callback(position);return 'qa-foreground-watch';},clearWatch:async()=>{window.qaClearedForegroundWatch=(window.qaClearedForegroundWatch||0)+1}};`}));
       b.onResolve({filter:/^@capacitor\/browser$/},()=>({path:'browser',namespace:'native-fixture-browser'}));
       b.onLoad({filter:/.*/,namespace:'native-fixture-browser'},()=>({loader:'js',contents:`export const Browser={open:async({url})=>{window.qaOpenedNativeBrowser=url},close:async()=>{}};`}));
       b.onResolve({ filter: /^@capacitor\/app$/ }, () => ({ path: 'app', namespace: 'native-fixture-app' }));
@@ -150,8 +150,8 @@ try {
     await verifyMenuCategories({ restaurant, api, ids });
   } else {
   await verifyCheckout({ actor, origin, ids });
-  await verifyIndependentDriver();
   if (process.env.ROCOEATS_CHECKOUT_ONLY !== 'true') {
+  await verifyIndependentDriver();
   const customer = await actor('customer');
   await customer.goto(origin);
   await customer.getByRole('link', { name: 'Browse Restaurants & Menus', exact: true }).click();
@@ -431,7 +431,17 @@ try {
   assert.equal((await (await locationReceipt).json()).accepted, true);
   await driver.getByText(/Last sent/).waitFor();
   assert.equal(deliveryLocationWrites, 2);
-  await driver.getByRole('button', { name: 'Stop location sharing', exact: true }).click();
+  await driver.route(malformedLocation, route => route.fulfill({ status: 403, json: { error: 'Assignment access changed' } }));
+  await driver.clock.fastForward(16000);
+  await emitDeliveryFix(true);
+  await driver.getByText(/Location sharing stopped. Check your sign-in and current assignment/).waitFor();
+  await driver.getByRole('button', { name: 'Share delivery location', exact: true }).waitFor();
+  await driver.waitForFunction(() => window.qaClearedForegroundWatch > 0);
+  assert.equal(await driver.getByText(/Last sent/).count(), 0);
+  await driver.unroute(malformedLocation);
+  await driver.clock.fastForward(16000);
+  await emitDeliveryFix(true); // A queued callback from the old watch is ignored.
+  assert.equal(deliveryLocationWrites, 3);
   await driver.clock.setSystemTime(Date.now());
   await customer.reload();
   const tracking = customer.getByRole('region', { name: 'Delivery tracking', exact: true });

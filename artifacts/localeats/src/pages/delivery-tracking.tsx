@@ -7,6 +7,7 @@ import { dutyIntent } from "../lib/duty-intent";
 import { NavigationActions } from "./navigation-actions";
 import type { NavigationAddress } from "../lib/navigation";
 import { useAuth } from "../lib/auth";
+import { accountStatus } from "../lib/account-entry";
 import { foregroundLocationPayload } from "../lib/foreground-location";
 import {
   DispatchMap,
@@ -157,11 +158,16 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
               setError("Waiting for a newer GPS fix.");
             }
           })
-          .catch(() => {
-            if (!disposed)
-              setError(
-                "Location update could not be sent. Sharing resumes when the connection returns.",
-              );
+          .catch((failure) => {
+            if (disposed) return;
+            const status = accountStatus(failure);
+            if (status === 401 || status === 403 || status === 404) {
+              setSharing(false);
+              setLastSent(null);
+              setError("Location sharing stopped. Check your sign-in and current assignment before sharing again.");
+              return;
+            }
+            setError("Location update could not be sent. Sharing resumes when the connection returns.");
           })
           .finally(() => {
             inFlight = false;
@@ -189,7 +195,10 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
       <button
         className="roco-button"
         aria-pressed={sharing}
-        onClick={() => setSharing(!sharing)}
+        onClick={() => {
+          setError("");
+          setSharing(!sharing);
+        }}
       >
         {sharing ? "Stop location sharing" : "Share delivery location"}
       </button>
