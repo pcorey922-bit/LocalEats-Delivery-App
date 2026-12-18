@@ -289,6 +289,17 @@ try {
   await driver.getByRole('button', { name: 'Go online', exact: true }).click();
   assert.equal(await driver.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Administrator', exact: true }).count(), 0);
   const admin = await actor('admin');
+  const mapScript = 'https://maps.googleapis.com/maps/api/js?**';
+  await admin.route(mapScript, route => route.fulfill({ contentType: 'application/javascript', body: `
+    window.google = { maps: { importLibrary: async library => ({
+      maps: { Map: class { constructor(element, options) {
+        element.dataset.fixtureMapLatitude = options.center.lat;
+      } } },
+      marker: { AdvancedMarkerElement: class {} },
+      core: { LatLngBounds: class { extend() {} } },
+    })[library] } };
+    window.__rocoDispatchMapsReady();
+  ` }));
   await admin.goto(origin + '/operations#dispatch');
   const dispatch = admin.locator('#dispatch article').filter({ has: admin.getByRole('combobox', { name: `Driver for order ${order.id}`, exact: true }) });
   const assignedDriver = dispatch.getByRole('combobox');
@@ -318,19 +329,8 @@ try {
   await dispatchAddresses.first().waitFor();
   const mapPanel = dispatchPanel.getByRole('region', { name: 'On-duty driver map' });
   const offlineNotice = mapPanel.getByText('No on-duty locations are currently available.', { exact: true });
-  const mapScript = 'https://maps.googleapis.com/maps/api/js?**';
-  await admin.route(mapScript, route => route.fulfill({ contentType: 'application/javascript', body: `
-    window.google = { maps: { importLibrary: async library => ({
-      maps: { Map: class { constructor(element, options) {
-        element.dataset.fixtureMapLatitude = options.center.lat;
-      } } },
-      marker: { AdvancedMarkerElement: class {} },
-      core: { LatLngBounds: class { extend() {} } },
-    })[library] } };
-    window.__rocoDispatchMapsReady();
-  ` }));
   let driverOnline = true;
-  let latitude = 35.84;
+  let latitude = 35.86;
   await admin.route(dispatchPath, async route => {
     const response = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.admin } });
     assert.ok(response.ok());
@@ -343,7 +343,7 @@ try {
   });
   try {
     await admin.clock.fastForward(11000);
-    await mapPanel.locator('[data-fixture-map-latitude="35.84"]').waitFor();
+    await mapPanel.locator('[data-fixture-map-latitude="35.86"]').waitFor();
     await mapPanel.getByRole('link', { name: 'Open reported location in Google Maps' }).waitFor();
     driverOnline = false;
     await admin.clock.fastForward(11000);

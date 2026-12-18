@@ -20,6 +20,14 @@ approval revocation, a replacement session, and reload fence recovery. Recovery
 requires updates to resume within 15 minutes of the last accepted heartbeat. Background
 sharing remains a separately enabled feature of the dedicated Driver app.
 
+Local PostgreSQL passed all 326 tests, including missing and stale GPS, active
+custody, foreground recovery, and offline/revocation fencing. A phone-width
+Chromium regression simulated browser permission denial, unavailable fixes,
+timeouts, a stale fix, and network loss before successful foreground recovery.
+The installed Driver app's Android lease engine passed its JVM fixture and
+native consent, background receipt and stop flows passed simulated bridge tests.
+Physical Android Chrome and signed native acceptance remain open.
+
 Use the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 for Android Chrome and signed-device testing. Browser and native automation
 use simulated location and lifecycle inputs. No hosted changes were made.
