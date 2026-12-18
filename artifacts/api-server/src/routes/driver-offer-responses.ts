@@ -18,6 +18,7 @@ import { hasDriverAccess } from "../lib/owner-access";
 import { CommerceError } from "../lib/commerce-policy";
 import { databaseNow } from "../lib/database-clock";
 import { audit } from "../lib/commerce";
+import { requireFreshDutyFix } from "../lib/duty-location";
 import { presenceIsFresh } from "../lib/driver-presence";
 const router = Router();
 router.post(
@@ -62,8 +63,10 @@ router.post(
         .from(driverPresenceTable)
         .where(eq(driverPresenceTable.profileId, profile.id))
         .limit(1);
-      if (!presenceIsFresh(presence, await databaseNow(tx)))
+      const dutyNow = await databaseNow(tx);
+      if (!presenceIsFresh(presence, dutyNow))
         throw new CommerceError(409, "Go online before responding to offers");
+      await requireFreshDutyFix(tx, profile.id, dutyNow);
       const [busy] = await tx
         .select({ id: deliveriesTable.id })
         .from(deliveriesTable)

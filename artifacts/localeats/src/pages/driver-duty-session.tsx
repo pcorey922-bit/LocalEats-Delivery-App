@@ -1,7 +1,7 @@
 import { nativeStep } from '../lib/native-startup';
 import { useAccountProfile } from '../hooks/use-account-profile';
 import { dutyIntent } from "../lib/duty-intent";
-import { useDutyIntent } from "../hooks/use-duty-intent";
+import { useDutyIntent, useDutySessionId } from "../hooks/use-duty-intent";
 import { useAppForeground } from "../hooks/use-app-foreground";
 import { useCallback, useEffect, useState } from "react";
 import { Capacitor } from '@capacitor/core';
@@ -26,14 +26,26 @@ export function DriverDutySession() {
   const [background, setBackground] = useState(false), [consent, setConsent] = useState(false);
   const foreground = useAppForeground();
   const intent = useDutyIntent(userId ?? null);
-  const active =
+  const sessionId = useDutySessionId(userId ?? null);
+  const canShare =
     enabled &&
     !state.isError &&
     !profile.isError &&
     intent &&
     !!state.data?.approved &&
-    !!state.data?.available &&
-    !!state.data?.online;
+    !!state.data?.available;
+  const active = canShare && !!state.data?.online;
+  const foregroundSession = canShare && !!sessionId && !background;
+  const locationLost = useCallback((message: string, permissionDenied: boolean) => {
+    setError(message);
+    if (!userId) return;
+    dutyIntent.set(userId, false);
+    if (permissionDenied && sessionId) {
+      void customFetch("/api/driver/availability", {
+        method: "PUT", body: JSON.stringify({ available: false, dutySessionId: sessionId }),
+      }).catch(() => {});
+    }
+  }, [userId, sessionId]);
   const phase = !isSignedIn ? 'DRIVER_SIGN_IN_REQUIRED'
     : profile.isError ? 'DRIVER_PROFILE_ERROR'
     : !profile.data ? 'DRIVER_PROFILE_PENDING'
@@ -43,6 +55,7 @@ export function DriverDutySession() {
     : !state.data.approved ? 'DRIVER_APPROVAL_REQUIRED'
     : !intent ? 'DRIVER_DEVICE_RECONNECT_REQUIRED'
     : !state.data.available || !state.data.online ? 'DRIVER_CONNECTION_EXPIRED'
+    : state.data.gpsStatus && state.data.gpsStatus !== 'fresh' ? 'DRIVER_WAITING_FOR_GPS'
     : !Capacitor.isNativePlatform() ? 'DRIVER_READY_WEB'
     : background ? 'DRIVER_BACKGROUND_REQUESTED' : 'DRIVER_READY_NATIVE';
   useEffect(() => { if (userId) dutyIntent.report(userId, phase); }, [userId, phase]);
@@ -82,7 +95,7 @@ export function DriverDutySession() {
       clearInterval(timer);
     };
   }, [active, userId, foreground, background]);
-  if (!active) {
+  if (!active && !foregroundSession) {
     if (error) return <aside className="roco-alert" role="alert">{error}</aside>;
     if (import.meta.env.VITE_APP_AUDIENCE !== 'driver' || !isSignedIn) return null;
     // Never silently omit the reason activation is unavailable. Safe gate codes
@@ -100,17 +113,19 @@ export function DriverDutySession() {
   }
   return (
     <aside className="roco-notice" aria-label="On-duty location status">
-      <strong>You are on duty.</strong>
+      <strong>{active ? "You are on duty." : "Reconnecting dispatch location…"}</strong>
       {background ? <BackgroundDutyLocation onFatal={backgroundFailure}/> : <DutyLocation
         key={userId}
-        available={active}
+        available={active || foregroundSession}
+        sessionId={sessionId}
+        onAccessLost={locationLost}
         activeOrderId={state.data?.activeOrderId ?? null}
       />}
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && (
+      {active && import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && (
         <section id="driver-background-sharing" aria-label="Background location permission">
           {!background ? <>
             <p><strong>Foreground-only location sharing</strong></p>
-            <p>Go online does not enable background sharing. Keep RoCoEats visible, or enable background location below before switching apps or locking your screen. Without updates, dispatch marks you offline after 90 seconds and requires reconnecting.</p>
+            <p>Go online does not enable background sharing. Keep RoCoEats visible, or enable background location below before switching apps or locking your screen. Without updates, the dispatch connection expires after 90 seconds. Foreground sharing can resume with a fresh fix in the same duty session.</p>
             <p>Start sharing while this app is open. On Android, allow notifications and wait for the RoCoEats on-duty notification before leaving the app. “Allow only while using the app” supports this foreground service; “Allow all the time” is not required.</p>
             <label className="roco-field">
               <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>

@@ -25,10 +25,24 @@ import { getActiveProfile, requireRole } from "../lib/current-profile";
 import { requireAuth } from "../middlewares/require-auth";
 import { CommerceError } from "../lib/commerce-policy";
 import { databaseNow } from "../lib/database-clock";
-import { presenceIsFresh } from "../lib/driver-presence";
+import { dutyGpsStatus, foregroundRecoveryMs, gpsFreshMs, gpsFutureToleranceMs, presenceIsFresh } from "../lib/driver-presence";
+import { requireFreshDutyFix } from "../lib/duty-location";
 export { presenceFreshMs } from "../lib/driver-presence";
 const router: IRouter = Router();
 const uuid = z.string().uuid();
+const dutyPosition = z.object({
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  accuracyMeters: z.number().finite().min(0).max(10000),
+  observedAt: z.coerce.date(),
+}).strict();
+
+function requireCurrentPosition(position: z.infer<typeof dutyPosition>, now: Date) {
+  const age = now.getTime() - position.observedAt.getTime();
+  if (age >= gpsFreshMs || age < -gpsFutureToleranceMs)
+    throw new CommerceError(400, "Location timestamp is stale or in the future");
+}
+
 export async function driverDispatchState(profileId: string) {
   const [presence] = await db
     .select()
@@ -45,28 +59,39 @@ export async function driverDispatchState(profileId: string) {
       ),
     )
     .limit(1);
+  const [fix] = await db.select().from(driverDutyLocationsTable)
+    .where(eq(driverDutyLocationsTable.profileId, profileId));
+  const now = await databaseNow();
+  const online = presenceIsFresh(presence, now);
+  const gpsStatus = dutyGpsStatus(fix, now);
   return {
     available: presence?.available ?? false,
-    online: presenceIsFresh(presence, await databaseNow()),
+    online,
+    gpsStatus,
+    readyForOffers: online && gpsStatus === "fresh" && !active,
     activeOrderId: active?.orderId ?? null,
   };
 }
 router.get("/driver/availability", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
   if (!profile || !requireRole(profile, ["driver", "admin"], res)) return;
+  const state = await driverDispatchState(profile.id);
+  res.setHeader("Cache-Control", "no-store");
   res.json({
+    ...state,
     approved: profile.driverApproved,
     ownerDriverAccess: isOwnerDriver(profile),
-    ...(await driverDispatchState(profile.id)),
+    readyForOffers: profile.driverApproved && state.readyForOffers,
   });
 });
 router.put("/driver/availability", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
   if (!profile || !requireRole(profile, ["driver", "admin"], res)) return;
-  const { available } = z
-    .object({ available: z.boolean() })
-    .strict()
-    .parse(req.body);
+  const { available, position, dutySessionId: expectedSession } = z.discriminatedUnion("available", [
+    z.object({ available: z.literal(true), position: dutyPosition.optional(), dutySessionId: z.undefined().optional() }).strict(),
+    z.object({ available: z.literal(false), dutySessionId: uuid.optional(), position: z.undefined().optional() }).strict(),
+  ]).parse(req.body);
+  const dutySessionId = available ? randomUUID() : null;
   if (available && !profile.driverApproved)
     throw new CommerceError(
       403,
@@ -86,23 +111,31 @@ router.put("/driver/availability", requireAuth, async (req, res) => {
       .select()
       .from(driverPresenceTable)
       .where(eq(driverPresenceTable.profileId, profile.id));
+    if (expectedSession && (previous?.dutySessionId !== expectedSession || !previous.available))
+      throw new CommerceError(409, "This duty session has ended");
+    const now = await databaseNow(tx);
+    if (position) requireCurrentPosition(position, now);
+    // Every explicit start begins a new session. Old coordinates and browser
+    // recovery requests cannot make the new session eligible.
+    await tx.delete(driverDutyLocationsTable).where(eq(driverDutyLocationsTable.profileId, profile.id));
     if (!available)
-      await tx
-        .delete(driverDutyLocationsTable)
-        .where(eq(driverDutyLocationsTable.profileId, profile.id));
+      await tx.delete(deliveryLocationsTable).where(eq(deliveryLocationsTable.driverProfileId, profile.id));
+    if (position)
+      await tx.insert(driverDutyLocationsTable).values({ ...position, profileId: profile.id, receivedAt: now });
     if (previous?.available !== available)
       await audit(tx, profile.id, "driver.availability.updated", profile.id, {
         available,
       });
     await tx
       .insert(driverPresenceTable)
-      .values({ profileId: profile.id, available, heartbeatAt: await databaseNow(tx) })
+      .values({ profileId: profile.id, available, dutySessionId, heartbeatAt: now })
       .onConflictDoUpdate({
         target: driverPresenceTable.profileId,
-        set: { available, heartbeatAt: sql`clock_timestamp()` },
+        set: { available, dutySessionId, heartbeatAt: now },
       });
   });
-  res.json(await driverDispatchState(profile.id));
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ ...(await driverDispatchState(profile.id)), dutySessionId });
 });
 router.post("/driver/heartbeat", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
@@ -139,15 +172,7 @@ router.post("/driver/location", requireAuth, async (req, res) => {
   if (!profile || !requireRole(profile, ["driver", "admin"], res)) return;
   if (!profile.driverApproved)
     throw new CommerceError(403, "Driver approval is required");
-  const position = z
-    .object({
-      latitude: z.number().finite().min(-90).max(90),
-      longitude: z.number().finite().min(-180).max(180),
-      accuracyMeters: z.number().finite().min(0).max(10000),
-      observedAt: z.coerce.date(),
-    })
-    .strict()
-    .parse(req.body);
+  const { dutySessionId, ...position } = dutyPosition.extend({ dutySessionId: uuid.optional() }).parse(req.body);
   const accepted = await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -160,10 +185,14 @@ router.post("/driver/location", requireAuth, async (req, res) => {
       .where(eq(driverPresenceTable.profileId, profile.id));
     const [application] = await tx.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.profileId, profile.id));
     const now = await databaseNow(tx);
-    const age = now.getTime() - position.observedAt.getTime();
-    if (age > 120000 || age < -30000) throw new CommerceError(400, "Location timestamp is stale or in the future");
-    if (!hasDriverAccess(current, application) || !presenceIsFresh(presence, now))
+    if (!hasDriverAccess(current, application))
+      throw new CommerceError(403, "Driver approval is required");
+    const leaseAge = presence ? now.getTime() - presence.heartbeatAt.getTime() : Infinity;
+    const sameSession = dutySessionId && presence?.available && presence.dutySessionId === dutySessionId &&
+      leaseAge >= 0 && leaseAge < foregroundRecoveryMs;
+    if (dutySessionId ? !sameSession : !presenceIsFresh(presence, now))
       throw new CommerceError(409, "Go online before sharing duty location");
+    requireCurrentPosition(position, now);
     const [previous] = await tx
       .select()
       .from(driverDutyLocationsTable)
@@ -176,6 +205,9 @@ router.post("/driver/location", requireAuth, async (req, res) => {
         target: driverDutyLocationsTable.profileId,
         set: { ...position, receivedAt: now },
       });
+    if (sameSession)
+      await tx.update(driverPresenceTable).set({ heartbeatAt: now })
+        .where(eq(driverPresenceTable.profileId, profile.id));
     return true;
   });
   res.setHeader("Cache-Control", "no-store");
@@ -208,6 +240,9 @@ router.post(
         .where(eq(driverApplicationsTable.profileId, profile.id));
       if (!hasDriverAccess(current, application))
         throw new CommerceError(403, "Driver access is required");
+      const [presence] = await tx.select().from(driverPresenceTable)
+        .where(eq(driverPresenceTable.profileId, profile.id));
+      if (!presence?.available) throw new CommerceError(409, "Go online before sharing delivery location");
       const [order] = await tx
         .select()
         .from(ordersTable)
@@ -385,8 +420,12 @@ router.post(
             409,
             "Select an active, approved driver with an unexpired application",
           );
-        if (!presenceIsFresh(presence, await databaseNow(tx)))
-          throw new CommerceError(409, "The selected driver must be online");
+        const now = await databaseNow(tx);
+        if (input.driverProfileId !== input.expectedDriverProfileId) {
+          if (!presenceIsFresh(presence, now))
+            throw new CommerceError(409, "The selected driver must be online");
+          await requireFreshDutyFix(tx, driver.id, now);
+        }
         const [decline]=await tx.select({id:driverOfferDeclinesTable.id}).from(driverOfferDeclinesTable).where(and(eq(driverOfferDeclinesTable.driverProfileId,driver.id),eq(driverOfferDeclinesTable.orderId,orderId),gt(driverOfferDeclinesTable.expiresAt,sql`now()`))).limit(1);
         if(decline)throw new CommerceError(409,"This driver declined the offer. Choose another driver or ask them to reconsider.");
         const [busy] = await tx
@@ -529,6 +568,7 @@ router.get("/admin/dispatch", requireAuth, async (req, res) => {
       driverProfileId: deliveriesTable.driverProfileId,
       assignedAt: deliveriesTable.assignedAt,
       arrivedAt: deliveriesTable.arrivedAt,
+      trackingLocation: { observedAt: deliveryLocationsTable.observedAt, receivedAt: deliveryLocationsTable.receivedAt },
     })
     .from(ordersTable)
     .innerJoin(
@@ -536,6 +576,7 @@ router.get("/admin/dispatch", requireAuth, async (req, res) => {
       eq(restaurantsTable.id, ordersTable.restaurantId),
     )
     .leftJoin(deliveriesTable, eq(deliveriesTable.orderId, ordersTable.id))
+    .leftJoin(deliveryLocationsTable, and(eq(deliveryLocationsTable.deliveryId, deliveriesTable.id), eq(deliveryLocationsTable.driverProfileId, deliveriesTable.driverProfileId)))
     .where(
       inArray(ordersTable.status, [
         "accepted",
@@ -606,8 +647,9 @@ router.get("/admin/dispatch", requireAuth, async (req, res) => {
   const now = await databaseNow();
   res.json({
     mapConfig,
-    orders: orders.map((o) => ({
+    orders: orders.map(({ trackingLocation, ...o }) => ({
       ...o,
+      trackingLocationStatus: dutyGpsStatus(trackingLocation, now),
       waitingMinutes: Math.max(0, Math.floor((now.getTime() - o.placedAt.getTime()) / 60000)),
     })),
     drivers: drivers.map(
@@ -653,10 +695,12 @@ router.get("/admin/dispatch", requireAuth, async (req, res) => {
                 receivedAt: dutyLocation.receivedAt,
               }
             : null;
+        const gpsStatus = dutyGpsStatus(dutyLocation, now);
         return {
           ...d,
           approved,
           online,
+          readyForOffers: online && gpsStatus === "fresh" && !activeOrder,
           activeOrderId: activeOrder?.orderId ?? null,
           status: !d.isActive
             ? "suspended"
@@ -668,15 +712,9 @@ router.get("/admin/dispatch", requireAuth, async (req, res) => {
                   ? "disconnected"
                   : activeOrder
                     ? "delivering"
-                    : "available",
+                    : gpsStatus === "fresh" ? "available" : "waiting_for_gps",
           location,
-          locationStatus: !online
-            ? "not_sharing"
-            : !location
-              ? "missing"
-              : now.getTime() - location.observedAt.getTime() > 120000 || now.getTime() - location.observedAt.getTime() < -30000
-                ? "stale"
-                : "fresh",
+          locationStatus: online ? gpsStatus : "not_sharing",
         };
       },
     ),

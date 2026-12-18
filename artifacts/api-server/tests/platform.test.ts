@@ -103,6 +103,12 @@ async function api(
   });
   return { status: response.status, data: response.status === 204 ? null : await response.json() };
 }
+async function fixturePosition() {
+  return { latitude: 35.87, longitude: -84.68, accuracyMeters: 8, observedAt: (await databaseNow()).toISOString() };
+}
+const goOnline = async (driver: string) =>
+  api("/driver/availability", driver, "PUT", { available: true, position: await fixturePosition() });
+
 const input = () => ({
   restaurantId: ids.business,
   addressId: ids.address,
@@ -180,8 +186,13 @@ before(async () => {
             : role,
       driverApproved: role === "driver" || role === "driver2",
     });
-  for (const profileId of [ids.driver, ids.driver2, ids.unapproved])
+  for (const profileId of [ids.driver, ids.driver2, ids.unapproved]) {
     await db.insert(driverPresenceTable).values({ profileId, available: true });
+    if (profileId !== ids.unapproved)
+      await db.insert(driverDutyLocationsTable).values({
+        ...await fixturePosition(), profileId, observedAt: await databaseNow(),
+      });
+  }
   await db.insert(restaurantsTable).values({
     id: ids.business,
     ownerProfileId: ids.restaurant,
@@ -431,7 +442,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     }finally{delete process.env.ROCOEATS_WEBHOOK_RETENTION_ENABLED;await db.delete(webhookInboxTable).where(inArray(webhookInboxTable.id,protectedIds));}
   });
   await t.test("partial or mismatched provider reversals cannot fabricate full recovery receipts",async()=>{
-    await api('/driver/availability',ids.driver,'PUT',{available:true});
+    await goOnline(ids.driver);
     const order=await create();await ready(order.id);await api(`/driver/orders/${order.id}/claim`,ids.driver,'POST');await api(`/driver/orders/${order.id}/pickup`,ids.driver,'POST');
     const code=await api(`/orders/${order.id}/delivery-code`,ids.customer,'POST');assert.equal((await api(`/driver/orders/${order.id}/deliver`,ids.driver,'POST',{code:code.data.code})).status,200);
     const [payout]=await db.select().from(payoutsTable).where(and(eq(payoutsTable.orderId,order.id),eq(payoutsTable.kind,'restaurant')));
@@ -912,7 +923,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.transaction(tx=>recordPayment(tx,order.id,`sandbox_guest_delivery_${order.id}`,order.totalCents,"usd"));
     for(const status of ["preparing","ready_for_pickup"])assert.equal((await api(`/orders/${order.id}`,ids.restaurant,"PATCH",{status})).status,200);
     const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:"Guest delivery courier",role:"driver",driverApproved:true});
-    assert.equal((await api("/driver/availability",driver,"PUT",{available:true})).status,200);
+    assert.equal((await goOnline(driver)).status,200);
     assert.equal((await api(`/orders/${order.id}/guest-contact`,driver)).status,403);
     assert.equal((await api(`/driver/orders/${order.id}/claim`,driver,"POST")).status,201);
     const contact=await api(`/orders/${order.id}/guest-contact`,driver);assert.equal(contact.status,200);assert.equal(contact.data.phone,"8655550199");assert.equal("email" in contact.data,false);
@@ -1027,9 +1038,9 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const application={phone:'+1 865 555 0199',vehicleMake:'Toyota',vehicleModel:'Corolla',vehicleYear:2022,licenseState:'TN',licenseExpiresOn:'2030-12-31',eligibilityAttested:true,insuranceAttested:true};
     const applied=await api('/driver/application',ids.admin,'PUT',application);assert.equal(applied.status,200);
     assert.equal((await api('/admin/profiles',ids.admin)).status,200);
-    assert.equal((await api('/driver/availability',ids.admin,'PUT',{available:true})).status,403);
+    assert.equal((await goOnline(ids.admin)).status,403);
     const reviewed=await api(`/admin/driver-applications/${ids.admin}/review`,ids.admin,'POST',{version:applied.data.version,approved:true,identityChecked:true,screeningChecked:true,insuranceChecked:true,note:'Owner external verification evidence TEST-OWNER'});assert.equal(reviewed.status,200);
-    assert.equal((await api('/driver/availability',ids.admin,'PUT',{available:true})).status,200);
+    assert.equal((await goOnline(ids.admin)).status,200);
     const order=await create();await ready(order.id);
     assert.equal((await api(`/driver/orders/${order.id}/claim`,ids.admin,'POST')).status,201);
     const ownDelivery=(await api('/driver/deliveries',ids.admin)).data.find((d:any)=>d.orderId===order.id);assert.match(ownDelivery.pickupRegion,/^(TN|Tennessee)$/);assert.ok(ownDelivery.pickupPostalCode);
@@ -1077,6 +1088,63 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       else process.env[keyName] = previousKey;
       if (previousMap === undefined) delete process.env[mapName];
       else process.env[mapName] = previousMap;
+    }
+  });
+  await t.test("a fresh accepted position gates assignments and only the current foreground session can recover", async () => {
+    const courier = randomUUID();
+    await db.insert(profilesTable).values({ id: courier, clerkUserId: courier, displayName: "Foreground GPS fixture", role: "driver", driverApproved: true });
+    const order = await create();
+    await ready(order.id);
+    const claimPath = `/driver/orders/${order.id}/claim`;
+    const assignPath = `/admin/orders/${order.id}/assignment`;
+    const assignment = { driverProfileId: courier, expectedDriverProfileId: null, expectedAssignedAt: null, reason: "GPS eligibility regression" };
+    try {
+      const initial = await api("/driver/availability", courier, "PUT", { available: true });
+      assert.equal(initial.data.online, true);
+      assert.equal(initial.data.readyForOffers, false);
+      assert.equal((await api("/driver/offers", courier)).status, 409);
+      assert.equal((await api(assignPath, ids.admin, "POST", assignment)).status, 409);
+      assert.equal((await api(claimPath, courier, "POST")).status, 409);
+
+      const expired = () => db.update(driverPresenceTable)
+        .set({ heartbeatAt: sql`clock_timestamp() - interval '100 seconds'` })
+        .where(eq(driverPresenceTable.profileId, courier));
+      const firstFix = await fixturePosition();
+      const position = { ...firstFix, dutySessionId: initial.data.dutySessionId };
+      await expired();
+      assert.equal((await api("/driver/heartbeat", courier, "POST")).status, 409);
+      assert.equal((await api("/driver/location", courier, "POST", firstFix)).status, 409);
+      assert.equal((await api("/driver/location", courier, "POST", position)).data.accepted, true);
+      assert.equal((await api("/driver/availability", courier)).data.readyForOffers, true);
+      assert.equal((await api("/driver/offers", courier)).status, 200);
+      assert.equal((await api(claimPath, courier, "POST")).status, 201);
+      assert.equal((await api("/driver/availability", courier)).data.readyForOffers, false);
+
+      await db.update(driverDutyLocationsTable)
+        .set({ observedAt: sql`clock_timestamp() - interval '3 minutes'` })
+        .where(eq(driverDutyLocationsTable.profileId, courier));
+      const dispatch = await api("/admin/dispatch", ids.admin);
+      assert.equal(dispatch.data.drivers.find((driver: any) => driver.profileId === courier).locationStatus, "stale");
+      assert.equal((await api("/driver/deliveries", courier)).data.some((delivery: any) => delivery.orderId === order.id), true);
+      assert.equal((await api(claimPath, courier, "POST")).status, 201, "Existing custody is idempotent without fresh GPS");
+      assert.equal((await api(`/driver/orders/${order.id}/pickup`, courier, "POST")).status, 200);
+
+      await db.update(driverPresenceTable)
+        .set({ heartbeatAt: sql`clock_timestamp() - interval '16 minutes'` })
+        .where(eq(driverPresenceTable.profileId, courier));
+      assert.equal((await api("/driver/location", courier, "POST", { ...await fixturePosition(), dutySessionId: position.dutySessionId })).status, 409);
+      await api("/driver/availability", courier, "PUT", { available: false });
+      assert.equal((await api("/driver/location", courier, "POST", { ...await fixturePosition(), dutySessionId: position.dutySessionId })).status, 409);
+      assert.equal((await api(`/driver/orders/${order.id}/location`, courier, "POST", await fixturePosition())).status, 409);
+      const next = await goOnline(courier);
+      assert.equal((await api("/driver/location", courier, "POST", { ...await fixturePosition(), dutySessionId: position.dutySessionId })).status, 409);
+      assert.equal((await api("/driver/availability", courier, "PUT", { available: false, dutySessionId: position.dutySessionId })).status, 409);
+      assert.notEqual(next.data.dutySessionId, position.dutySessionId);
+      assert.equal((await api("/driver/availability", courier)).data.online, true);
+      await api(`/admin/drivers/${courier}/approval`, ids.admin, "PATCH", { approved: false });
+      assert.equal((await api("/driver/location", courier, "POST", { ...await fixturePosition(), dutySessionId: next.data.dutySessionId })).status, 403);
+    } finally {
+      await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close foreground GPS fixture" });
     }
   });
   await t.test("on-duty GPS is private, monotonic, freshness-aware and cleared on offline or revocation",async()=>{
@@ -1136,7 +1204,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal(availability.capacityAvailable,false);assert.equal(availability.isOpen,false);
       assert.equal((await api(path,ids.restaurant)).data.openOrders,limit);
       await ready(order.id);
-      await api('/driver/availability',ids.driver,'PUT',{available:true});
+      await goOnline(ids.driver);
       assert.equal((await api(`/driver/orders/${order.id}/claim`,ids.driver,'POST')).status,201);
       assert.equal((await api(`/driver/orders/${order.id}/pickup`,ids.driver,'POST')).status,200);
       assert.equal((await api('/orders/quote',ids.customer,'POST',input())).status,200);
@@ -1592,7 +1660,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api(path,ids.admin,'POST',review)).status,409);
     assert.equal((await api(path,ids.admin,'POST',{...review,version:next.data.version})).status,200);
     assert.equal((await api("/driver/offers",ids.unapproved)).status,409);
-    assert.equal((await api("/driver/availability",ids.unapproved,"PUT",{available:true})).status,200);
+    assert.equal((await goOnline(ids.unapproved)).status,200);
     const listing=await api('/admin/driver-applications',ids.admin);assert.equal(listing.status,200);assert.ok(listing.data.some((r:any)=>r.application.profileId===ids.unapproved));
   });
   await t.test("in-flight driver review and dispatch changes recheck current administrator authority", async () => {
@@ -1878,7 +1946,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
   });
   await t.test("admin assignments enforce eligibility, optimistic concurrency, notifications and GPS privacy", async () => {
     for (const driver of [ids.driver, ids.driver2])
-      assert.equal((await api("/driver/availability", driver, "PUT", {available:true})).status, 200);
+      assert.equal((await goOnline(driver)).status, 200);
     const order = await create(); await ready(order.id);
     const path = `/admin/orders/${order.id}/assignment`;
     const initial = {driverProfileId:ids.driver, expectedDriverProfileId:null, expectedAssignedAt:null, reason:"Assign verified online driver"};
@@ -1889,10 +1957,10 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await api(path, ids.admin, "POST", {...initial, driverProfileId:driver})).status, 409);
     await api("/driver/availability", ids.driver, "PUT", {available:false});
     assert.equal((await api(path, ids.admin, "POST", initial)).status, 409);
-    await api("/driver/availability", ids.driver, "PUT", {available:true});
+    await goOnline(ids.driver);
     await db.update(driverPresenceTable).set({heartbeatAt:new Date(Date.now()-100000)}).where(eq(driverPresenceTable.profileId,ids.driver));
     assert.equal((await api(path, ids.admin, "POST", initial)).status, 409);
-    await api("/driver/availability", ids.driver, "PUT", {available:true});
+    await goOnline(ids.driver);
     const assigned = await api(path, ids.admin, "POST", initial);
     assert.equal(assigned.status, 200, JSON.stringify(assigned.data));
     assert.equal((await api(path, ids.admin, "POST", initial)).status, 409);
@@ -1964,7 +2032,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const courier = randomUUID();
       await db.insert(profilesTable).values({ id: courier, clerkUserId: courier, displayName: `Revocation ${action} fixture`, role: "driver", driverApproved: true });
       const order = await create(); await ready(order.id);
-      await api("/driver/availability", courier, "PUT", { available: true });
+      await goOnline(courier);
       assert.equal((await api(`/driver/orders/${order.id}/claim`, courier, "POST")).status, 201);
       let body: { code: string } | undefined;
       if (action === "deliver") {
@@ -2012,7 +2080,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
   });
   await t.test("pickup and reassignment cannot both change custody, and the final driver earns the delivery", async () => {
     for (const driver of [ids.driver, ids.driver2]) {
-      assert.equal((await api("/driver/availability", driver, "PUT", { available: true })).status, 200);
+      assert.equal((await goOnline(driver)).status, 200);
     }
     const order = await create();
     const assignmentPath = `/admin/orders/${order.id}/assignment`;
@@ -2052,7 +2120,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.deepEqual(earnings.filter((entry) => entry.kind === "driver").map((entry) => entry.recipientProfileId), [finalDriver]);
   });
   await t.test("admin assignments race safely with driver claims and reject busy or expired drivers", async () => {
-    for (const driver of [ids.driver,ids.driver2]) await api('/driver/availability',driver,'PUT',{available:true});
+    for (const driver of [ids.driver,ids.driver2]) await goOnline(driver);
     const first=await create(), second=await create(); await ready(first.id);await ready(second.id);
     const assign=(orderId:string,driverProfileId:string)=>api(`/admin/orders/${orderId}/assignment`,ids.admin,'POST',{driverProfileId,expectedDriverProfileId:null,expectedAssignedAt:null,reason:'Concurrency safety verification'});
     const race=await Promise.all([assign(first.id,ids.driver),api(`/driver/orders/${first.id}/claim`,ids.driver2,'POST')]);
@@ -2085,6 +2153,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     async () => {
       const order = await create();
       await ready(order.id);
+      for (const driver of [ids.driver, ids.driver2]) assert.equal((await goOnline(driver)).status, 200);
       const offers = await api("/driver/offers", ids.driver);
       assert.equal(offers.status, 200);
       assert.ok(offers.data.some((x: any) => x.orderId === order.id));
@@ -2489,7 +2558,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       for (const status of ["accepted", "preparing", "ready_for_pickup"]) {
         assert.equal((await api(orderPath, ids.restaurant, "PATCH", { status })).status, 200);
       }
-      assert.equal((await api("/driver/availability", ids.driver, "PUT", { available: true })).status, 200);
+      assert.equal((await goOnline(ids.driver)).status, 200);
       const assignment = await api(`/admin${orderPath}/assignment`, ids.admin, "POST", {
         driverProfileId: ids.driver,
         expectedDriverProfileId: null,
@@ -4522,7 +4591,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const healthy = await create();
     await ready(affected.id);
     await pay(healthy.id);
-    assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+    assert.equal((await goOnline(courier)).status, 200);
     assert.equal((await api(`/driver/orders/${affected.id}/claim`, courier, "POST")).status, 201);
     const [original] = await db.select().from(ordersTable).where(eq(ordersTable.id, affected.id));
     const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.orderId, affected.id));
@@ -4606,7 +4675,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     rows = await phaseNotices("driver_unassigned");
     assert.deepEqual(rows.map(n => n.profileId).sort(), [ids.customer, ids.restaurant].sort());
     assert.ok(rows.every(n => /finding an available driver/.test(n.body)));
-    assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+    assert.equal((await goOnline(courier)).status, 200);
     assert.equal((await api(`/driver/orders/${order.id}/claim`, courier, "POST")).status, 201);
     assert.equal((await api(`/driver/orders/${order.id}/arrive`, courier, "POST")).status, 200);
     await db.update(deliveriesTable).set({ assignedAt: new Date(0) }).where(eq(deliveriesTable.orderId, order.id));
@@ -4626,7 +4695,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
   });
   await t.test("driver timeouts release only before arrival and recover without duplicate assignment or alerts",async()=>{
     const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Timeout driver fixture',role:'driver',driverApproved:true});
-    await api('/driver/availability',driver,'PUT',{available:true});
+    await goOnline(driver);
     const order=await create();await ready(order.id);
     const review=async()=>{await db.update(ordersTable).set({timingReviewAt:new Date(0)}).where(eq(ordersTable.id,order.id));await processOrderTiming();};
     try{
@@ -4660,7 +4729,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const courier = randomUUID();
     await db.insert(profilesTable).values({ id: courier, clerkUserId: courier, displayName: "Financial request authority fixture", role: "driver", driverApproved: true });
     const completed = await create(); await ready(completed.id);
-    await api("/driver/availability", courier, "PUT", { available: true });
+    await goOnline(courier);
     await api(`/driver/orders/${completed.id}/claim`, courier, "POST");
     await api(`/driver/orders/${completed.id}/pickup`, courier, "POST");
     const code = await api(`/orders/${completed.id}/delivery-code`, ids.customer, "POST");
@@ -4721,7 +4790,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     }
   });
   await t.test("partial refunds are durable, cumulative, webhook-monotonic and combine with a remaining full refund",async()=>{
-    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Refund delivery fixture',role:'driver',driverApproved:true});await api('/driver/availability',driver,'PUT',{available:true});
+    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Refund delivery fixture',role:'driver',driverApproved:true});await goOnline(driver);
     const order=await create();await ready(order.id);await api(`/driver/orders/${order.id}/claim`,driver,'POST');await api(`/driver/orders/${order.id}/pickup`,driver,'POST');const code=await api(`/orders/${order.id}/delivery-code`,ids.customer,'POST');assert.equal((await api(`/driver/orders/${order.id}/deliver`,driver,'POST',{code:code.data.code})).status,200);
     const pi=`pi_partial_${order.id}`;await db.update(paymentsTable).set({provider:'stripe_test',providerPaymentId:pi}).where(eq(paymentsTable.orderId,order.id));
     process.env.PAYMENT_PROVIDER='stripe_test';process.env.STRIPE_SECRET_KEY='sk_test_fixture';
@@ -4792,7 +4861,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     }finally{process.env.PAYMENT_PROVIDER='sandbox';delete process.env.STRIPE_SECRET_KEY;await api('/driver/availability',driver,'PUT',{available:false});}
   });
   await t.test("concurrent partial refunds reserve the cumulative budget and retain unknown provider outcomes",async()=>{
-    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Refund budget fixture',role:'driver',driverApproved:true});await api('/driver/availability',driver,'PUT',{available:true});
+    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Refund budget fixture',role:'driver',driverApproved:true});await goOnline(driver);
     const order=await create();await ready(order.id);await api(`/driver/orders/${order.id}/claim`,driver,'POST');await api(`/driver/orders/${order.id}/pickup`,driver,'POST');const code=await api(`/orders/${order.id}/delivery-code`,ids.customer,'POST');await api(`/driver/orders/${order.id}/deliver`,driver,'POST',{code:code.data.code});
     await db.update(paymentsTable).set({provider:'stripe_test',providerPaymentId:`pi_budget_${order.id}`}).where(eq(paymentsTable.orderId,order.id));process.env.PAYMENT_PROVIDER='stripe_test';process.env.STRIPE_SECRET_KEY='sk_test_fixture';
     const path=`/admin/orders/${order.id}/partial-refunds`,requests=[0,1].map(()=>({id:randomUUID(),amountCents:order.totalCents-1,fundingPolicy:'platform_goodwill_v1',reason:'Concurrent credit budget verification'}));
@@ -4812,7 +4881,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
   });
 
   await t.test("signed disputes hold outgoing funds; provider reconciliation fences stale reads and releases only verified recovery",async()=>{
-    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Dispute fixture driver',role:'driver',driverApproved:true});await api('/driver/availability',driver,'PUT',{available:true});
+    const driver=randomUUID();await db.insert(profilesTable).values({id:driver,clerkUserId:driver,displayName:'Dispute fixture driver',role:'driver',driverApproved:true});await goOnline(driver);
     const order=await create();await ready(order.id);await api(`/driver/orders/${order.id}/claim`,driver,'POST');await api(`/driver/orders/${order.id}/pickup`,driver,'POST');const code=await api(`/orders/${order.id}/delivery-code`,ids.customer,'POST');await api(`/driver/orders/${order.id}/deliver`,driver,'POST',{code:code.data.code});
     const pi=`pi_dispute_${order.id}`,dp=`dp_${order.id}`,holdId=`dispute:${dp}`;await db.update(paymentsTable).set({provider:'stripe_test',providerPaymentId:pi}).where(eq(paymentsTable.orderId,order.id));
     process.env.PAYMENT_PROVIDER='stripe_test';process.env.STRIPE_SECRET_KEY='sk_test_fixture';process.env.STRIPE_WEBHOOK_SECRET='whsec_fixture';
@@ -4945,7 +5014,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.insert(profilesTable).values({
       id: courier, clerkUserId: courier, displayName: "Reconciled delivery fixture", role: "driver", driverApproved: true,
     });
-    assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+    assert.equal((await goOnline(courier)).status, 200);
     const assignment = await api(`/admin/orders/${order.id}/assignment`, ids.admin, "POST", {
       driverProfileId: courier, expectedDriverProfileId: null, expectedAssignedAt: null,
       reason: "Assign the local reconciliation fixture",
@@ -5155,7 +5224,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const order = await create(); await ready(order.id);
       try {
         Date.now = process.env.TEST_DATABASE_URL ? () => realNow() + offset : realNow;
-        assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+        assert.equal((await goOnline(courier)).status, 200);
         assert.equal((await api(`/driver/orders/${order.id}/claim`, courier, "POST")).status, 201);
         assert.equal((await api(`/driver/orders/${order.id}/arrive`, courier, "POST")).status, 200);
         assert.equal((await api(`/driver/orders/${order.id}/pickup`, courier, "POST")).status, 200);
@@ -5199,9 +5268,10 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
         Date.now = process.env.TEST_DATABASE_URL ? () => realNow() + offset : realNow;
         assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
         assert.equal((await api("/driver/availability", courier)).data.online, true);
-        assert.ok((await api("/driver/offers", courier)).data.some((o: any) => o.orderId === order.id));
+        assert.equal((await api("/driver/offers", courier)).status, 409);
         assert.equal((await api("/driver/heartbeat", courier, "POST")).status, 200);
         assert.equal((await api("/driver/location", courier, "POST", { latitude: 35.87, longitude: -84.68, accuracyMeters: 5, observedAt: new Date(realNow()).toISOString() })).status, 200);
+        assert.ok((await api("/driver/offers", courier)).data.some((o: any) => o.orderId === order.id));
         const declined = await api(declinePath, courier, "POST", {});
         assert.equal(declined.status, 200);
         assert.ok(Math.abs(Date.parse(declined.data.expiresAt) - realNow() - 15 * 60000) < 30000);
@@ -5222,7 +5292,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
           const dispatch = await api("/admin/dispatch", ids.admin);
           assert.equal(dispatch.data.drivers.find((d: any) => d.profileId === courier).online, false);
         }
-        assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+        assert.equal((await goOnline(courier)).status, 200);
         assert.equal((await api("/driver/availability", courier)).data.online, true);
       }
     } finally {
@@ -5236,7 +5306,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const order=await create();await ready(order.id);const path=`/driver/orders/${order.id}/decline-offer`;
     assert.equal((await api(path,ids.customer,'POST',{})).status,403);
     assert.equal((await api(path,couriers[0],'POST',{})).status,409);
-    for(const courier of couriers)assert.equal((await api('/driver/availability',courier,'PUT',{available:true})).status,200);
+    for(const courier of couriers)assert.equal((await goOnline(courier)).status,200);
     const replies=await Promise.all([api(path,couriers[0],'POST',{}),api(path,couriers[0],'POST',{})]);
     assert.ok(replies.every(reply=>reply.status===200));assert.equal(replies[0].data.declineId,replies[1].data.declineId);
     assert.equal((await api('/driver/offers',couriers[0])).data.some((offer:any)=>offer.orderId===order.id),false);
@@ -5270,7 +5340,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const drivers=[randomUUID(),randomUUID()];
     for(let i=0;i<drivers.length;i++){
       await db.insert(profilesTable).values({id:drivers[i],clerkUserId:drivers[i],displayName:`Tracking courier ${i+1}`,role:'driver',driverApproved:true});
-      assert.equal((await api('/driver/availability',drivers[i],'PUT',{available:true})).status,200);
+      assert.equal((await goOnline(drivers[i])).status,200);
     }
     const order = await create();
     assert.ok(order.deliveryAddress.street1);
@@ -5447,12 +5517,12 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await api('/admin/profiles',null)).status,401);
       assert.equal((await api('/profiles/me',otherClerk,'POST',{displayName:'Fake client owner',role:'admin',ownerDriverAccess:true,clerkUserId:ownerClerk})).status,400);
       const ordinary=await api('/profiles/me',otherClerk,'POST',{displayName:'Ordinary member',role:'customer',driverApproved:true,isOwner:true,clerkUserId:ownerClerk});assert.equal(ordinary.status,201);assert.equal(ordinary.data.role,'customer');
-      assert.equal((await api('/admin/profiles',otherClerk)).status,403);assert.equal((await api('/driver/availability',otherClerk,'PUT',{available:true})).status,403);
+      assert.equal((await api('/admin/profiles',otherClerk)).status,403);assert.equal((await goOnline(otherClerk)).status,403);
       const created=await api('/profiles/me',ownerClerk,'POST',{displayName:'Configured owner fixture',role:'customer'});assert.equal(created.status,201);assert.equal(created.data.role,'admin');ownerId=created.data.id;
       assert.equal((await api('/admin/profiles',ownerClerk)).status,200);
       let access=await api('/driver/availability',ownerClerk);assert.equal(access.data.ownerDriverAccess,true);assert.equal(access.data.approved,true);
       assert.equal((await api('/driver/application',ownerClerk)).data,null);
-      assert.equal((await api('/driver/availability',ownerClerk,'PUT',{available:true})).status,200);
+      assert.equal((await api("/driver/availability", ownerClerk, "PUT", { available: true })).status,200);
       assert.equal((await api('/driver/heartbeat',ownerClerk,'POST')).status,200);
       assert.equal((await api('/driver/location',ownerClerk,'POST',{latitude:35.8,longitude:-84.7,accuracyMeters:8,observedAt:new Date()})).status,200);
       const order=await create();await ready(order.id);
@@ -5470,8 +5540,8 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const submitted=await api('/driver/application',ownerClerk,'PUT',application);assert.equal(submitted.status,200);assert.equal(submitted.data.status,'pending');assert.equal(submitted.data.reviewedBy,null);
       assert.equal((await api('/driver/availability',ownerClerk)).data.approved,true);
       await db.update(driverApplicationsTable).set({licenseExpiresOn:'2020-01-01'}).where(eq(driverApplicationsTable.profileId,ownerId));
-      assert.equal((await api('/driver/availability',ownerClerk)).data.approved,false);assert.equal((await api('/driver/availability',ownerClerk,'PUT',{available:true})).status,403);
-      await api('/driver/application',ownerClerk,'PUT',application);assert.equal((await api('/driver/availability',ownerClerk,'PUT',{available:true})).status,200);
+      assert.equal((await api('/driver/availability',ownerClerk)).data.approved,false);assert.equal((await goOnline(ownerClerk)).status,403);
+      await api('/driver/application',ownerClerk,'PUT',application);assert.equal((await goOnline(ownerClerk)).status,200);
       const [stored]=await db.select().from(profilesTable).where(eq(profilesTable.id,ownerId));assert.equal(stored.driverApproved,false);assert.equal(stored.role,'admin');
       const adminQueue=(await api('/admin/drivers',ownerClerk)).data.find((d:any)=>d.id===ownerId);assert.equal(adminQueue.ownerDriverAccess,true);
       const ownerDriverIds=process.env.ROCOEATS_OWNER_DRIVER_CLERK_USER_IDS;process.env.ROCOEATS_OWNER_DRIVER_CLERK_USER_IDS=ids.admin;
@@ -5596,7 +5666,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await api("/orders", ids.customer, "POST", {
         ...cart, expectedTotalCents: quote.data.totalCents,
       }, randomUUID())).status, 503);
-      assert.equal((await api("/driver/availability", ids.driver, "PUT", { available: true })).status, 200);
+      assert.equal((await goOnline(ids.driver)).status, 200);
       const driver = (await api("/driver/availability", ids.driver)).data;
       assert.equal(driver.approved, true);
       assert.equal(driver.online, true);
@@ -5608,7 +5678,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       try {
         assert.equal((await api("/session/access", ids.driver)).data.stagingAdmitted, false);
         assert.equal((await api("/driver/availability", ids.driver)).status, 403);
-        assert.equal((await api("/driver/availability", ids.driver, "PUT", { available: true })).status, 403);
+        assert.equal((await goOnline(ids.driver)).status, 403);
       } finally {
         process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS = invitations;
       }
@@ -6034,7 +6104,7 @@ test("completed handoff retries remain successful after refund", async () => {
   });
   const order = await create();
   await ready(order.id);
-  assert.equal((await api("/driver/availability", courier, "PUT", { available: true })).status, 200);
+  assert.equal((await goOnline(courier)).status, 200);
   const driverPath = `/driver/orders/${order.id}`;
   assert.equal((await api(`${driverPath}/claim`, courier, "POST")).status, 201);
   const readDriverDelivery = async () => {

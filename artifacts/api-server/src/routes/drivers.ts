@@ -10,6 +10,7 @@ import { hasDriverAccess } from "../lib/owner-access";
 import { notifyOrder, createEarnings, audit } from "../lib/commerce";
 import { driverDispatchState } from "./dispatch";
 import { databaseNow } from "../lib/database-clock";
+import { requireFreshDutyFix } from "../lib/duty-location";
 import { presenceIsFresh } from "../lib/driver-presence";
 import { requireLockedDriverAccess } from "../lib/driver-access";
 import { and, eq, isNull, isNotNull, desc, inArray, gt, sql } from "drizzle-orm";
@@ -138,6 +139,8 @@ router.get("/driver/offers", requireAuth, async (req, res): Promise<void> => {
     res.json([]);
     return;
   }
+  if (!state.readyForOffers)
+    throw new CommerceError(409, "A fresh, server-accepted GPS position is required for new deliveries");
   const offers = await db
     .select({
       orderId: ordersTable.id,
@@ -265,8 +268,6 @@ router.post(
         .from(driverPresenceTable)
         .where(eq(driverPresenceTable.profileId, profile.id))
         .limit(1);
-      if (!presenceIsFresh(presence, await databaseNow(tx)))
-        throw new CommerceError(409, "Go online before claiming a delivery");
       const [active] = await tx
         .select()
         .from(deliveriesTable)
@@ -292,6 +293,10 @@ router.post(
         .where(eq(ordersTable.id, orderId))
         .for("update");
 
+      const now = await databaseNow(tx);
+      if (!presenceIsFresh(presence, now))
+        throw new CommerceError(409, "Go online before claiming a delivery");
+      await requireFreshDutyFix(tx, profile.id, now);
       const [order] = await tx
         .select({ id: ordersTable.id })
         .from(ordersTable)

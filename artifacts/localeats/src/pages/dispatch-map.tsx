@@ -3,6 +3,7 @@ export type DispatchDriver = {
   profileId: string;
   displayName: string;
   online: boolean;
+  readyForOffers?: boolean;
   approved: boolean;
   status: string;
   activeOrderId: string | null;

@@ -4,13 +4,17 @@ const emptyEvidence: Readonly<DutyEvidence> = Object.freeze({});
 // new app process requires an explicit reconnect instead of silently restarting GPS.
 export function createDutyIntentStore() {
   const evidence = new Map<string, Readonly<DutyEvidence>>();
+  const sessions = new Map<string, string>();
   const statuses = new Map<string, string>();
   const values = new Map<string, boolean>(),
     listeners = new Set<() => void>();
   return {
     get: (userId: string | null) =>
       userId ? (values.get(userId) ?? false) : false,
-    set: (userId: string, online: boolean) => {
+    session: (userId: string | null) => userId ? sessions.get(userId) : undefined,
+    set: (userId: string, online: boolean, sessionId?: string) => {
+      if (online && sessionId) sessions.set(userId, sessionId);
+      else sessions.delete(userId);
       values.set(userId, online);
       listeners.forEach((l) => l());
     },
@@ -29,6 +33,7 @@ export function createDutyIntentStore() {
     clear: () => {
       evidence.clear();
       statuses.clear();
+      sessions.clear();
       values.clear();
       listeners.forEach((l) => l());
     },

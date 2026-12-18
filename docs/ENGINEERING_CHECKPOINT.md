@@ -1,3 +1,29 @@
+# Driver foreground GPS and dispatch eligibility
+
+On hosted `792a9cd`, the owner submitted and approved the independent driver
+and opened the delivery workspace. Android Chrome reported a permission
+problem despite enabled settings, the connection dropped after leaving the
+screen, and dispatch showed offer readiness before a GPS fix. The previous
+foreground watcher mislabeled startup errors, and the server used heartbeat
+alone for availability. The page suspends its foreground watcher and heartbeat
+when hidden. The server lease is 90 seconds from the last accepted heartbeat,
+so the owner-reported 30 seconds is not a measured lease duration.
+
+Go online now requests a fresh position first. The API separates the connection
+lease from GPS-based eligibility and enforces fresh accepted GPS at the offer,
+claim, and assignment boundaries. It reports stale or missing GPS on active
+assignments while preserving custody and handoff controls. Going offline stops
+the device watch and clears stored duty and delivery positions. An additive
+migration stores a foreground session ID. An open, consenting tab can recover
+an expired lease using a new accepted fix in that same session. Explicit offline,
+approval revocation, a replacement session, and reload fence recovery. Recovery
+requires updates to resume within 15 minutes of the last accepted heartbeat. Background
+sharing remains a separately enabled feature of the dedicated Driver app.
+
+Use the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for Android Chrome and signed-device testing. Browser and native automation
+use simulated location and lifecycle inputs. No hosted changes were made.
+
 # December 18 — Hosted driver review and dispatch access
 
 The owner confirmed on `5e9633e` that the independent driver's application

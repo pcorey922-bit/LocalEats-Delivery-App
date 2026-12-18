@@ -1,7 +1,8 @@
+import { eq, sql } from "drizzle-orm";
 // Bundled only by the local browser runner, with disposable DB and Clerk adapters.
 // Never imported by production entrypoints or exposed as a deployed fixture.
 import app from '../src/app';
-import { db, engine, profilesTable, restaurantsTable, restaurantHoursTable, menuCategoriesTable, menuItemsTable, platformSettingsTable, notificationsTable } from './database';
+import { db, engine, profilesTable, driverPresenceTable, driverDutyLocationsTable, restaurantsTable, restaurantHoursTable, menuCategoriesTable, menuItemsTable, platformSettingsTable, notificationsTable } from './database';
 import { testPricing } from '../src/lib/testing/pricing';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -67,4 +68,14 @@ export async function start(root: string) {
 export async function seedInbox(role:'admin'|'driver'|'customer',title:string) {
   if(process.env.NODE_ENV!=='test'||process.env.PAYMENT_PROVIDER!=='sandbox'||process.env.TEST_DATABASE_URL||process.env.DATABASE_URL)throw Error('Local inbox fixture only');
   await db.insert(notificationsTable).values({profileId:ids[role],eventKey:crypto.randomUUID(),title,body:'Local notification integration fixture'});
+}
+
+// The foreground recovery regression can expire a fixture lease without touching hosted state.
+export async function expireDriverConnection(profileId: string) {
+  if (process.env.NODE_ENV !== "test" || process.env.PAYMENT_PROVIDER !== "sandbox" || process.env.TEST_DATABASE_URL)
+    throw new Error("Disposable browser fixture only");
+  await db.update(driverPresenceTable).set({ heartbeatAt: sql`clock_timestamp() - interval '100 seconds'` })
+    .where(eq(driverPresenceTable.profileId, profileId));
+  await db.update(driverDutyLocationsTable).set({ observedAt: sql`clock_timestamp() - interval '3 minutes'` })
+    .where(eq(driverDutyLocationsTable.profileId, profileId));
 }

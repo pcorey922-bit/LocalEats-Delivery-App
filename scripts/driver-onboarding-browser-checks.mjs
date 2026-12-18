@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
+export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDriverConnection }) {
   const request = (path, method = 'GET', body, subject = ids.applicant) => fetch(origin + '/api' + path, {
     method,
     headers: { 'x-test-user': subject, 'content-type': 'application/json' },
@@ -201,8 +201,52 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
   await page.getByRole('heading', { name: 'My deliveries' }).waitFor();
   assert.deepEqual(await api('applicant', '/driver/deliveries'), []);
   assert.equal((await request('/driver/offers')).status, 409);
+  await page.clock.setSystemTime(Date.now());
+  for (const [code, message] of [
+    [1, /Location permission was denied/],
+    [2, /GPS location is unavailable/],
+    [3, /GPS timed out/],
+  ]) {
+    await page.evaluate(value => { window.qaLocationFailure = value; }, code);
+    await page.getByRole('button', { name: 'Go online', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: message }).waitFor();
+    assert.equal((await api('applicant', '/driver/availability')).available, false);
+  }
+  await page.evaluate(() => { window.qaLocationFailure = null; window.qaLocationAge = 180000; });
+  await page.getByRole('button', { name: 'Go online', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: /stale or invalid GPS position/ }).waitFor();
+  assert.equal((await api('applicant', '/driver/availability')).available, false);
+  await page.evaluate(() => { window.qaLocationAge = 0; });
   await page.getByRole('button', { name: 'Go online', exact: true }).click();
   await page.getByText('No paid deliveries available right now.', { exact: true }).waitFor();
+  const setHidden = hidden => page.evaluate(hidden => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  const watchStarts = await page.evaluate(() => window.qaForegroundWatchStarts || 0);
+  await setHidden(true);
+  await page.getByText(/Foreground GPS sharing is paused/).waitFor();
+  await expireDriverConnection(saved.profileId);
+  assert.equal((await api('applicant', '/driver/availability')).readyForOffers, false);
+  assert.equal((await request('/driver/offers')).status, 409);
+  const gpsPath = '**/api/driver/location';
+  await page.route(gpsPath, route => route.abort());
+  await setHidden(false);
+  await page.waitForFunction(count => window.qaForegroundWatchStarts > count, watchStarts);
+  const emitFix = () => page.evaluate(() => window.qaEmitForegroundFix({
+    timestamp: Date.now(), coords: { latitude: 35.86, longitude: -84.67, accuracy: 9 },
+  }));
+  await emitFix();
+  await page.getByText(/The location upload could not be confirmed/).waitFor();
+  assert.equal((await api('applicant', '/driver/availability')).readyForOffers, false);
+  await page.unroute(gpsPath);
+  await page.clock.fastForward(16000);
+  await emitFix();
+  await page.getByText('Online — ready for offers', { exact: true }).waitFor();
+  assert.equal((await api('applicant', '/driver/availability')).readyForOffers, true);
+  await page.clock.setSystemTime(Date.now());
+
   const declinedPath = '**/api/driver/offers?declined=true';
   await page.route(declinedPath, route => route.fulfill({ json: [{
     orderId: 'declined-fixture', restaurantName: 'Stale offer fixture', declineId: 'fixture',

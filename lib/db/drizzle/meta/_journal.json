@@ -211,6 +211,13 @@
       "when": 1794898800000,
       "tag": "0029_notification_app_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797570000000,
+      "tag": "0030_driver_foreground_session",
+      "breakpoints": true
     }
   ]
 }

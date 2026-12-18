@@ -60,7 +60,7 @@ try {
           cancelAuthRequest:async()=>{},signOut:async()=>{sessionStorage.setItem('qa-native-signed-out','1');return{isLoaded:true,isSignedIn:false}}
         }:originalRegister(name,implementations);` }; });
       b.onResolve({filter:/^@capacitor\/geolocation$/},()=>({path:'geolocation',namespace:'native-fixture-geolocation'}));
-      b.onLoad({filter:/.*/,namespace:'native-fixture-geolocation'},()=>({loader:'js',contents:`export const Geolocation={watchPosition:async(options,callback)=>{window.qaEmitForegroundFix=position=>callback(position);return 'qa-foreground-watch';},clearWatch:async()=>{window.qaClearedForegroundWatch=(window.qaClearedForegroundWatch||0)+1}};`}));
+      b.onLoad({filter:/.*/,namespace:'native-fixture-geolocation'},()=>({loader:'js',contents:`export const Geolocation={getCurrentPosition:async()=>{if(window.qaLocationFailure)throw {code:window.qaLocationFailure};return {timestamp:Date.now()-(window.qaLocationAge||0),coords:{latitude:35.86,longitude:-84.67,accuracy:9}}},watchPosition:async(options,callback)=>{window.qaForegroundWatchStarts=(window.qaForegroundWatchStarts||0)+1;window.qaEmitForegroundFix=position=>callback(position);return 'qa-foreground-watch';},clearWatch:async()=>{window.qaClearedForegroundWatch=(window.qaClearedForegroundWatch||0)+1}};`}));
       b.onResolve({filter:/^@capacitor\/browser$/},()=>({path:'browser',namespace:'native-fixture-browser'}));
       b.onLoad({filter:/.*/,namespace:'native-fixture-browser'},()=>({loader:'js',contents:`export const Browser={open:async({url})=>{window.qaOpenedNativeBrowser=url},close:async()=>{}};`}));
       b.onResolve({ filter: /^@capacitor\/app$/ }, () => ({ path: 'app', namespace: 'native-fixture-app' }));
@@ -103,6 +103,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
   async function actor(role, options = {}) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...options });
+    await context.grantPermissions(['geolocation'], { origin });
     await context.addInitScript(id => { window.qaUserId = sessionStorage.getItem('qa-user') || id; window.qaAuthReady = sessionStorage.getItem('qa-pending') !== '1'; }, ids[role] || null);
     await context.route('**/api/**', async route => {
       try {
@@ -125,7 +126,7 @@ try {
     process.env.ROCOEATS_PRIVATE_STAGING = 'true';
     process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS = ids.applicant;
     try {
-      await verifyDriverOnboarding({ actor, api, origin, ids });
+      await verifyDriverOnboarding({ actor, api, origin, ids, expireDriverConnection: fixture.expireDriverConnection });
     } finally {
       delete process.env.ROCOEATS_PRIVATE_STAGING;
       delete process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS;
@@ -317,7 +318,6 @@ try {
   await dispatchAddresses.first().waitFor();
   const mapPanel = dispatchPanel.getByRole('region', { name: 'On-duty driver map' });
   const offlineNotice = mapPanel.getByText('No on-duty locations are currently available.', { exact: true });
-  await offlineNotice.waitFor();
   const mapScript = 'https://maps.googleapis.com/maps/api/js?**';
   await admin.route(mapScript, route => route.fulfill({ contentType: 'application/javascript', body: `
     window.google = { maps: { importLibrary: async library => ({

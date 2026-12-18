@@ -21,7 +21,7 @@ const modules = {
   '@capacitor/core': `export const Capacitor={isNativePlatform:()=>true,getPlatform:()=>location.search.includes('ios=true')?'ios':'android'};export const registerPlugin=name=>name==='RoCoEatsNativeClerk'?{getState:async()=>({isLoaded:true,isSignedIn:true,userId:'driver-fixture',sessionId:'sess_native_fixture'}),getToken:async()=>{window.sdkTokenReads=(window.sdkTokenReads||0)+1;return{token:'simulated-native-token'}},signOut:async()=>({isLoaded:true,isSignedIn:false})}:({addWatcher:async(options,callback)=>{window.bgOptions=options;window.emitFix=fix=>callback(fix);window.emitReceipt=value=>callback({dutyReceipt:true,...value});window.emitDutyPulse=sequence=>callback({dutyPulse:true,sequence});window.emitDutyError=code=>callback(undefined,{code});const id='watch-'+(++window.bgStarts);if(window.bgStartDelay)await new Promise(resolve=>{window.finishBgStart=resolve});return id},getNativeDutyState:async()=>{window.nativeStateReads=(window.nativeStateReads||0)+1;return window.nativeDutyState||{active:false}},acknowledgeDuty:async({id,sequence})=>{window.nativeDutyAcks??=[];window.nativeDutyAcks.push({id,sequence});},requestDuty:async request=>{window.dutyNativeRequests=(window.dutyNativeRequests||0)+1;const controller=new AbortController();window.dutyControllers??=new Map();window.dutyControllers.set(request.requestId,controller);try{const r=await window.fetch(new URL(request.url).pathname,{method:request.method,headers:request.headers,body:request.data===undefined?undefined:JSON.stringify(request.data),signal:controller.signal});const data=r.nativeFixtureData;let acknowledged=false;if(request.sequence&&r.status===200&&data?.online===true){window.nativeDutyAcks??=[];window.nativeDutyAcks.push({id:request.id,sequence:request.sequence});acknowledged=true;}return{status:r.status,data,nativeAcknowledged:acknowledged};}finally{window.dutyControllers.delete(request.requestId)}},cancelDutyRequest:async({requestId})=>{window.dutyControllers?.get(requestId)?.abort();},getDutyDiagnostics:async()=>{window.traceReads=(window.traceReads||0)+1;if(window.traceDelay)await new Promise(resolve=>{window.finishTraceRead=resolve});return {schema:1,state:'EXPIRED',active:false,elapsedMs:180000,nativeFixAgeMs:0,token:'DO_NOT_LEAK',events:[{ms:1000,stage:'NATIVE_HTTP_RESULT',kind:'HEARTBEAT',status:200,body:'DO_NOT_LEAK'}],counters:{'NATIVE_HTTP_RESULT.HEARTBEAT':{count:1,lastMs:1000,status:200}},power:{transport:'WIFI',deviceIdle:true,wakeHeld:false,ssid:'DO_NOT_LEAK'}}},recordDutyStage:async event=>{window.traceStages??=[];window.traceStages.push(event.stage)},clearDutyDiagnostics:async()=>{window.traceClears=(window.traceClears||0)+1},removeWatcher:async({id})=>{window.bgRemovals.push(id)}});`,
   '@capacitor/browser': `export const Browser={close:async()=>{},open:async()=>{}};`,
   '@capacitor/app': `const appListeners=new Set();window.setAppActive=isActive=>{for(const callback of appListeners)callback({isActive})};export const App={getInfo:async()=>{if(window.pushInfoDelay)await new Promise(resolve=>{window.finishPushInfo=resolve});return{id:location.search.includes('ios=true')?'com.rocoeats.driver':'com.rocoeats.driver.staging'}},addListener:async(name,callback)=>{if(name==='appStateChange')appListeners.add(callback);return{remove:async()=>{appListeners.delete(callback)}}}};`,
-  '@capacitor/geolocation': `export const Geolocation={watchPosition:async(options,callback)=>{window.emitForegroundFix=fix=>callback(fix);return 'foreground-fixture'},clearWatch:async()=>{window.foregroundRemovals=(window.foregroundRemovals||0)+1}};`,
+  '@capacitor/geolocation': `export const Geolocation={getCurrentPosition:async()=>{if(window.qaLocationFailure)throw {code:window.qaLocationFailure};return {timestamp:Date.now(),coords:{latitude:35.86,longitude:-84.67,accuracy:9}}},watchPosition:async(options,callback)=>{window.emitForegroundFix=fix=>callback(fix);return 'foreground-fixture'},clearWatch:async()=>{window.foregroundRemovals=(window.foregroundRemovals||0)+1}};`,
   '@capacitor/push-notifications': `const listeners={};export const PushNotifications={createChannel:async channel=>{if(window.pushChannelDelay)await new Promise(resolve=>{window.finishPushChannel=resolve});if(!window.bgPermission)throw Error('Channel before consent');window.pushChannel=channel;},checkPermissions:async()=>{if(window.pushPermissionReadDelay)await new Promise(resolve=>{window.finishPushPermissionRead=resolve});return{receive:window.bgPermission?'granted':'denied'}},requestPermissions:async()=>{window.pushPermissionRequests=(window.pushPermissionRequests||0)+1;if(window.pushPermissionDelay)await new Promise(resolve=>{window.finishPushPermission=resolve});return{receive:window.bgPermission?'granted':'denied'}},addListener:async(name,callback)=>{if(name==='registration'&&window.pushListenerDelay)await new Promise(resolve=>{window.finishPushListener=resolve});listeners[name]=callback;window.pushListenersFinished=(window.pushListenersFinished||0)+1;return{remove:async()=>{if(listeners[name]===callback)delete listeners[name]}}},register:async()=>{window.pushRegisterCalls=(window.pushRegisterCalls||0)+1;listeners.registration({value:location.search.includes('ios=true')?'a'.repeat(64):'mock_push_token_not_real_123456'})},unregister:async()=>{window.pushUnregisterCalls=(window.pushUnregisterCalls||0)+1;if(window.pushNativeRemoveDelay)await new Promise(resolve=>{window.finishPushNativeRemove=resolve})}};`,
 };
 await build({ entryPoints: [path.join(root, 'artifacts/localeats/tests/background-browser.tsx')], outfile: path.join(target, 'app.js'), bundle: true, format: 'esm', platform: 'browser', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env.VITE_NATIVE_DRIVER_AUTH': JSON.stringify(nativeOwned?'true':'false'), 'import.meta.env.VITE_APP_AUDIENCE': '"driver"', 'import.meta.env.VITE_API_ORIGIN': '"https://localeats-delivery-app.onrender.com"' }, plugins: [{ name: 'native-fixture', setup(b) { b.onResolve({ filter: /^(@capacitor\/(core|app|browser|geolocation|push-notifications)|@clerk\/react)$/ }, args => ({ path: args.path, namespace: 'qa-native' })); b.onLoad({ filter: /.*/, namespace: 'qa-native' }, args => ({ contents: modules[args.path], loader: 'js', resolveDir: path.join(root,'artifacts/localeats') })); } }] });
@@ -74,7 +74,7 @@ try {
   assert.equal(await reconnect.evaluate(()=>window.pushPermissionRequests||0),0);
   await reconnect.evaluate(()=>{window.dutyReconnectFails=true;});
   await reconnect.getByRole('button',{name:'Reconnect on this device',exact:true}).click();
-  await reconnect.getByRole('alert').filter({hasText:'Reconnect rejected by server'}).waitFor();
+  await reconnect.getByRole('alert').filter({hasText:'The server rejected the availability change'}).waitFor();
   assert.equal(await reconnect.getByRole('checkbox').count(),0);
   await reconnect.evaluate(()=>{window.dutyReconnectFails=false;});
   await reconnect.getByRole('button',{name:'Reconnect on this device',exact:true}).click();
@@ -213,7 +213,7 @@ try {
 
   await gps.evaluate(()=>{window.dutyPostDelay=true;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
   await gps.waitForFunction(()=>typeof window.finishDutyPost==='function');await gps.clock.fastForward(16000);
-  await gps.getByText('Location upload failed. Retrying on the next GPS update.',{exact:true}).waitFor({timeout:3000});
+  await gps.getByText('The location upload could not be confirmed. Check your connection. RoCoEats will retry while this screen is open.',{exact:true}).waitFor({timeout:3000});
   assert.equal(await gps.evaluate(()=>window.dutyPostAborted),true);
   await gps.evaluate(()=>{window.dutyPostDelay=false;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
   await gps.getByText('Last successful upload',{exact:false}).waitFor();
@@ -222,7 +222,7 @@ try {
   assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Late abandoned GPS result must not be forwarded to an order');
   await gps.clock.fastForward(16000);
   await gps.evaluate(()=>{window.dutyMalformed=true;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
-  await gps.getByText('Location upload failed. Retrying on the next GPS update.',{exact:true}).waitFor();
+  await gps.getByText('The server returned an invalid acknowledgement for this location update.',{exact:true}).waitFor();
   assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Malformed acknowledgement cannot report success or forward a position');
 
   const lastUploadTime = /Last successful upload .+?\. /;
@@ -237,7 +237,7 @@ try {
   };
   for (const [accepted, message, count] of [
     [false, 'Delivery tracking is waiting for a newer GPS fix.', 2],
-    ['true', 'Location upload failed. Retrying on the next GPS update.', 3],
+    ['true', 'Delivery GPS: The server returned an invalid acknowledgement for this location update.', 3],
   ]) {
     await emitOrderFix(accepted);
     await gps.getByText(message, { exact: true }).waitFor({ timeout: 3000 });
@@ -246,7 +246,7 @@ try {
   }
   await emitOrderFix(true);
   await gps.getByText(lastUploadTime).waitFor({ timeout: 3000 });
-  await gps.getByText('Location upload failed. Retrying on the next GPS update.', { exact: true }).waitFor({ state: 'hidden', timeout: 3000 });
+  await gps.getByText('Delivery GPS: The server returned an invalid acknowledgement for this location update.', { exact: true }).waitFor({ state: 'hidden', timeout: 3000 });
   assert.equal(await gps.evaluate(() => window.dutyOrderUploads), 4);
   assert.notEqual((await gps.getByText(lastUploadTime).textContent()).match(lastUploadTime)?.[0], lastUpload.match(lastUploadTime)?.[0]);
   await gps.close();

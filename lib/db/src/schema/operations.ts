@@ -62,6 +62,7 @@ export const driverPresenceTable = pgTable("driver_presence", {
     .primaryKey()
     .references(() => profilesTable.id),
   available: boolean("available").notNull().default(false),
+  dutySessionId: uuid("duty_session_id"),
   heartbeatAt: timestamp("heartbeat_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

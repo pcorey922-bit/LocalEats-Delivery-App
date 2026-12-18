@@ -303,7 +303,8 @@ export function DriverPage({ principal }: { principal: string }) {
   const client = useQueryClient();
   const enabled = ['driver','admin'].includes(profile.data?.role??'');
   const access = useDriverAvailability(enabled && isLoaded);
-  const approved = enabled && !!isLoaded && !profile.isError && access.isSuccess && access.data.approved;
+  const approved = enabled && !!isLoaded && !profile.isError && !!access.data?.approved &&
+    ![401, 403, 404].includes(accountStatus(access.error) ?? 0);
   const offers = useQuery({ queryKey: ['driver-offers', userId], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/offers', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled: approved, refetchInterval: 15000 });
   const deliveries = useQuery({ queryKey: ['driver-deliveries', userId], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/deliveries', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled: approved, refetchInterval: 15000 });
   const refreshDelivery = () => Promise.all([
@@ -337,7 +338,7 @@ export function DriverPage({ principal }: { principal: string }) {
 
     {d.status==='assigned'&&(d.arrivedAt?<p role="status">Arrival reported at {new Date(d.arrivedAt).toLocaleTimeString()}</p>:<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'arrive'})}>I’m at the restaurant</button>)}
     {d.status==='assigned'&&<button className="roco-button" disabled={update.isPending} onClick={()=>{if(window.confirm('Release this delivery before pickup?'))update.mutate({orderId:d.orderId,action:'release'});}}>Release delivery</button>}
-    {!offer&&['assigned','picked_up'].includes(d.status)&&<DriverLocationControl orderId={d.orderId}/>}
+    {!offer&&['assigned','picked_up'].includes(d.status)&&<DriverLocationControl orderId={d.orderId} available={access.data?.available === true}/>}
     {offer&&<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'decline-offer'})}>Decline for 15 min</button>}
     {(offer || (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup')) && <button className="roco-button primary" disabled={update.isPending} onClick={() => update.mutate({ orderId: d.orderId, action: offer ? 'claim' : d.status === 'assigned' ? 'pickup' : 'deliver' })}>{offer ? 'Claim delivery' : d.status === 'assigned' ? 'Confirm pickup' : 'Confirm delivered'}</button>}
     </article>;
@@ -349,12 +350,18 @@ export function DriverPage({ principal }: { principal: string }) {
     {profile.isError ? <LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/> : <>
       <SupportDesk/><DriverAvailability/>
       {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}
-      {access.isPending ? <Loading label="Checking delivery eligibility"/> : access.isSuccess && (approved ? <>
+      {access.isPending ? <Loading label="Checking delivery eligibility"/> : (access.isSuccess || approved) && (approved ? <>
         <h2>My deliveries</h2>
         {deliveries.isPending ? <Loading/> : deliveries.isError ? <LoadError retry={() => void deliveries.refetch()} message={accountReadMessage(deliveries.error)}/> : <div className="roco-list">{deliveries.data?.length ? deliveries.data.map(d => card(d, false)) : <p>No assigned deliveries.</p>}</div>}
         <h2>Available offers</h2>
-        {offers.isPending ? <Loading/> : offers.isError ? (accountStatus(offers.error) === 409 ? <p className="roco-notice" role="status">Go online or reconnect on this device to receive delivery offers.</p> : <LoadError retry={() => void offers.refetch()} message={accountReadMessage(offers.error)}/>) : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}
-        <DeclinedOffers/>
+        {access.data?.readyForOffers !== true || accountStatus(offers.error) === 409
+          ? <p className="roco-notice" role="status">{access.data?.activeOrderId
+            ? "Finish or release your active delivery before taking another."
+            : "New offers require an active connection and a fresh GPS position accepted by dispatch."}</p>
+          : offers.isPending ? <Loading/> : offers.isError
+            ? <LoadError retry={() => void offers.refetch()} message={accountReadMessage(offers.error)}/>
+            : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}
+        {access.data?.readyForOffers === true && <DeclinedOffers/>}
       </> : <p className="roco-notice" role="status">Deliveries and offers become available after your driver application is approved and your license is current.</p>)}
     </>}
   </main></Shell>;

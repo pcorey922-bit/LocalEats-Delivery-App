@@ -3,6 +3,8 @@ export type DriverAvailabilityState = {
   ownerDriverAccess?: boolean;
   available: boolean;
   online: boolean;
+  readyForOffers?: boolean;
+  gpsStatus?: "missing" | "stale" | "fresh";
   activeOrderId: string | null;
 };
 export class DriverAvailabilityResponseError extends Error {
@@ -16,5 +18,8 @@ export function driverAvailabilityResponse(value: unknown): DriverAvailabilitySt
   if (['approved', 'available', 'online'].some(key => typeof state[key] !== 'boolean') ||
       !(state.activeOrderId === null || typeof state.activeOrderId === 'string' && state.activeOrderId.length > 0) ||
       state.ownerDriverAccess !== undefined && typeof state.ownerDriverAccess !== 'boolean') throw new DriverAvailabilityResponseError();
+  if ((state.readyForOffers !== undefined && typeof state.readyForOffers !== "boolean") ||
+      (state.gpsStatus !== undefined && !["missing", "stale", "fresh"].includes(state.gpsStatus as string)))
+    throw new DriverAvailabilityResponseError();
   return value as DriverAvailabilityState;
 }

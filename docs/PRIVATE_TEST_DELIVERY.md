@@ -526,6 +526,16 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    Driver access and no owner match or administrator access. Confirm explicit
    online and offline actions work. Use step 5 for assignment, customer
    address, tracking and handoff in a separately approved TEST delivery.
+   **Foreground GPS acceptance.** Reuse the already-approved independent driver
+   on the owner-authorized release. In Android Chrome, choose **Go online**.
+   Allow site location if prompted. Confirm **Online — ready for offers** appears
+   only after the first accepted position and verify fresh GPS in Dispatch.
+   Switch apps or lock the phone long enough for the 90-second connection lease
+   to expire, then return to the same tab. Confirm that a fresh accepted fix
+   restores eligibility without a new click. Choose **Go offline**, switch away
+   and return, then confirm the position clears and the tab stays offline.
+   Repeat the separately consented background checks below in the installed
+   Driver app. Browser location tracking depends on a visible page.
 2. **Physical apps and Maps.** Use the approved signed apps and existing tester
    identities. iOS requires the owner's existing Apple team and device
    provisioning. In each open OS and audience scope, verify system-browser

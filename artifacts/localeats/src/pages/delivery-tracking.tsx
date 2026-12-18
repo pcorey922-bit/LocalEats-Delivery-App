@@ -1,4 +1,6 @@
+import { nativeStep } from "../lib/native-startup";
 import { NativeDutyDiagnostics } from './native-duty-diagnostics';
+import { type DriverAvailabilityState } from "../lib/driver-availability";
 import { useDriverAvailability } from '../hooks/use-driver-availability';
 import { Capacitor } from '@capacitor/core';
 import { useAppForeground } from "../hooks/use-app-foreground";
@@ -8,6 +10,7 @@ import { NavigationActions } from "./navigation-actions";
 import type { NavigationAddress } from "../lib/navigation";
 import { useAuth } from "../lib/auth";
 import { accountStatus } from "../lib/account-entry";
+import { deviceLocationFailure, foregroundLocationOptions, locationUploadFailure } from "../lib/location-feedback";
 import { foregroundLocationPayload } from "../lib/foreground-location";
 import {
   DispatchMap,
@@ -26,23 +29,61 @@ export function DriverAvailability() {
   const client = useQueryClient();
   const state = useDriverAvailability();
   const confirmed = state.isSuccess ? state.data : undefined;
-  const canStop = intent && (state.isError || confirmed?.online);
+  const canStop = intent && (state.isError || !!confirmed?.online || !!dutyIntent.session(userId ?? null));
   const [error, setError] = useState("");
+  const availabilityRequest = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => availabilityRequest.current?.abort(), [userId]);
   const update = useMutation({
-    mutationFn: (available: boolean) => {
-      if (!available && userId) dutyIntent.set(userId, false);
-      return customFetch("/api/driver/availability", {
-        method: "PUT",
-        body: JSON.stringify({ available }),
-      });
+    mutationFn: async (available: boolean) => {
+      availabilityRequest.current?.abort();
+      const request = new AbortController();
+      availabilityRequest.current = request;
+      if (!available && userId) {
+        dutyIntent.set(userId, false);
+        await client.cancelQueries({ queryKey: ["driver-availability", userId] });
+        client.setQueryData<DriverAvailabilityState>(["driver-availability", userId], previous => previous &&
+          ({ ...previous, available: false, online: false, readyForOffers: false }));
+      }
+      let position: unknown;
+      if (available) {
+        let fix;
+        try {
+          fix = await nativeStep("LOCATION_REQUEST_TIMEOUT",
+            () => Geolocation.getCurrentPosition(foregroundLocationOptions), request.signal, 20000);
+        } catch (failure) {
+          throw new Error(deviceLocationFailure(failure).message);
+        }
+        const payload = foregroundLocationPayload(fix, Date.now());
+        if (!payload) throw new Error("The device returned a stale or invalid GPS position. Try again for a fresh fix.");
+        position = JSON.parse(payload);
+      }
+      request.signal.throwIfAborted();
+      try {
+        return await customFetch<{ dutySessionId?: string }>("/api/driver/availability", {
+          method: "PUT", signal: request.signal,
+          body: JSON.stringify({ available, position }),
+        });
+      } catch (failure) {
+        const status = accountStatus(failure);
+        const fallback = available
+          ? "Going online could not be confirmed. Check your connection and refresh availability before trying again."
+          : "Going offline could not be confirmed. Location sharing has stopped on this device. Retry going offline.";
+        throw new Error(status && status < 500 && status !== 408 && status !== 429
+          ? "The server rejected the availability change. Check account access and refresh availability."
+          : fallback);
+      }
     },
-    onSuccess: (_data, available) => {
-      if (userId) dutyIntent.set(userId, available);
+    onSuccess: (data, available) => {
+      if (availabilityRequest.current?.signal.aborted) return;
+      if (userId) dutyIntent.set(userId, available, data?.dutySessionId);
       setError("");
       void client.invalidateQueries({ queryKey: ["driver-availability"] });
       void client.invalidateQueries({ queryKey: ["driver-offers"] });
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => {
+      setError(e.message);
+      void client.invalidateQueries({ queryKey: ["driver-availability"] });
+    },
   });
   return (
     <section className="roco-card">
@@ -56,18 +97,26 @@ export function DriverAvailability() {
       </p>
 
       <p>
-        {state.isError ? "Availability could not be verified." : state.isPending ? "Checking availability…" : confirmed?.online
-          ? "Online — ready for offers"
+        {update.isPending && update.variables ? "Requesting a fresh GPS position and connecting…"
+          : state.isError ? "Availability could not be verified." : state.isPending ? "Checking availability…"
+          : confirmed?.online && !intent ? "Reconnect on this device to start sharing GPS."
+          : confirmed?.readyForOffers ? "Online — ready for offers"
+          : confirmed?.online ? (confirmed.activeOrderId
+            ? "Online — finish your active delivery before taking another."
+            : "Connected — waiting for a fresh GPS position accepted by dispatch.")
           : "Offline — new deliveries will not be assigned"}
       </p>
       {confirmed?.available && !confirmed.online && (
-        <p role="status">Your dispatch connection expired. No new offers will be assigned until you reconnect on this device.</p>
+        <p role="status">{intent && dutyIntent.session(userId ?? null)
+          ? "Dispatch connection expired. RoCoEats will try to reconnect with fresh GPS while this screen is open."
+          : "Your dispatch connection expired. No new offers will be assigned until you reconnect on this device."}</p>
       )}
       {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && confirmed?.approved && (
         confirmed.online && intent
           ? <p><a className="roco-button" href="#driver-background-sharing">Set up background sharing</a></p>
           : <p>{confirmed.available ? "Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online below to show background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
       )}
+      {!Capacitor.isNativePlatform() && <p>Keep this page open for dispatch GPS. Switching apps or locking the screen can pause updates. The installed Driver app supports separately enabled background sharing.</p>}
       <p>
         {confirmed?.activeOrderId
           ? "You have an active delivery. Complete or release it before taking another."
@@ -109,14 +158,20 @@ export function DriverAvailability() {
     </section>
   );
 }
-export function DriverLocationControl({ orderId }: { orderId: string }) {
+export function DriverLocationControl({ orderId, available }: { orderId: string; available: boolean }) {
   const foreground = useAppForeground();
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState("");
   const [lastSent, setLastSent] = useState<number | null>(null);
   const lastAttempt = useRef(0);
   useEffect(() => {
-    if (!sharing || !foreground) return;
+    if (!available) {
+      setSharing(false);
+      setLastSent(null);
+    }
+  }, [available]);
+  useEffect(() => {
+    if (!available || !sharing || !foreground) return;
     const controller = new AbortController();
     let inFlight = false;
     let disposed = false;
@@ -127,7 +182,7 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
         if (disposed) return;
         if (failure || !position) {
           setError(
-            "Location unavailable. Check device permission and GPS signal.",
+            deviceLocationFailure(failure).message,
           );
           return;
         }
@@ -161,7 +216,7 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
           .catch((failure) => {
             if (disposed) return;
             const status = accountStatus(failure);
-            if (status === 401 || status === 403 || status === 404) {
+            if (status === 401 || status === 403 || status === 404 || status === 409) {
               setSharing(false);
               setLastSent(null);
               setError("Location sharing stopped. Check your sign-in and current assignment before sharing again.");
@@ -178,10 +233,10 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
         watchId = id;
         if (disposed) void Geolocation.clearWatch({ id }).catch(() => {});
       })
-      .catch(() => {
+      .catch(error => {
         if (!disposed)
           setError(
-            "Location permission is required to share your delivery position.",
+            deviceLocationFailure(error).message,
           );
       });
     return () => {
@@ -189,12 +244,13 @@ export function DriverLocationControl({ orderId }: { orderId: string }) {
       controller.abort();
       if (watchId) void Geolocation.clearWatch({ id: watchId }).catch(() => {});
     };
-  }, [sharing, orderId, foreground]);
+  }, [available, sharing, orderId, foreground]);
   return (
     <section>
       <button
         className="roco-button"
         aria-pressed={sharing}
+        disabled={!available}
         onClick={() => {
           setError("");
           setSharing(!sharing);
@@ -394,7 +450,7 @@ function AssignmentControls({
             .filter(
               (d) =>
                 d.profileId === order.driverProfileId ||
-                (d.online && d.approved && !d.activeOrderId),
+                d.readyForOffers === true,
             )
             .map((d) => (
               <option key={d.profileId} value={d.profileId}>
@@ -445,7 +501,7 @@ function AssignmentControls({
       </button>
       {mutation.isSuccess && <p role="status">Assignment updated.</p>}
       <p className="roco-meta">
-        Only online, approved drivers without another delivery are eligible.
+        Only approved drivers with a fresh GPS position and no active delivery are eligible.
         Assignment is immediate; pickup confirms possession. Picked-up orders
         require support review.
       </p>
@@ -462,6 +518,7 @@ export function DispatchOperations() {
           status: string;
           restaurantName: string;
           driverProfileId: string | null;
+          trackingLocationStatus?: "missing" | "stale" | "fresh";
           assignedAt: string | null;
           arrivedAt: string | null;
           waitingMinutes: number;
@@ -518,6 +575,8 @@ export function DispatchOperations() {
             minutes ago ·{" "}
             {order.driverProfileId ? "driver assigned" : "no driver assigned"}
           </p>
+          {order.driverProfileId && order.trackingLocationStatus !== "fresh" &&
+            <p role="status">Driver GPS is unavailable or stale. The current assignment is still active.</p>}
           {order.arrivedAt && (
             <p>
               Driver reported restaurant arrival at{" "}

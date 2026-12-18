@@ -8,6 +8,10 @@ export function useDutyIntent(userId: string | null) {
   );
 }
 
+export function useDutySessionId(userId: string | null) {
+  return useSyncExternalStore(dutyIntent.subscribe, () => dutyIntent.session(userId), () => undefined);
+}
+
 export function useDutyStatus(userId: string | null) {
   return useSyncExternalStore(dutyIntent.subscribe, () => dutyIntent.status(userId), () => 'DRIVER_SESSION_NOT_STARTED');
 }
