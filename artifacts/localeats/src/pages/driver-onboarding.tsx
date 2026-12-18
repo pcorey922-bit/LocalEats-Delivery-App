@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 import { useAuth } from "../lib/auth";
 import { z } from "zod";
 import { accountReadMessage, accountReadOptions, sessionRead } from "../lib/account-read";
@@ -199,14 +199,108 @@ export function DriverApplication({ principal, ownerDriverAccess }: { principal:
     </section>
   );
 }
+const dispatchApprovalKey = ["admin-driver-approvals"] as const;
+const applicationReviewKey = ["admin-driver-applications"] as const;
+const dispatchApprovalResponse = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  isActive: z.boolean(),
+  driverApproved: z.boolean(),
+  ownerDriverAccess: z.boolean(),
+  dispatchAccess: z.boolean(),
+  applicationStatus: z.enum(["pending", "approved", "rejected"]).nullable(),
+  licenseExpired: z.boolean(),
+});
+type DispatchApproval = z.infer<typeof dispatchApprovalResponse>;
+
+function decisionError(error: unknown, fallback: string) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500 &&
+      error.data && typeof error.data === "object" && "error" in error.data &&
+      typeof error.data.error === "string") return error.data.error;
+  return fallback;
+}
+
+function DispatchAccessRow({ driver }: { driver: DispatchApproval }) {
+  const client = useQueryClient();
+  const change = useMutation({
+    mutationFn: async (approved: boolean) => {
+      const updated = dispatchApprovalResponse.parse(await customFetch(
+        `/api/admin/drivers/${driver.id}/approval`,
+        { method: "PATCH", body: JSON.stringify({ approved }) },
+      ));
+      if (updated.id !== driver.id || approved !== updated.dispatchAccess)
+        throw new Error("Unexpected dispatch access response");
+      return updated;
+    },
+    onSuccess: async updated => {
+      await client.cancelQueries({ queryKey: dispatchApprovalKey });
+      client.setQueryData<DispatchApproval[]>(dispatchApprovalKey,
+        previous => previous?.map(row => row.id === updated.id ? updated : row));
+      void client.invalidateQueries({ queryKey: ["admin-dispatch"] });
+    },
+  });
+  const canRestore = driver.isActive && !driver.licenseExpired && driver.applicationStatus === "approved";
+  const needsReview = driver.applicationStatus === "pending";
+  return <article className="roco-card">
+    <strong>{driver.displayName}</strong>
+    <p>{driver.ownerDriverAccess
+      ? (driver.licenseExpired ? "Owner dispatch access is paused until the license is updated." : "Owner dispatch access is managed by server configuration.")
+      : !driver.isActive ? "The account is inactive."
+      : driver.licenseExpired ? "The driver needs to submit an updated license for review."
+      : needsReview ? "Application pending review. Complete the required checks in Driver applications to grant dispatch access."
+      : driver.dispatchAccess ? "Dispatch access is active."
+      : driver.applicationStatus === "rejected" ? "The driver must submit an updated application for review."
+      : canRestore ? "The application was approved. Dispatch access is revoked."
+      : "Waiting for a driver application."}</p>
+    {!driver.ownerDriverAccess && needsReview &&
+      <a className="roco-button" href={`#driver-application-${driver.id}`}>Review application</a>}
+    {!driver.ownerDriverAccess && (driver.driverApproved || canRestore) &&
+      <button type="button" className="roco-button" disabled={change.isPending}
+        onClick={() => change.mutate(!driver.driverApproved)}>
+        {driver.driverApproved ? "Revoke dispatch access" : "Restore dispatch access"}
+      </button>}
+    {change.isPending && <p role="status">Saving dispatch access…</p>}
+    {change.isSuccess && <p role="status">{change.variables ? "Dispatch access restored." : "Dispatch access revoked."}</p>}
+    {change.isError && <p className="roco-alert" role="alert">
+      {decisionError(change.error, "Dispatch access could not be confirmed. Refresh dispatch access before retrying.")}
+    </p>}
+  </article>;
+}
+
+export function DriverDispatchAccess() {
+  const { getToken } = useAuth();
+  const list = useQuery({
+    queryKey: dispatchApprovalKey,
+    queryFn: ({ signal }) => sessionRead(async (headers, requestSignal) =>
+      z.array(dispatchApprovalResponse).parse(await customFetch("/api/admin/drivers", {
+        headers, signal: requestSignal, responseType: "json",
+      })), getToken, { signal }),
+    ...accountReadOptions,
+  });
+  return <section aria-labelledby="driver-dispatch-access-heading">
+    <h3 id="driver-dispatch-access-heading">Driver dispatch access</h3>
+    <button type="button" className="roco-button" disabled={list.isFetching} onClick={() => void list.refetch()}>
+      Refresh dispatch access
+    </button>
+    {list.isPending && <p role="status">Loading driver dispatch access…</p>}
+    {list.isError && <p className="roco-alert" role="alert">
+      {decisionError(list.error, "Driver dispatch access could not be loaded. Refresh to try again.")}
+    </p>}
+    {list.isSuccess && (list.data.length ? list.data.map(driver =>
+      <DispatchAccessRow key={driver.id} driver={driver}/>) : <p>No driver accounts found.</p>)}
+  </section>;
+}
+
 function Review({
   application: a,
   name,
+  confirmed,
   onSaved,
 }: {
   application: Application;
   name: string;
-  onSaved: () => void;
+  confirmed: boolean;
+  onSaved: (application: Application) => Promise<void>;
 }) {
   const [checks, setChecks] = useState({
       identityChecked: false,
@@ -216,10 +310,14 @@ function Review({
     [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const submitting = useRef(false);
   async function review(approved: boolean) {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
+    setError("");
     try {
-      await customFetch(
+      const saved = applicationResponse.parse(await customFetch(
         `/api/admin/driver-applications/${a.profileId}/review`,
         {
           method: "POST",
@@ -231,16 +329,20 @@ function Review({
             note,
           }),
         },
-      );
-      onSaved();
+      ));
+      if (saved.profileId !== a.profileId || saved.version !== a.version ||
+          saved.status !== (approved ? "approved" : "rejected"))
+        throw new Error("Unexpected application review response");
+      await onSaved(saved);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Review failed");
+      setError(decisionError(e, "The review could not be confirmed. Refresh applications before retrying."));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
   return (
-    <article className="roco-card">
+    <article className="roco-card" id={`driver-application-${a.profileId}`} tabIndex={-1}>
       <h3>
         {name} · {a.status}
       </h3>
@@ -260,6 +362,7 @@ function Review({
             <label key={k} style={{ display: "block" }}>
               <input
                 type="checkbox"
+                disabled={busy}
                 checked={checks[k]}
                 onChange={(e) =>
                   setChecks((c) => ({ ...c, [k]: e.target.checked }))
@@ -278,6 +381,7 @@ function Review({
             <textarea
               className="roco-input"
               value={note}
+              disabled={busy}
               maxLength={1000}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -306,29 +410,34 @@ function Review({
       ) : (
         <p>{a.reviewNote}</p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status">Saving application review…</p>}
+      {confirmed && <p role="status">{a.status === "approved"
+        ? "Application approved. Dispatch access granted."
+        : "Application rejected."}</p>}
+      {error && <p className="roco-alert" role="alert">{error}</p>}
     </article>
   );
 }
 export function DriverApplicationReviews() {
   const client = useQueryClient();
+  const [confirmed, setConfirmed] = useState<Application | null>(null);
   const q = useQuery({
-    queryKey: ["admin-driver-applications"],
+    queryKey: applicationReviewKey,
     queryFn: () =>
       customFetch<{ application: Application; displayName: string }[]>(
         "/api/admin/driver-applications",
       ),
   });
   return (
-    <section>
-      <h2>Driver applications</h2>
+    <section aria-labelledby="driver-applications-heading">
+      <h2 id="driver-applications-heading">Driver applications</h2>
+      <button type="button" className="roco-button" disabled={q.isFetching} onClick={() => void q.refetch()}>
+        Refresh applications
+      </button>
       {q.isLoading ? (
-        <p>Loading applications…</p>
+        <p role="status">Loading applications…</p>
       ) : q.isError ? (
-        <p>
-          Unable to load applications.{" "}
-          <button onClick={() => void q.refetch()}>Retry</button>
-        </p>
+        <p role="alert">Unable to load applications. Refresh to try again.</p>
       ) : !q.data?.length ? (
         <p>No driver applications submitted.</p>
       ) : (
@@ -337,13 +446,16 @@ export function DriverApplicationReviews() {
             key={`${r.application.profileId}:${r.application.version}:${r.application.status}`}
             application={r.application}
             name={r.displayName}
-            onSaved={() => {
-              void client.invalidateQueries({
-                queryKey: ["admin-driver-applications"],
-              });
-              void client.invalidateQueries({
-                queryKey: ["admin-driver-approvals"],
-              });
+            confirmed={confirmed?.profileId === r.application.profileId &&
+              confirmed.version === r.application.version && confirmed.status === r.application.status}
+            onSaved={async saved => {
+              await client.cancelQueries({ queryKey: applicationReviewKey });
+              setConfirmed(saved);
+              client.setQueryData<{ application: Application; displayName: string }[]>(applicationReviewKey,
+                previous => previous?.map(row => row.application.profileId === saved.profileId
+                  ? { ...row, application: saved } : row));
+              void client.invalidateQueries({ queryKey: dispatchApprovalKey });
+              void client.invalidateQueries({ queryKey: ["admin-dispatch"] });
             }}
           />
         ))

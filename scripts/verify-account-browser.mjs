@@ -143,8 +143,9 @@ try {
   await owner.goto(origin+'/?owner=true');
   await owner.getByRole('heading',{name:'Manage your operations.',exact:true}).waitFor();
   const shortcuts=owner.getByRole('navigation',{name:'Business management'});
-  await owner.getByRole('button',{name:'Revoke test dispatch access',exact:true}).waitFor();
-  assert.equal(await owner.getByRole('button',{name:'Revoke test dispatch access',exact:true}).isDisabled(),true,'Owner-managed approval cannot be edited through ordinary driver controls');
+  const ownerDriver = owner.getByRole('article').filter({ has: owner.getByText('Example owner', { exact: true }) });
+  await ownerDriver.getByText('Owner dispatch access is managed by server configuration.', { exact: true }).waitFor();
+  assert.equal(await ownerDriver.getByRole('button').count(), 0, 'Owner-managed approval cannot be edited through ordinary driver controls');
   assert.equal(await owner.getByRole('button',{name:'Transfer test earnings',exact:true}).isDisabled(),true,'Closed payout gate must remain enforced after moving financial controls');
   assert.equal(await owner.getByRole('button',{name:'Update case & notify requester',exact:true}).isDisabled(),true,'Support decisions still require a substantive response');
   assert.deepEqual(await shortcuts.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['/operations#orders','/admin?tab=restaurants','/operations#drivers','/operations#dispatch','/operations#payments','/operations#system','/notifications','/operations#support']);

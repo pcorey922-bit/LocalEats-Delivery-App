@@ -5,7 +5,7 @@ import { TelephoneDispatch } from "./telephone-dispatch";
 import { RestaurantConfirmation, useRestaurantConfirmation } from "./restaurant-confirmation";
 import { GuestTestInvitation } from "./guest-test-invitation";
 import { SupportDesk, AdminSupport } from "./support-desk";
-import { DriverApplicationReviews } from "./driver-onboarding";
+import { DriverApplicationReviews, DriverDispatchAccess } from "./driver-onboarding";
 import { OrderTracking, DispatchOperations } from "./delivery-tracking";
 import { OrderIncidentConsole } from "./order-incidents";
 import { PartialRefundControls } from "./partial-refunds";
@@ -498,19 +498,6 @@ export function OperationsCommerce() {
     enabled,
     refetchInterval: 15000,
   });
-  const drivers = useQuery({
-    queryKey: ["admin-driver-approvals"],
-    queryFn: () =>
-      customFetch<
-        Array<{
-          id: string;
-          displayName: string;
-          driverApproved: boolean;
-          ownerDriverAccess: boolean;
-        }>
-      >("/api/admin/drivers"),
-    enabled,
-  });
   const [error, setError] = useState("");
   const change = useMutation({
     mutationFn: ({
@@ -555,36 +542,12 @@ export function OperationsCommerce() {
       <ErrorText error={orders.error} />
       <ErrorText error={payouts.error} />
       <ErrorText error={refunds.error} />
-      <ErrorText error={drivers.error} />
       <section className="roco-owner-section" id="system" aria-labelledby="system-heading"><h2 id="system-heading">System Operations</h2><p>Read the latest results before choosing a diagnostic. Provider checks still require separate approval.</p><OperationalConsole /><details className="roco-owner-details"><summary>Payment setup, delivery-area checks and guest test access</summary><PaymentSetupChecks /><GeocodioPublicTest /><GuestTestInvitation /></details></section>
       <section className="roco-owner-section" id="dispatch" aria-labelledby="dispatch-heading"><h2 id="dispatch-heading">Dispatch &amp; delivery map</h2><DispatchOperations /><TelephoneDispatch /><OrderIncidentConsole /></section>
-      <section className="roco-owner-section" id="drivers" aria-labelledby="drivers-heading"><h2 id="drivers-heading">Manage Drivers</h2><DriverApplicationReviews />
-      <h3>Driver approval</h3>
-      {drivers.data?.map((d) => (
-        <article className="roco-card" key={d.id}>
-          <strong>{d.displayName}</strong>
-          <p>
-            {d.ownerDriverAccess
-              ? "Owner driver access is managed by secure server configuration; no self-approval required."
-              : d.driverApproved
-                ? "approved"
-                : "pending approval"}
-          </p>
-          <button
-            className="roco-button"
-            disabled={change.isPending || d.ownerDriverAccess}
-            onClick={() =>
-              change.mutate({
-                path: `/api/admin/drivers/${d.id}/approval`,
-                method: "PATCH",
-                data: { approved: !d.driverApproved },
-              })
-            }
-          >
-            {d.driverApproved ? "Revoke" : "Approve"} test dispatch access
-          </button>
-        </article>
-      ))}
+      <section className="roco-owner-section" id="drivers" aria-labelledby="drivers-heading">
+        <h2 id="drivers-heading">Manage Drivers</h2>
+        <DriverApplicationReviews />
+        <DriverDispatchAccess />
       </section>
       <section className="roco-owner-section" id="orders" aria-labelledby="orders-heading"><h2 id="orders-heading">Manage Orders</h2><p>Review each order before using its existing delivery, cancellation or refund controls.</p>
       {canVerifyPayment && (

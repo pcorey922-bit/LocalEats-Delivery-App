@@ -1,3 +1,30 @@
+# December 18 — Hosted driver review and dispatch access
+
+The owner confirmed on `5e9633e` that the independent driver's application
+retains its entries, displays pending review, and that the independent account
+is denied administrator access. The owner reported that the legacy **Approve
+test dispatch access** control appeared to do nothing. The local API reproduced
+its intentional HTTP 409 for a pending application. The page offered the action
+before review and displayed its error above the driver section.
+
+Operations now directs pending applications to the screened review. Review
+results and dispatch access changes show feedback beside their controls.
+Restoration requires an active account, an approved application and a current
+license. The API rechecks administrator authority under lock and reports
+effective dispatch eligibility. Private staging admission still grants access
+to staging only. The owner must complete the genuine verification checklist
+before approving. No hosted permissions or staging settings were changed.
+
+The local mobile browser regression covers the pending shortcut denial, review
+navigation, displayed authorization failure, retained review inputs, and
+successful review, revoke and restore feedback. The API regressions cover
+in-flight administrator revocation and the current-license and active-account
+requirements. Production build and typechecks passed.
+
+Follow the [independent driver step in the owner runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+Include the corrected branch head in the approved release preflight. Hosted
+approval remains open.
+
 # December 18 — Independent driver onboarding and mobile authentication
 
 Resume from PR #1 head `068651fdcb2bb0d6d5e1230625717f039b36bb50`. Its

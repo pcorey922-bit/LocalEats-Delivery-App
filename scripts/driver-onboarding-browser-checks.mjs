@@ -144,15 +144,53 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
   };
   await denied(reviewPath, 'POST', review);
   assert.equal((await request(reviewPath, 'POST', { ...review, insuranceChecked: false }, ids.admin)).status, 400);
-  const admin = await actor('admin', { viewport: { width: 1100, height: 800 }, isMobile: false, hasTouch: false });
+  const accessPath = `/admin/drivers/${saved.profileId}/approval`;
+  await denied(accessPath, 'PATCH', { approved: true });
+  const pendingGrant = await request(accessPath, 'PATCH', { approved: true }, ids.admin);
+  assert.equal(pendingGrant.status, 409);
+  assert.deepEqual(await pendingGrant.json(), { error: 'Review and approve the driver application first' });
+
+  const admin = await actor('admin');
   await admin.goto(origin + '/operations#drivers');
+  const dispatchAccess = admin.getByRole('region', { name: 'Driver dispatch access' });
+  const accessRow = dispatchAccess.getByRole('article').filter({ has: admin.getByText('Browser tester', { exact: true }) });
+  await accessRow.getByText(/Application pending review/).waitFor();
+  assert.equal(await accessRow.getByRole('button').count(), 0);
+  await accessRow.getByRole('link', { name: 'Review application' }).click();
+  await admin.waitForURL(origin + '/operations#driver-application-' + saved.profileId);
   const card = admin.getByRole('article').filter({ has: admin.getByRole('heading', { name: 'Browser tester · pending', exact: true }) });
   await card.waitFor();
+  const approve = card.getByRole('button', { name: 'Approve driver' });
+  assert.equal(await approve.isDisabled(), true);
   for (const box of await card.getByRole('checkbox').all()) await box.check();
-  await card.getByLabel('Review evidence reference and decision note (no sensitive identifiers)').fill(review.note);
+  const note = card.getByLabel('Review evidence reference and decision note (no sensitive identifiers)');
+  await note.fill(review.note);
+
+  const reviewRoute = `**/api${reviewPath}`;
+  await admin.route(reviewRoute, route => route.fulfill({ status: 403, json: { error: 'Active administrator access is required' } }));
+  await approve.click();
+  await card.getByRole('alert').filter({ hasText: 'Active administrator access is required' }).waitFor();
+  assert.equal(await note.inputValue(), review.note);
+  for (const box of await card.getByRole('checkbox').all()) assert.equal(await box.isChecked(), true);
+  await admin.unroute(reviewRoute);
+
   const decision = admin.waitForResponse(r => r.url().endsWith(reviewPath) && r.request().method() === 'POST');
-  await card.getByRole('button', { name: 'Approve driver' }).click();
+  await approve.click();
   assert.equal((await decision).status(), 200);
+  await admin.getByText('Application approved. Dispatch access granted.', { exact: true }).waitFor();
+  await accessRow.getByText('Dispatch access is active.', { exact: true }).waitFor();
+
+  await accessRow.getByRole('button', { name: 'Revoke dispatch access' }).click();
+  await accessRow.getByText('Dispatch access revoked.', { exact: true }).waitFor();
+  await denied('/driver/deliveries');
+  const restore = accessRow.getByRole('button', { name: 'Restore dispatch access' });
+  const accessRoute = `**/api${accessPath}`;
+  await admin.route(accessRoute, route => route.fulfill({ status: 409, json: { error: 'The driver license has expired. Review an updated application.' } }));
+  await restore.click();
+  await accessRow.getByRole('alert').filter({ hasText: /The driver license has expired/ }).waitFor();
+  await admin.unroute(accessRoute);
+  await restore.click();
+  await accessRow.getByText('Dispatch access restored.', { exact: true }).waitFor();
 
   const replay = await api('applicant', '/driver/application', 'PUT', submittedBody);
   assert.equal(replay.version, 1);
@@ -208,5 +246,5 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
   await page.getByText('Administrator access required', { exact: false }).first().waitFor();
   await admin.close();
   await page.close();
-  console.log('PASS: invited independent Android-width driver setup, draft survival, submission replay, administrator approval and role restrictions. Local API/database and simulated Clerk.');
+  console.log('PASS: invited independent Android-width driver setup, draft survival, submission replay, screened administrator approval, inline denial/revoke/restore feedback and role restrictions. Local API/database and simulated Clerk.');
 }

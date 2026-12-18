@@ -512,15 +512,16 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    Stop on an unexpected release, open safeguard, missing recent progress or unexplained
    queue item. Capture the evidence before refreshing or taking recovery action.
    **Independent driver on Android Chrome.** Use the existing invited account
-   in a separate browser session. Open the driver application, enter the
-   authorized test details, and select both eligibility checkboxes. Wait at
-   least 30 seconds, switch apps and return, then disconnect and reconnect
-   while the tab stays open. Confirm fields and checkboxes are preserved.
-   Submit once and confirm the application is pending, offers and deliveries
-   explain their approval requirement, and Go online is disabled. Confirm
-   direct navigation to Operations is denied. After explicit owner
-   authorization and the required external checks, the owner can approve
-   through Operations → Manage Drivers → Driver applications. Return to the
+   in a separate browser session. On `5e9633e`, the owner confirmed that the
+   application retains entered fields, displays pending review, and denies
+   administrator access. Reuse that evidence and the existing pending application.
+   With the corrected release, open **Operations → Manage Drivers** and select
+   **Review application** from the driver's dispatch access row. Confirm that
+   the row shows pending review and that Go online is disabled in the driver's
+   session. Complete and attest to the genuine identity, license, screening and
+   insurance checks. Add the evidence reference without private identifiers.
+   With owner authorization, select **Approve driver** in **Driver applications**
+   and confirm **Application approved. Dispatch access granted.** Return to the
    driver tab and allow one refresh interval. Confirm Account Access shows
    Driver access and no owner match or administrator access. Confirm explicit
    online and offline actions work. Use step 5 for assignment, customer

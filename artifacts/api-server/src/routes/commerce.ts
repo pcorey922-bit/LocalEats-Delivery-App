@@ -3,7 +3,7 @@ import { requireLaunchServiceArea } from '../lib/municipal-delivery';
 import { requireLaunchPostalCodes, launchArea } from '../lib/delivery-area';
 import { requireTelephoneAcceptance } from "../lib/telephone-confirmation";
 import { requireCustomerAuth } from "../lib/guest-access";
-import { isOwnerDriver } from "../lib/owner-access";
+import { hasDriverAccess, isOwnerDriver } from "../lib/owner-access";
 import { restaurantCapacity } from "../lib/restaurant-availability";
 import { expireReservation } from "../lib/reservation-expiry";
 import { databaseNow } from "../lib/database-clock";
@@ -550,34 +550,48 @@ router.delete("/notification-devices", requireAuth, async (req, res) => {
     );
   res.status(204).end();
 });
+type DriverApprovalProfile = Pick<typeof profilesTable.$inferSelect,
+  "id" | "clerkUserId" | "role" | "displayName" | "driverApproved" | "isActive">;
+type DriverApprovalApplication = Pick<typeof driverApplicationsTable.$inferSelect,
+  "status" | "licenseExpiresOn">;
+
+function driverApprovalSummary(driver: DriverApprovalProfile, application: DriverApprovalApplication | null) {
+  const ownerDriverAccess = isOwnerDriver(driver);
+  return {
+    id: driver.id,
+    displayName: driver.displayName,
+    isActive: driver.isActive,
+    driverApproved: driver.driverApproved || ownerDriverAccess,
+    ownerDriverAccess,
+    dispatchAccess: hasDriverAccess(driver, application),
+    applicationStatus: application?.status ?? null,
+    licenseExpired: !!application && application.licenseExpiresOn < new Date().toISOString().slice(0, 10),
+  };
+}
+
 router.get("/admin/drivers", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
   if (!profile || !requireRole(profile, ["admin"], res)) return;
   const drivers = await db
     .select({
-      id: profilesTable.id,
-      clerkUserId: profilesTable.clerkUserId,
-      role: profilesTable.role,
-      displayName: profilesTable.displayName,
-      driverApproved: profilesTable.driverApproved,
-      isActive: profilesTable.isActive,
+      driver: {
+        id: profilesTable.id,
+        clerkUserId: profilesTable.clerkUserId,
+        role: profilesTable.role,
+        displayName: profilesTable.displayName,
+        driverApproved: profilesTable.driverApproved,
+        isActive: profilesTable.isActive,
+      },
+      application: {
+        status: driverApplicationsTable.status,
+        licenseExpiresOn: driverApplicationsTable.licenseExpiresOn,
+      },
     })
     .from(profilesTable)
+    .leftJoin(driverApplicationsTable, eq(driverApplicationsTable.profileId, profilesTable.id))
     .where(inArray(profilesTable.role, ["driver", "admin"]))
     .limit(500);
-  res.json(
-    drivers.map(({ clerkUserId, role, ...driver }) => ({
-      ...driver,
-      ownerDriverAccess: isOwnerDriver({
-        clerkUserId,
-        role,
-        isActive: driver.isActive,
-      }),
-      driverApproved:
-        driver.driverApproved ||
-        isOwnerDriver({ clerkUserId, role, isActive: driver.isActive }),
-    })),
-  );
+  res.json(drivers.map(({ driver, application }) => driverApprovalSummary(driver, application)));
 });
 router.get(
   "/orders/:orderId/financial-operations",
@@ -847,33 +861,34 @@ router.patch(
       .parse(req.body);
     const id = uuid.parse(req.params.profileId);
     const result = await db.transaction(async (tx) => {
-      await tx
+      const participants = await tx
         .select()
         .from(profilesTable)
-        .where(eq(profilesTable.id, id))
-        .for("update");
+        .where(inArray(profilesTable.id, [profile.id, id]))
+        .orderBy(profilesTable.id)
+        .for("no key update");
+      const reviewer = participants.find(member => member.id === profile.id);
+      if (!reviewer?.isActive || reviewer.role !== "admin")
+        throw new CommerceError(403, "Active administrator access is required");
+      const driver = participants.find(member => member.id === id);
+      if (!driver || !["driver", "admin"].includes(driver.role))
+        throw new CommerceError(404, "Driver not found");
+      const [application] = await tx
+        .select()
+        .from(driverApplicationsTable)
+        .where(eq(driverApplicationsTable.profileId, id));
       if (approved) {
-        const [application] = await tx
-          .select()
-          .from(driverApplicationsTable)
-          .where(eq(driverApplicationsTable.profileId, id));
+        if (!driver.isActive) throw new CommerceError(409, "The driver account is inactive");
         if (application?.status !== "approved")
-          throw new CommerceError(
-            409,
-            "Review and approve the driver application first",
-          );
+          throw new CommerceError(409, "Review and approve the driver application first");
+        if (application.licenseExpiresOn < new Date().toISOString().slice(0, 10))
+          throw new CommerceError(409, "The driver license has expired. Review an updated application.");
       }
-      const [driver] = await tx
+      const [updated] = await tx
         .update(profilesTable)
         .set({ driverApproved: approved })
-        .where(
-          and(
-            eq(profilesTable.id, id),
-            inArray(profilesTable.role, ["driver", "admin"]),
-          ),
-        )
+        .where(eq(profilesTable.id, id))
         .returning();
-      if (!driver) throw new CommerceError(404, "Driver not found");
       if (!approved) {
         await tx
           .update(driverPresenceTable)
@@ -884,7 +899,7 @@ router.patch(
           .where(eq(driverDutyLocationsTable.profileId, id));
       }
       await audit(tx, profile.id, "driver.approval", id, { approved });
-      return driver;
+      return driverApprovalSummary(updated, application ?? null);
     });
     res.json(result);
   },

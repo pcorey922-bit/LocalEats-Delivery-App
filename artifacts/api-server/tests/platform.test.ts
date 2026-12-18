@@ -1595,7 +1595,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api("/driver/availability",ids.unapproved,"PUT",{available:true})).status,200);
     const listing=await api('/admin/driver-applications',ids.admin);assert.equal(listing.status,200);assert.ok(listing.data.some((r:any)=>r.application.profileId===ids.unapproved));
   });
-  await t.test("an in-flight driver review rechecks current administrator authority", async () => {
+  await t.test("in-flight driver review and dispatch changes recheck current administrator authority", async () => {
     const reviewer = randomUUID();
     const applicant = randomUUID();
     await db.insert(profilesTable).values([
@@ -1608,34 +1608,44 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       eligibilityAttested: true, insuranceAttested: true, expectedVersion: 0,
     });
     assert.equal(saved.status, 200);
-    const original = db.transaction.bind(db);
-    let release!: () => void;
-    let entered!: () => void;
-    const gate = new Promise<void>(resolve => release = resolve);
-    const started = new Promise<void>(resolve => entered = resolve);
-    db.transaction = new Proxy(original, {
-      async apply(target, receiver, args) {
-        entered();
-        await gate;
-        return Reflect.apply(target, receiver, args);
-      },
-    });
-    const pending = api(`/admin/driver-applications/${applicant}/review`, reviewer, 'POST', {
+    const reviewPath = `/admin/driver-applications/${applicant}/review`;
+    const review = {
       version: saved.data.version, approved: true, identityChecked: true, screeningChecked: true,
       insuranceChecked: true, note: 'Synthetic approval with all checks complete.',
-    });
-    try {
-      await Promise.race([started, pending.then(() => assert.fail('Review never entered its transaction'))]);
-      await db.update(profilesTable).set({ role: 'customer' }).where(eq(profilesTable.id, reviewer));
-      release();
-      assert.equal((await pending).status, 403);
-      assert.equal((await api('/driver/application', applicant)).data.status, 'pending');
-      assert.equal((await api('/driver/availability', applicant)).data.approved, false);
-    } finally {
-      db.transaction = original;
-      release();
-      await pending;
+    };
+    async function denyAfterAdministratorRevocation(send: () => ReturnType<typeof api>) {
+      await db.update(profilesTable).set({ role: "admin" }).where(eq(profilesTable.id, reviewer));
+      const original = db.transaction.bind(db);
+      let release!: () => void;
+      let entered!: () => void;
+      const gate = new Promise<void>(resolve => release = resolve);
+      const started = new Promise<void>(resolve => entered = resolve);
+      db.transaction = new Proxy(original, {
+        async apply(target, receiver, args) {
+          entered();
+          await gate;
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+      const pending = send();
+      try {
+        await Promise.race([started, pending.then(() => assert.fail("Decision never entered its transaction"))]);
+        await db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, reviewer));
+        release();
+        assert.equal((await pending).status, 403);
+      } finally {
+        db.transaction = original;
+        release();
+        await pending;
+      }
     }
+    await denyAfterAdministratorRevocation(() => api(reviewPath, reviewer, "POST", review));
+    assert.equal((await api("/driver/application", applicant)).data.status, "pending");
+    assert.equal((await api("/driver/availability", applicant)).data.approved, false);
+    assert.equal((await api(reviewPath, ids.admin, "POST", review)).status, 200);
+    await denyAfterAdministratorRevocation(() =>
+      api(`/admin/drivers/${applicant}/approval`, reviewer, "PATCH", { approved: false }));
+    assert.equal((await api("/driver/availability", applicant)).data.approved, true);
   });
   await t.test(
     "customer cannot grant driver approval and admin revocation takes effect",
@@ -1675,6 +1685,33 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
         200,
       );
       assert.equal((await api("/driver/offers", ids.unapproved)).status, 403);
+      const path = `/admin/drivers/${ids.unapproved}/approval`;
+      const summary = () => api("/admin/drivers", ids.admin).then(result =>
+        result.data.find((driver: { id: string }) => driver.id === ids.unapproved));
+      const revoked = await summary();
+      assert.equal(revoked.applicationStatus, "approved");
+      assert.equal(revoked.dispatchAccess, false);
+      assert.equal("clerkUserId" in revoked, false);
+      const [application] = await db.select().from(driverApplicationsTable)
+        .where(eq(driverApplicationsTable.profileId, ids.unapproved));
+      try {
+        await db.update(driverApplicationsTable).set({ licenseExpiresOn: "2020-01-01" })
+          .where(eq(driverApplicationsTable.profileId, ids.unapproved));
+        assert.equal((await summary()).licenseExpired, true);
+        const expired = await api(path, ids.admin, "PATCH", { approved: true });
+        assert.deepEqual(expired, { status: 409, data: { error: "The driver license has expired. Review an updated application." } });
+        assert.equal((await summary()).dispatchAccess, false);
+      } finally {
+        await db.update(driverApplicationsTable).set({ licenseExpiresOn: application.licenseExpiresOn })
+          .where(eq(driverApplicationsTable.profileId, ids.unapproved));
+      }
+      try {
+        await db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, ids.unapproved));
+        assert.equal((await api(path, ids.admin, "PATCH", { approved: true })).status, 409);
+        assert.equal((await summary()).dispatchAccess, false);
+      } finally {
+        await db.update(profilesTable).set({ isActive: true }).where(eq(profilesTable.id, ids.unapproved));
+      }
     },
   );
   await t.test("checkout rejects inputs changed between price calculation and transaction commit",async()=>{
