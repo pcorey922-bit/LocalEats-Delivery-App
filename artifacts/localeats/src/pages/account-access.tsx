@@ -9,7 +9,7 @@ import { accountEntryLinks } from '../lib/account-entry';
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 export function AccountSetupChoices() {
   return <div><p>Choose the account type you intended to register.</p>
-    <p>{(['customer', 'restaurant', 'driver'] as const).map(role => <Link className="roco-button" key={role} href={`/account/setup?join=${role}`}>Set up as {role === 'restaurant' ? 'a restaurant' : role === 'driver' ? 'a driver' : 'a customer'}</Link>)}</p>
+    <div className="roco-account-choices">{(['customer', 'restaurant', 'driver'] as const).map(role => <Link className="roco-button" key={role} href={`/account/setup?join=${role}`}>Set up as {role === 'restaurant' ? 'a restaurant' : role === 'driver' ? 'a driver' : 'a customer'}</Link>)}</div>
   </div>;
 }
 export function AccountAccess() {

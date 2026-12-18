@@ -177,8 +177,8 @@ function SignInPage() {
   if (isSignedIn) return <Redirect to={setup} />;
   if (native) return <NativeSignIn role={role} checkout={checkout}/>;
   return <div className="portal-auth-backdrop" data-testid="page-sign-in">
-    <section className="portal-auth-story"><BrandLink /><div className="portal-auth-copy"><div className="portal-eyebrow" style={{ color: '#e8b35e' }}>A neighborly start</div><h1>Good food,<br />closer to <em>home.</em></h1><p>Your RoCoEats account is the first step toward a more connected food community in Roane County.</p></div><div className="portal-auth-foot">ROANE COUNTY, TENNESSEE · LOCAL FOOD, LOCAL PEOPLE</div></section>
-    <section className="portal-auth-form"><a className="roco-button" href="/cart">Continue as Guest</a><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up${query}`} forceRedirectUrl={`${basePath}${setup}`} signUpForceRedirectUrl={`${basePath}${setup}`} /></section>
+    <header className="portal-auth-story"><BrandLink /><h1>Sign in to RoCoEats</h1></header>
+    <section className="portal-auth-form"><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up${query}`} forceRedirectUrl={`${basePath}${setup}`} signUpForceRedirectUrl={`${basePath}${setup}`} /><a className="roco-button" href="/cart">Continue as Guest</a></section>
   </div>;
 }
 
@@ -192,8 +192,8 @@ function SignUpPage() {
   if (isSignedIn) return <Redirect to={setup} />;
   if (native) return <NativeSignIn role={role} checkout={checkout}/>;
   return <div className="portal-auth-backdrop" data-testid="page-sign-up">
-    <section className="portal-auth-story"><BrandLink /><div className="portal-auth-copy"><div className="portal-eyebrow" style={{ color: '#e8b35e' }}>Made for Roane County</div><h1>There’s room<br />at the <em>table.</em></h1><p>Create your account to continue.</p></div><div className="portal-auth-foot">A LOCAL IDEA TAKING SHAPE IN ROANE COUNTY</div></section>
-    <section className="portal-auth-form"><a className="roco-button" href="/cart">Continue as Guest</a><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in${query}`} forceRedirectUrl={`${basePath}${setup}`} signInForceRedirectUrl={`${basePath}${setup}`} /></section>
+    <header className="portal-auth-story"><BrandLink /><h1>Create your RoCoEats account</h1></header>
+    <section className="portal-auth-form"><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in${query}`} forceRedirectUrl={`${basePath}${setup}`} signInForceRedirectUrl={`${basePath}${setup}`} /><a className="roco-button" href="/cart">Continue as Guest</a></section>
   </div>;
 }
 
@@ -315,6 +315,18 @@ function AccountAccessPage() {
   return <Protected signInPath={entry.signIn}><AccountAccess /></Protected>;
 }
 
+function DriverRoute() {
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const [principal, setPrincipal] = useState(userId);
+  // Keep the same account's draft mounted while the auth SDK restores its state.
+  if (isLoaded && principal !== userId) setPrincipal(userId);
+  if (isLoaded && !isSignedIn) return <Redirect to="/sign-in?join=driver" />;
+  return <>
+    {!isLoaded && <SessionLoading />}
+    {principal && <div hidden={!isLoaded}><DriverPage key={principal} principal={principal} /></div>}
+  </>;
+}
+
 function Router() {
   const [path] = useLocation();
   const { isLoaded } = useAuth();
@@ -348,7 +360,7 @@ function Router() {
     <Route path="/notifications" component={() => <Protected><NotificationsPage /></Protected>} />
     <Route path="/earnings" component={() => <Protected><EarningsPage /></Protected>} />
     <Route path="/operations" component={() => <Protected><OperationsCommerce /></Protected>} />
-    <Route path="/driver" component={() => <Protected signInPath="/sign-in?join=driver"><DriverPage /></Protected>} />
+    <Route path="/driver" component={DriverRoute} />
     <Route path="/admin" component={() => <Protected><AdminPage /></Protected>} />
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/sign-up/*?" component={SignUpPage} />

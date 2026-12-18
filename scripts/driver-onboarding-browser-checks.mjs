@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function verifyDriverOnboarding({ actor, api, origin, ids }) {
+  const request = (path, method = 'GET', body, subject = ids.applicant) => fetch(origin + '/api' + path, {
+    method,
+    headers: { 'x-test-user': subject, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const denied = async (path, method, body) => assert.equal((await request(path, method, body)).status, 403, path);
+  assert.equal((await request('/profiles/me', 'POST', { role: 'driver', displayName: 'Outside invitation list' }, 'user_NotInvited')).status, 403);
+
+  const signedOut = await actor(null, { viewport: { width: 320, height: 700 } });
+  for (const route of ['/sign-in', '/sign-up']) {
+    await signedOut.goto(origin + route);
+    const panel = signedOut.locator('.portal-auth-backdrop');
+    await panel.waitFor();
+    assert.equal(await panel.evaluate(el => {
+      const { backgroundImage, backgroundColor } = getComputedStyle(el);
+      return backgroundImage.includes('rgb(29, 45, 67)') && backgroundColor !== 'rgb(37, 67, 55)';
+    }), true);
+    assert.equal(await signedOut.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await signedOut.close();
+
+  const page = await actor('applicant', {
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36',
+  });
+  const protectedReads = [];
+  page.on('request', req => {
+    if (/\/api\/driver\/(offers|deliveries)$/.test(req.url())) protectedReads.push(req.url());
+  });
+  await page.clock.install();
+  await page.goto(origin + '/account/setup');
+  await page.getByRole('link', { name: 'Set up as a driver', exact: true }).click();
+  await page.waitForURL(origin + '/driver');
+  const form = page.locator('.roco-driver-application form');
+  await form.waitFor();
+  const values = {
+    phone: '+1 865 555 0115',
+    vehicleMake: 'Toyota',
+    vehicleModel: 'Corolla',
+    vehicleYear: '2022',
+    licenseState: 'tn',
+    licenseExpiresOn: '2035-12-31',
+  };
+  for (const [name, value] of Object.entries(values)) await form.locator(`[name="${name}"]`).fill(value);
+  const boxes = form.getByRole('checkbox');
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const assertDraft = async () => {
+    for (const [name, value] of Object.entries(values)) assert.equal(await form.locator(`[name="${name}"]`).inputValue(), value);
+    for (const box of await boxes.all()) assert.equal(await box.isChecked(), true);
+  };
+
+  await page.getByText(/Deliveries and offers become available after your driver application is approved/).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Go online', exact: true }).isDisabled(), true);
+  assert.equal(await form.locator('[name="phone"]').evaluate(el => getComputedStyle(el).fontSize), '16px');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await denied('/driver/deliveries');
+  await denied('/driver/offers');
+  await denied('/driver/availability', 'PUT', { available: true });
+  await denied('/driver/heartbeat', 'POST', {});
+  await denied('/driver/location', 'POST', {});
+  await denied('/admin/dispatch');
+
+  const refreshAvailability = page.waitForResponse(r => r.url().endsWith('/api/driver/availability'));
+  await page.clock.runFor(16000);
+  assert.equal((await refreshAvailability).status(), 200);
+  assert.deepEqual(protectedReads, []);
+  const setAuthReady = ready => page.evaluate(({ ready, id }) => {
+    window.qaAuthReady = ready;
+    window.qaUserId = ready ? id : undefined;
+    window.dispatchEvent(new Event('qa-auth-change'));
+  }, { ready, id: ids.applicant });
+  await setAuthReady(false);
+  await form.waitFor({ state: 'hidden' });
+  await setAuthReady(true);
+  await form.waitFor();
+  await assertDraft();
+
+  const applicationPath = '**/api/driver/application';
+  const profilePath = '**/api/profiles/me';
+  for (const status of [401, 403, 503]) {
+    await page.clock.fastForward(16000);
+    await page.route(applicationPath, route => route.fulfill({ status, json: { error: 'Simulated refresh interruption' } }));
+    await page.route(profilePath, route => route.fulfill({ status, json: { error: 'Simulated profile interruption' } }));
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await page.clock.runFor(3500);
+    await page.getByText('Application status could not refresh. Your entries are still here.').waitFor();
+    await page.getByText(status === 401 ? /ACCOUNT_401/ : status === 403 ? /ACCOUNT_403/ : /Could not load account information/).waitFor();
+    await assertDraft();
+    await page.unroute(applicationPath);
+    await page.unroute(profilePath);
+    await page.getByRole('button', { name: 'Retry application status' }).click();
+    await page.getByText('Tell us about your vehicle and delivery eligibility.').waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('heading', { name: 'Your availability' }).waitFor();
+  }
+
+  let writes = 0;
+  let submittedBody;
+  await page.route(applicationPath, async route => {
+    if (route.request().method() !== 'PUT') {
+      await route.fallback();
+      return;
+    }
+    writes++;
+    submittedBody = route.request().postDataJSON();
+    await delay(200);
+    // Commit once, then lose the response between the API and phone.
+    const submitted = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.applicant } });
+    assert.equal(submitted.status(), 200);
+    await route.abort();
+  });
+  await form.evaluate(el => {
+    el.requestSubmit();
+    el.requestSubmit();
+  });
+  await page.getByText('Submission could not be confirmed. Your entries are still here. Try submitting again.').waitFor();
+  assert.equal(writes, 1);
+  await assertDraft();
+  await page.unroute(applicationPath);
+  await form.getByRole('button', { name: 'Submit for review' }).click();
+  await page.getByText('Application status: pending', { exact: true }).waitFor();
+  const saved = await api('applicant', '/driver/application');
+  assert.equal(saved.version, 1);
+  assert.equal(saved.licenseState, 'TN');
+  assert.equal(saved.eligibilityAttested && saved.insuranceAttested, true);
+  await denied('/driver/deliveries');
+  await denied('/driver/offers');
+  const reviewPath = `/admin/driver-applications/${saved.profileId}/review`;
+  const review = {
+    version: saved.version, approved: true, identityChecked: true, screeningChecked: true,
+    insuranceChecked: true, note: 'Synthetic identity, license, screening and insurance verified.',
+  };
+  await denied(reviewPath, 'POST', review);
+  assert.equal((await request(reviewPath, 'POST', { ...review, insuranceChecked: false }, ids.admin)).status, 400);
+  const admin = await actor('admin', { viewport: { width: 1100, height: 800 }, isMobile: false, hasTouch: false });
+  await admin.goto(origin + '/operations#drivers');
+  const card = admin.getByRole('article').filter({ has: admin.getByRole('heading', { name: 'Browser tester · pending', exact: true }) });
+  await card.waitFor();
+  for (const box of await card.getByRole('checkbox').all()) await box.check();
+  await card.getByLabel('Review evidence reference and decision note (no sensitive identifiers)').fill(review.note);
+  const decision = admin.waitForResponse(r => r.url().endsWith(reviewPath) && r.request().method() === 'POST');
+  await card.getByRole('button', { name: 'Approve driver' }).click();
+  assert.equal((await decision).status(), 200);
+
+  const replay = await api('applicant', '/driver/application', 'PUT', submittedBody);
+  assert.equal(replay.version, 1);
+  assert.equal(replay.status, 'approved');
+  assert.equal((await request('/driver/application', 'PUT', { ...submittedBody, vehicleModel: 'Other' })).status, 409);
+  await page.clock.runFor(16000);
+  await page.getByText('Application status: approved', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'My deliveries' }).waitFor();
+  assert.deepEqual(await api('applicant', '/driver/deliveries'), []);
+  assert.equal((await request('/driver/offers')).status, 409);
+  await page.getByRole('button', { name: 'Go online', exact: true }).click();
+  await page.getByText('No paid deliveries available right now.', { exact: true }).waitFor();
+  const declinedPath = '**/api/driver/offers?declined=true';
+  await page.route(declinedPath, route => route.fulfill({ json: [{
+    orderId: 'declined-fixture', restaurantName: 'Stale offer fixture', declineId: 'fixture',
+    declinedUntil: '2035-12-31T00:00:00.000Z',
+  }] }));
+  await page.getByRole('button', { name: 'Declined offers', exact: true }).click();
+  await page.getByText(/Stale offer fixture/).waitFor();
+  await page.unroute(declinedPath);
+  await page.route(declinedPath, route => route.fulfill({ status: 403, json: { error: 'Simulated denied refresh' } }));
+  await page.clock.fastForward(16000);
+  await page.getByText(/ACCOUNT_403/).waitFor();
+  assert.equal(await page.getByText(/Stale offer fixture/).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Reconsider offer' }).count(), 0);
+  await page.unroute(declinedPath);
+
+  const availabilityPath = '**/api/driver/availability';
+  await page.route(availabilityPath, route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 403, json: { error: 'Simulated unavailable access' } }) : route.fallback());
+  await page.clock.fastForward(16000);
+  await page.getByText('Availability could not be verified.', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Online — ready for offers', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('heading', { name: 'My deliveries' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Go offline', exact: true }).isEnabled(), true);
+  await page.unroute(availabilityPath);
+  await page.getByRole('button', { name: 'Retry availability', exact: true }).click();
+  await page.getByText('Online — ready for offers', { exact: true }).waitFor();
+
+  const access = await api('applicant', '/session/access');
+  assert.equal(access.role, 'driver');
+  assert.equal(access.driver, true);
+  for (const flag of ['ownerMatched', 'ownerDriverMatched', 'administrator', 'superAdministrator']) assert.equal(access[flag], false);
+  await denied('/admin/dispatch');
+  await denied('/admin/driver-applications');
+  await denied('/admin/profiles');
+  await page.getByRole('button', { name: 'Go offline', exact: true }).click();
+  await page.getByRole('button', { name: 'Go online', exact: true }).waitFor();
+  assert.equal((await request('/driver/location', 'POST', {
+    latitude: 35.87, longitude: -84.68, accuracyMeters: 20, observedAt: new Date().toISOString(),
+  })).status, 409);
+  await page.goto(origin + '/operations');
+  await page.getByText('Administrator access required', { exact: false }).first().waitFor();
+  await admin.close();
+  await page.close();
+  console.log('PASS: invited independent Android-width driver setup, draft survival, submission replay, administrator approval and role restrictions. Local API/database and simulated Clerk.');
+}

@@ -1,3 +1,4 @@
+import { useDriverAvailability } from "../hooks/use-driver-availability";
 import { OwnerWorkspaceLinks } from '../components/owner-workspace-links';
 import { NativeDutyDiagnostics } from './native-duty-diagnostics';
 import { useNativeStartup } from '../components/native-startup-boundary';
@@ -294,15 +295,17 @@ type DriverDelivery = {
   pickupStreet: string; pickupCity: string; pickupRegion?:string; pickupPostalCode?:string;
   deliveryAddress?: { street1: string; street2?: string | null; city: string; region: string; postalCode: string; deliveryInstructions?: string | null } | null;
 };
-export function DriverPage() {
-  const { getToken, userId } = useAuth();
+export function DriverPage({ principal }: { principal: string }) {
+  const { getToken, userId, isLoaded } = useAuth();
   const { signOut } = useClerk();
   const [signOutFailed, setSignOutFailed] = useState(false);
-  const profile = useMyProfile();
+  const profile = useMyProfile(principal);
   const client = useQueryClient();
   const enabled = ['driver','admin'].includes(profile.data?.role??'');
-  const offers = useQuery({ queryKey: ['driver-offers'], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/offers', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled, refetchInterval: 15000 });
-  const deliveries = useQuery({ queryKey: ['driver-deliveries'], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/deliveries', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled, refetchInterval: 15000 });
+  const access = useDriverAvailability(enabled && isLoaded);
+  const approved = enabled && !!isLoaded && !profile.isError && access.isSuccess && access.data.approved;
+  const offers = useQuery({ queryKey: ['driver-offers', userId], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/offers', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled: approved, refetchInterval: 15000 });
+  const deliveries = useQuery({ queryKey: ['driver-deliveries', userId], queryFn: ({ signal }) => sessionRead((headers, requestSignal) => customFetch<DriverDelivery[]>('/api/driver/deliveries', { headers, signal: requestSignal }), getToken, { signal }), ...accountReadOptions, enabled: approved, refetchInterval: 15000 });
   const refreshDelivery = () => Promise.all([
     client.invalidateQueries({ queryKey: ['driver-availability'] }),
     client.invalidateQueries({ queryKey: ['driver-offers'] }),
@@ -315,10 +318,10 @@ export function DriverPage() {
       client.invalidateQueries({ queryKey: ['driver-declined-offers'] }),
     ]),
   });
-  useNativeStartup(profile.data ? 'DRIVER_DATA' : 'PROFILE', profile.isError || (!!profile.data && (!enabled || !offers.isPending && !deliveries.isPending)));
+  useNativeStartup(profile.data ? 'DRIVER_DATA' : 'PROFILE', profile.isError || (!!profile.data && (!enabled || access.isError || access.isSuccess && (!approved || !offers.isPending && !deliveries.isPending))));
   if (profile.isLoading) return <Shell><Loading label="Checking driver access"/></Shell>;
-  if (profile.isError && accountStatus(profile.error) === 404) return <Redirect to="/account/setup?join=driver" />;
-  if (profile.isError) return <Shell><main className="roco-main"><PageIntro eyebrow="Driver access" title="We couldn’t open your workspace."/><LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/><p><Link href="/account/access?join=driver">Check account access</Link> · <button className="roco-button" onClick={() => { setSignOutFailed(false); if (userId) dutyIntent.set(userId, false); void unregisterPush().catch(() => {}).then(() => signOut({ redirectUrl: "/sign-in?join=driver" })).catch(() => setSignOutFailed(true)); }}>Sign out and sign in again</button></p>{signOutFailed && <p role="alert">Sign-out could not finish. Retry or reopen the app. No account permissions changed.</p>}</main></Shell>;
+  if (!profile.data && profile.isError && accountStatus(profile.error) === 404) return <Redirect to="/account/setup?join=driver" />;
+  if (!profile.data && profile.isError) return <Shell><main className="roco-main"><PageIntro eyebrow="Driver access" title="We couldn’t open your workspace."/><LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/><p><Link href="/account/access?join=driver">Check account access</Link> · <button className="roco-button" onClick={() => { setSignOutFailed(false); if (userId) dutyIntent.set(userId, false); void unregisterPush().catch(() => {}).then(() => signOut({ redirectUrl: "/sign-in?join=driver" })).catch(() => setSignOutFailed(true)); }}>Sign out and sign in again</button></p>{signOutFailed && <p role="alert">Sign-out could not finish. Retry or reopen the app. No account permissions changed.</p>}</main></Shell>;
   if (!enabled) return <Shell><main className="roco-main"><PageIntro eyebrow="Driver access" title="Your delivery workspace.">Sign in with an active, administrator-approved driver profile to view deliveries.</PageIntro><p><Link href="/account/access?join=driver">Check driver access</Link></p></main></Shell>;
   const card = (d: DriverDelivery, offer: boolean) => {
     const active = (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup') ||
@@ -341,8 +344,18 @@ export function DriverPage() {
   };
   return <Shell><main className="roco-main"><PageIntro eyebrow="Driver" title="Local deliveries.">Paid orders ready for pickup appear here. Customer addresses are shown during active deliveries.</PageIntro>
     {update.isError && <p className="roco-alert" role="alert">{update.error.message}</p>}
-    {profile.data?.role==='admin'&&<p className="roco-notice">Administrator delivery workspace · Your administrator access stays active. Delivery eligibility is verified by the server. <Link href="/admin">Return to owner dashboard</Link></p>}<DriverApplication/><SupportDesk/><DriverAvailability/>{import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}<h2>My deliveries</h2>{deliveries.isPending ? <Loading/> : deliveries.isError ? <LoadError retry={() => void deliveries.refetch()} message={accountReadMessage(deliveries.error)}/> : <div className="roco-list">{deliveries.data?.length ? deliveries.data.map(d => card(d, false)) : <p>No assigned deliveries.</p>}</div>}
-    <h2>Available offers</h2>{offers.isPending ? <Loading/> : offers.isError ? (accountStatus(offers.error) === 409 ? <p className="roco-notice" role="status">Go online or reconnect on this device to receive delivery offers.</p> : <LoadError retry={() => void offers.refetch()} message={accountReadMessage(offers.error)}/>) : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}
-    <DeclinedOffers/>
+    {profile.data?.role === 'admin' && !profile.isError && <p className="roco-notice">Administrator delivery workspace · Your administrator access stays active. Delivery eligibility is verified by the server. <Link href="/admin">Return to owner dashboard</Link></p>}
+    <DriverApplication principal={principal} ownerDriverAccess={access.data?.ownerDriverAccess === true}/>
+    {profile.isError ? <LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/> : <>
+      <SupportDesk/><DriverAvailability/>
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}
+      {access.isPending ? <Loading label="Checking delivery eligibility"/> : access.isSuccess && (approved ? <>
+        <h2>My deliveries</h2>
+        {deliveries.isPending ? <Loading/> : deliveries.isError ? <LoadError retry={() => void deliveries.refetch()} message={accountReadMessage(deliveries.error)}/> : <div className="roco-list">{deliveries.data?.length ? deliveries.data.map(d => card(d, false)) : <p>No assigned deliveries.</p>}</div>}
+        <h2>Available offers</h2>
+        {offers.isPending ? <Loading/> : offers.isError ? (accountStatus(offers.error) === 409 ? <p className="roco-notice" role="status">Go online or reconnect on this device to receive delivery offers.</p> : <LoadError retry={() => void offers.refetch()} message={accountReadMessage(offers.error)}/>) : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}
+        <DeclinedOffers/>
+      </> : <p className="roco-notice" role="status">Deliveries and offers become available after your driver application is approved and your license is current.</p>)}
+    </>}
   </main></Shell>;
 }

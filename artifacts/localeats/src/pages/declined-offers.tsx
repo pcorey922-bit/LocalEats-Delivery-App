@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAuth } from "../lib/auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+import { accountReadMessage, accountReadOptions, sessionRead } from "../lib/account-read";
+
 type DeclinedOffer = {
   orderId: string;
   restaurantName: string;
@@ -9,13 +11,15 @@ type DeclinedOffer = {
   declinedUntil: string;
 };
 export function DeclinedOffers() {
-  const { userId } = useAuth();
+  const { userId, getToken } = useAuth();
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const offers = useQuery({
     queryKey: ["driver-declined-offers", userId],
-    queryFn: () =>
-      customFetch<DeclinedOffer[]>("/api/driver/offers?declined=true"),
+    queryFn: ({ signal }) => sessionRead((headers, requestSignal) =>
+      customFetch<DeclinedOffer[]>("/api/driver/offers?declined=true", { headers, signal: requestSignal }), getToken, { signal }),
+    ...accountReadOptions,
+    refetchOnMount: "always",
     enabled: !!userId && open,
     refetchInterval: open ? 15000 : false,
   });
@@ -50,8 +54,8 @@ export function DeclinedOffers() {
       {open && (
         <>
           {offers.isPending && <p role="status">Loading declined offers…</p>}
-          {offers.isError && <p role="alert">{offers.error.message}</p>}
-          {offers.data?.map((offer) => (
+          {offers.isError && <p role="alert">{accountReadMessage(offers.error)}</p>}
+          {offers.isSuccess && offers.data.map((offer) => (
             <div className="roco-row" key={offer.orderId}>
               <p>
                 {offer.restaurantName} · declined until{" "}
@@ -66,7 +70,7 @@ export function DeclinedOffers() {
               </button>
             </div>
           ))}
-          {offers.data?.length === 0 && <p>No declined unassigned offers.</p>}
+          {offers.isSuccess && offers.data.length === 0 && <p>No declined unassigned offers.</p>}
         </>
       )}
       {reconsider.isError && <p role="alert">{reconsider.error.message}</p>}

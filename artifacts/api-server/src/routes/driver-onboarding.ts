@@ -42,6 +42,7 @@ const application = z
     licenseExpiresOn: date,
     eligibilityAttested: z.literal(true),
     insuranceAttested: z.literal(true),
+    expectedVersion: z.number().int().nonnegative().optional(),
   })
   .strict();
 router.get("/driver/application", requireAuth, async (req, res) => {
@@ -67,11 +68,27 @@ router.put("/driver/application", requireAuth, async (req, res) => {
     return;
   }
   const row = await db.transaction(async (tx) => {
-    await tx
+    const [current] = await tx
       .select()
       .from(profilesTable)
       .where(eq(profilesTable.id, p.id))
       .for("update");
+    if (!current?.isActive || !["driver", "admin"].includes(current.role))
+      throw new CommerceError(403, "An active driver or administrator account is required");
+    const [previous] = await tx
+      .select()
+      .from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.profileId, p.id));
+    const { expectedVersion, ...details } = value.data;
+    if (expectedVersion !== undefined && expectedVersion !== (previous?.version ?? 0)) {
+      // A lost response can be retried even after review. Only the immediate
+      // successor with matching fields can satisfy the original submission.
+      if (previous?.version === expectedVersion + 1 &&
+          (Object.keys(details) as (keyof typeof details)[]).every(key => previous[key] === details[key])) {
+        return previous;
+      }
+      throw new CommerceError(409, "The application changed since you started editing");
+    }
     const [active] = await tx
       .select()
       .from(deliveriesTable)
@@ -87,12 +104,8 @@ router.put("/driver/application", requireAuth, async (req, res) => {
         409,
         "Finish or release your active delivery before changing your application",
       );
-    const [previous] = await tx
-      .select()
-      .from(driverApplicationsTable)
-      .where(eq(driverApplicationsTable.profileId, p.id));
     const next = {
-      ...value.data,
+      ...details,
       status: "pending",
       version: (previous?.version ?? 0) + 1,
       reviewNote: null,

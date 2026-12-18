@@ -1,8 +1,10 @@
-import { useDriverAvailability } from '../hooks/use-driver-availability';
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 import { useAuth } from "../lib/auth";
+import { accountReadMessage, accountReadOptions, sessionRead } from "../lib/account-read";
+import { accountStatus } from "../lib/account-entry";
+
 type Application = {
   profileId: string;
   phone: string;
@@ -15,60 +17,118 @@ type Application = {
   version: number;
   reviewNote: string | null;
 };
-export function DriverApplication() {
-  const { userId } = useAuth();
-  const access = useDriverAvailability();
+const applicationFields = [
+  { name: "phone", label: "Contact phone", type: "tel", autoComplete: "tel", maxLength: 25 },
+  { name: "vehicleMake", label: "Vehicle make", type: "text", maxLength: 80 },
+  { name: "vehicleModel", label: "Vehicle model", type: "text", maxLength: 80 },
+  { name: "vehicleYear", label: "Vehicle year", type: "number", min: 1980, max: new Date().getUTCFullYear() + 1 },
+  { name: "licenseState", label: "License issuing state (two letters)", type: "text", maxLength: 2, autoCapitalize: "characters", pattern: "[A-Za-z]{2}" },
+  { name: "licenseExpiresOn", label: "License expiry", type: "date", min: new Date().toISOString().slice(0, 10) },
+] as const;
+
+type Draft = Record<typeof applicationFields[number]["name"], string> & {
+  eligibility: boolean;
+  insurance: boolean;
+  expectedVersion: number;
+};
+
+function applicationDraft(a: Application | null): Draft {
+  return {
+    phone: a?.phone ?? "",
+    vehicleMake: a?.vehicleMake ?? "",
+    vehicleModel: a?.vehicleModel ?? "",
+    vehicleYear: a ? String(a.vehicleYear) : "",
+    licenseState: a?.licenseState ?? "",
+    licenseExpiresOn: a?.licenseExpiresOn ?? "",
+    eligibility: false,
+    insurance: false,
+    expectedVersion: a?.version ?? 0,
+  };
+}
+
+export function DriverApplication({ principal, ownerDriverAccess }: { principal: string; ownerDriverAccess: boolean }) {
+  const { isLoaded, userId, getToken } = useAuth();
+  const queryKey = ["driver-application", principal];
   const q = useQuery({
-    queryKey: ["driver-application", userId],
-    queryFn: () => customFetch<Application | null>("/api/driver/application"),
+    queryKey,
+    queryFn: ({ signal }) => sessionRead((headers, requestSignal) =>
+      customFetch<Application | null>("/api/driver/application", { headers, signal: requestSignal }), getToken, { signal }),
+    ...accountReadOptions,
+    enabled: !!isLoaded && userId === principal,
+    refetchInterval: ({ state }) => state.data?.status === "pending" ? 15000 : false,
   });
   const client = useQueryClient();
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [edit, setEdit] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef<AbortController | null>(null);
+  useEffect(() => () => submitting.current?.abort(), []);
+  const a = q.data;
+  const form = draft ?? (a === null && !ownerDriverAccess ? applicationDraft(null) : null);
+  const serverChanged = draft && a !== undefined && draft.expectedVersion !== (a?.version ?? 0);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  function update<K extends keyof Draft>(field: K, value: Draft[K]) {
+    if (!form || submitting.current) return;
+    setDraft(previous => ({ ...(previous ?? form), [field]: value }));
+    setDirty(true);
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    if (submitting.current || !form || !isLoaded || userId !== principal) return;
+    const request = new AbortController();
+    submitting.current = request;
+    setDraft(form);
     setBusy(true);
     setError("");
     try {
-      await customFetch("/api/driver/application", {
+      const saved = await customFetch<Application>("/api/driver/application", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         body: JSON.stringify({
-          phone: f.get("phone"),
-          vehicleMake: f.get("vehicleMake"),
-          vehicleModel: f.get("vehicleModel"),
-          vehicleYear: Number(f.get("vehicleYear")),
-          licenseState: f.get("licenseState"),
-          licenseExpiresOn: f.get("licenseExpiresOn"),
-          eligibilityAttested: f.get("eligibility") === "on",
-          insuranceAttested: f.get("insurance") === "on",
+          phone: form.phone,
+          vehicleMake: form.vehicleMake,
+          vehicleModel: form.vehicleModel,
+          vehicleYear: Number(form.vehicleYear),
+          licenseState: form.licenseState.toUpperCase(),
+          licenseExpiresOn: form.licenseExpiresOn,
+          eligibilityAttested: form.eligibility,
+          insuranceAttested: form.insurance,
+          expectedVersion: form.expectedVersion,
         }),
       });
-      await client.invalidateQueries({ queryKey: ["driver-application"] });
-      await client.invalidateQueries({ queryKey: ["driver-availability"] });
-      setEdit(false);
+      await client.cancelQueries({ queryKey, exact: true });
+      if (request.signal.aborted) return;
+      client.setQueryData(queryKey, saved);
+      setDraft(null);
+      setDirty(false);
+      void client.invalidateQueries({ queryKey: ["driver-availability", principal] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to submit application");
+      const status = accountStatus(e);
+      if (status === 409) void q.refetch();
+      setError(status === 401 || status === 403
+        ? "Your application is still here. Reconnect your account and try again."
+        : status === 400 || status === 409
+          ? e instanceof Error ? e.message : "Review the application and try again."
+          : "Submission could not be confirmed. Your entries are still here. Try submitting again.");
     } finally {
+      submitting.current = null;
       setBusy(false);
     }
   }
-  if (q.isLoading)
-    return <section className="roco-card">Loading application…</section>;
-  if (q.isError)
-    return (
-      <section className="roco-card">
-        <p>Application could not be loaded.</p>
-        <button onClick={() => void q.refetch()}>Retry</button>
-      </section>
-    );
-  const a = q.data;
+
   return (
-    <section className="roco-card">
+    <section className="roco-card roco-driver-application">
       <h2>Driver application</h2>
-      {access.data?.ownerDriverAccess && (
+      {ownerDriverAccess && (
         <p className="roco-notice">
           Your server-configured owner account can drive without submitting or
           approving its own application. Vehicle details are optional here. A
@@ -77,66 +137,60 @@ export function DriverApplication() {
           separate from screening or insurance verification.
         </p>
       )}
-      <p>
-        {a
-          ? `Application status: ${a.status}`
-          : "Tell us about your vehicle and delivery eligibility."}
-      </p>
-      {a?.reviewNote && <p>Review: {a.reviewNote}</p>}
-      {(a || access.data?.ownerDriverAccess) && !edit ? (
-        <button className="roco-button" onClick={() => setEdit(true)}>
+      {q.isPending && <p role="status">Loading application…</p>}
+      {q.isError && <div className="roco-notice">
+        <p role="status">{form ? "Application status could not refresh. Your entries are still here." : "Application could not be loaded."}</p>
+        <button className="roco-button" onClick={() => void q.refetch()}>Retry application status</button>
+      </div>}
+      {a !== undefined && !q.isError && <>
+        <p role="status">{a ? `Application status: ${a.status}` : "Tell us about your vehicle and delivery eligibility."}</p>
+        {a?.reviewNote && <p>Review: {a.reviewNote}</p>}
+        {!form && <button className="roco-button" onClick={() => setDraft(applicationDraft(a))}>
           {a ? "Update application" : "Add optional vehicle details"}
-        </button>
-      ) : (
+        </button>}
+      </>}
+      {form && (
         <form onSubmit={submit}>
           <p>
             Do not enter a Social Security number, license number, bank details
             or identity documents here. Identity and screening checks are
             reviewed separately by operations.
           </p>
-          {[
-            ["phone", "Contact phone", "tel"],
-            ["vehicleMake", "Vehicle make", "text"],
-            ["vehicleModel", "Vehicle model", "text"],
-            ["vehicleYear", "Vehicle year", "number"],
-            ["licenseState", "License issuing state (two letters)", "text"],
-            ["licenseExpiresOn", "License expiry", "date"],
-          ].map(([name, label, type]) => (
-            <label style={{ display: "block", margin: "12px 0" }} key={name}>
-              {label}
-              <input
-                className="roco-input"
-                name={name}
-                type={type}
-                required
-                defaultValue={a?.[name as keyof Application] ?? ""}
-                maxLength={name === "licenseState" ? 2 : 80}
-              />
+          <fieldset className="roco-application-fields" disabled={busy} aria-label="Vehicle and license details">
+            {applicationFields.map(({ name, label, ...input }) => (
+              <label key={name}>
+                {label}
+                <input className="roco-input" name={name} required {...input}
+                  value={form[name]} onChange={(e) => update(name, e.target.value)} />
+              </label>
+            ))}
+            <label className="roco-application-check">
+              <input type="checkbox" required checked={form.eligibility} onChange={(e) => update("eligibility", e.target.checked)} />
+              I hold a valid license and am eligible to perform deliveries.
             </label>
-          ))}
-          <label style={{ display: "block" }}>
-            <input type="checkbox" name="eligibility" required /> I hold a valid
-            license and am eligible to perform deliveries.
-          </label>
-          <label style={{ display: "block" }}>
-            <input type="checkbox" name="insurance" required /> I maintain
-            insurance appropriate for my delivery activity.
-          </label>
+            <label className="roco-application-check">
+              <input type="checkbox" required checked={form.insurance} onChange={(e) => update("insurance", e.target.checked)} />
+              I maintain insurance appropriate for my delivery activity.
+            </label>
+          </fieldset>
           <p>
-            {access.data?.ownerDriverAccess
+            {ownerDriverAccess
               ? "Updating details does not require self-approval. Reconnect explicitly afterward to resume sharing your location."
               : "Submitting changes pauses dispatch access until the updated application is approved."}
           </p>
+          {error && <p role="alert">{error}</p>}
+          {serverChanged && !q.isError && <p>
+            A newer application was saved. You can update it with the details above after confirming.
+            <button type="button" className="roco-button" disabled={busy} onClick={() => {
+              update("expectedVersion", a?.version ?? 0);
+              setError("");
+            }}>Keep my edits for the newer application</button>
+          </p>}
           <button className="roco-button primary" disabled={busy}>
-            {busy
-              ? "Submitting…"
-              : access.data?.ownerDriverAccess
-                ? "Save vehicle details"
-                : "Submit for review"}
+            {busy ? "Submitting…" : ownerDriverAccess ? "Save vehicle details" : "Submit for review"}
           </button>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

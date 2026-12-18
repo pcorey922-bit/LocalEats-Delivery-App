@@ -24,6 +24,8 @@ export function DriverAvailability() {
   const evidence = useDutyEvidence(userId ?? null);
   const client = useQueryClient();
   const state = useDriverAvailability();
+  const confirmed = state.isSuccess ? state.data : undefined;
+  const canStop = intent && (state.isError || confirmed?.online);
   const [error, setError] = useState("");
   const update = useMutation({
     mutationFn: (available: boolean) => {
@@ -53,37 +55,37 @@ export function DriverAvailability() {
       </p>
 
       <p>
-        {state.data?.online
+        {state.isError ? "Availability could not be verified." : state.isPending ? "Checking availability…" : confirmed?.online
           ? "Online — ready for offers"
           : "Offline — new deliveries will not be assigned"}
       </p>
-      {state.data?.available && !state.data?.online && (
+      {confirmed?.available && !confirmed.online && (
         <p role="status">Your dispatch connection expired. No new offers will be assigned until you reconnect on this device.</p>
       )}
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && state.data?.approved && (
-        state.data.online && intent && !state.isError
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && confirmed?.approved && (
+        confirmed.online && intent
           ? <p><a className="roco-button" href="#driver-background-sharing">Set up background sharing</a></p>
-          : <p>{state.data.available ? "Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online below to show background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
+          : <p>{confirmed.available ? "Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online below to show background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
       )}
       <p>
-        {state.data?.activeOrderId
+        {confirmed?.activeOrderId
           ? "You have an active delivery. Complete or release it before taking another."
           : "One active delivery at a time."}
       </p>
       <button
         className="roco-button primary"
         disabled={
-          update.isPending || (!state.data?.approved && !state.data?.available)
+          update.isPending || (!canStop && !confirmed?.approved)
         }
-        onClick={() => update.mutate(!(state.data?.online && intent))}
+        onClick={() => update.mutate(!canStop)}
       >
-        {state.data?.online && intent
+        {canStop
           ? "Go offline"
-          : state.data?.available
+          : confirmed?.available
             ? "Reconnect on this device"
             : "Go online"}
       </button>
-      {state.data?.available && !(state.data?.online && intent) && (
+      {state.data?.available && !canStop && (
         <button
           className="roco-button"
           disabled={update.isPending}
@@ -98,9 +100,10 @@ export function DriverAvailability() {
         </p>
       )}
       {state.error && (
-        <p role="alert" className="roco-alert">
-          {state.error.message}
-        </p>
+        <div className="roco-alert">
+          <p role="alert">{state.error.message}</p>
+          <button className="roco-button" onClick={() => void state.refetch()}>Retry availability</button>
+        </div>
       )}
     </section>
   );

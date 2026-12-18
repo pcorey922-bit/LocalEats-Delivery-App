@@ -413,16 +413,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .portal-skeleton { background:linear-gradient(90deg,#e9e0cf 25%,#f3eddf 45%,#e9e0cf 65%);background-size:200% 100%;border-radius:10px;animation:portal-shimmer 1.25s ease-in-out infinite; }
 @keyframes portal-shimmer { to { background-position:-200% 0; } }
 .portal-loading-block { height:18px;margin:12px 0; }
-.portal-auth-backdrop { min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,.9fr);background:#254337; }
-.portal-auth-story { min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:42px clamp(28px,7vw,100px);color:#f5efdf;position:relative;overflow:hidden; }
-.portal-auth-story:after { content:"";position:absolute;width:440px;height:440px;border:1px solid #94a49545;border-radius:50%;right:-160px;bottom:-140px;box-shadow:0 0 0 34px #ffffff05,0 0 0 80px #ffffff04; }
-.portal-auth-story .portal-brand { color:#f5efdf;position:relative;z-index:1; }
-.portal-auth-copy { width:100%;max-width:510px;min-width:0;position:relative;z-index:1;padding:55px 0; }
-.portal-auth-copy h1 { margin:18px 0;color:#f7f0df;font:500 clamp(42px,6vw,74px)/.99 var(--app-font-serif);letter-spacing:-.05em; }
-.portal-auth-copy h1 em { color:#e8b35e;font-weight:500; }
-.portal-auth-copy p { color:#ced7cc;font-size:14px;line-height:1.8;max-width:400px; }
-.portal-auth-foot { color:#c7d0c5;font-size:10px;letter-spacing:.08em;position:relative;z-index:1; }
-.portal-auth-form { min-width:0;background:#f3eddf;display:grid;place-items:center;padding:36px 28px; }
+.portal-auth-backdrop { min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,1fr);background:radial-gradient(ellipse at 10% 20%,var(--roco-panel2),var(--roco-bg) 65%); }
+.portal-auth-story { min-width:0;display:grid;align-content:center;justify-items:start;gap:24px;padding:32px clamp(24px,7vw,100px); }
+.portal-auth-story .portal-brand { color:var(--roco-amber); }
+.portal-auth-story h1 { margin:0;color:var(--roco-ink);font:500 clamp(36px,5vw,64px)/1.08 var(--app-font-serif);letter-spacing:-.04em; }
+.portal-auth-form { min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px 24px; }
+.portal-auth-form .roco-button { min-height:44px;font-size:15px; }
+.portal-auth-form .cl-formFieldInput { min-height:44px;font-size:16px; }
+.portal-auth-form .cl-formFieldLabel,.portal-auth-form .cl-footerAction,.portal-auth-form .cl-headerSubtitle { font-size:14px; }
 .cl-rootBox { width:100%;justify-content:center; }
 .cl-cardBox { width:440px;max-width:100%; }
 .portal-auth-form .cl-rootBox { width:100%;max-width:440px;min-width:0; }
@@ -431,7 +429,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media(max-width:760px) {
  .portal-shell{width:min(100% - 36px,580px)}.portal-topbar{height:68px}.portal-nav{gap:0}.portal-nav a,.portal-nav button{padding:9px 10px;font-size:11px}
  .portal-main{padding:42px 0 70px}.portal-grid{grid-template-columns:1fr;gap:16px}.portal-role-grid{grid-template-columns:1fr}.portal-role{min-height:unset;display:grid;grid-template-columns:30px 1fr;column-gap:11px;align-items:center}.portal-role-icon{grid-row:span 2;margin:0}.portal-role strong{align-self:end}.portal-role small{align-self:start}
- .portal-auth-backdrop{grid-template-columns:1fr}.portal-auth-story{min-height:230px;padding:25px 25px 28px}.portal-auth-copy{padding:34px 0 0}.portal-auth-copy h1{font-size:43px;margin:12px 0}.portal-auth-copy p{margin:0}.portal-auth-foot{display:none}.portal-auth-story:after{width:250px;height:250px;right:-100px;bottom:-140px}.portal-auth-form{padding:36px 20px 55px}.portal-profile-row{grid-template-columns:110px 1fr}
+ .portal-auth-backdrop{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+ .portal-auth-story{gap:10px;padding:18px 16px}
+ .portal-auth-story h1{font-size:clamp(25px,7vw,34px)}
+ .portal-auth-form{justify-content:flex-start;padding:16px 12px 32px}
+ .portal-profile-row{grid-template-columns:110px 1fr}
 }
 
 /* RoCoEats operational surfaces: county-night navy, amber wayfinding, compact field notes. */
@@ -445,6 +447,12 @@ body { background:var(--roco-bg); color:var(--roco-ink); }
 .portal-nav .portal-nav-current,.portal-primary { background:var(--roco-amber);color:#172235; }
 .portal-primary:hover { background:#f4ca82; }
 .portal-eyebrow,.portal-title em { color:var(--roco-amber); }
+.portal-role { background:var(--roco-panel);color:var(--roco-ink);border-color:var(--roco-line); }
+.portal-role:hover,.portal-role.selected { border-color:var(--roco-amber);background:var(--roco-panel2);box-shadow:none; }
+.portal-role-icon { background:var(--roco-panel2);color:var(--roco-amber); }
+.portal-role small,.portal-field-label,.portal-aside-foot { color:var(--roco-soft); }
+.portal-input { color:var(--roco-ink);background:var(--roco-bg);border-color:var(--roco-line);font-size:16px; }
+.portal-input:focus { border-color:var(--roco-amber);box-shadow:none; }
 .portal-lede,.portal-panel-intro,.portal-aside p,.portal-profile-label { color:var(--roco-soft); }
 .portal-panel,.portal-empty-error { background:var(--roco-panel);border-color:var(--roco-line);color:var(--roco-soft); }
 .portal-aside,.portal-section-item { background:var(--roco-panel2); }
@@ -486,8 +494,21 @@ body { background:var(--roco-bg); color:var(--roco-ink); }
 .roco-card { min-width:0;border:1px solid var(--roco-line);border-radius:13px;background:var(--roco-panel);padding:20px; }
 .roco-restaurant-card { display:flex;min-height:198px;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden; }
 .roco-restaurant-card:after { content:"";position:absolute;right:-38px;top:-56px;width:140px;height:140px;border:1px solid #efbd6833;border-radius:50%;box-shadow:0 0 0 20px #efbd680a,0 0 0 42px #efbd6807; }
+.roco-driver-application { max-width:46rem; }
+.roco-driver-application .roco-button { min-height:44px;font-size:15px; }
+.roco-application-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 16px; }
+.roco-application-fields label { display:grid;gap:6px;font-size:15px; }
+.roco-application-fields .roco-input { min-width:0;font-size:16px;color-scheme:dark; }
+.roco-application-fields .roco-application-check { grid-column:1/-1;display:flex;align-items:center;gap:12px;min-height:44px; }
+.roco-application-check input { flex:none;width:20px;height:20px;accent-color:var(--roco-amber); }
+@media (max-width:540px) {
+  .roco-driver-application { padding:16px; }
+  .roco-application-fields { grid-template-columns:minmax(0,1fr); }
+  .roco-driver-application form > .roco-button { width:100%; }
+}
 .roco-card h2,.roco-card h3 { margin:0 0 8px;font:500 23px var(--app-font-serif);color:var(--roco-ink); }
 .roco-card p { color:var(--roco-soft);font-size:12px;line-height:1.7;margin:0 0 14px; }
+.roco-driver-application p { font-size:15px; }
 .roco-meta { color:#94a5ba;font:10px var(--app-font-mono);letter-spacing:.05em;text-transform:uppercase; }
 .roco-empty { padding:48px 22px;text-align:center;border:1px dashed #4a5d73;border-radius:14px;background:#142033; }
 .roco-empty h2 { margin:0 0 10px;font:500 28px var(--app-font-serif); }
@@ -602,3 +623,7 @@ body { background:var(--roco-bg); color:var(--roco-ink); }
  .roco-owner .roco-kicker { font-size:12px; }
 }
 .roco-owner .roco-stat span { font-size:14px;letter-spacing:0;text-transform:none; }
+
+.roco-account-choices { display:flex;flex-wrap:wrap;gap:10px; }
+.roco-account-choices .roco-button { min-height:44px;font-size:15px; }
+@media (max-width:540px) { .roco-account-choices { display:grid; } }

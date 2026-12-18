@@ -1563,7 +1563,19 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api('/admin/driver-applications',ids.driver)).status,403);
     assert.equal((await api(`/admin/drivers/${ids.unapproved}/approval`,ids.admin,'PATCH',{approved:true})).status,409);
     assert.equal((await api('/driver/application',ids.unapproved,'PUT',{...application,licenseExpiresOn:"2020-02-30"})).status,400);
-    const saved=await api('/driver/application',ids.unapproved,'PUT',application);assert.equal(saved.status,200);assert.equal(saved.data.status,'pending');
+    const initial = { ...application, expectedVersion: 0 };
+    const concurrent = await Promise.all([
+      api('/driver/application', ids.unapproved, 'PUT', initial),
+      api('/driver/application', ids.unapproved, 'PUT', initial),
+    ]);
+    const [saved, retry] = concurrent;
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.status, 'pending');
+    assert.equal(saved.data.version, 1);
+    assert.deepEqual(retry, saved);
+    assert.equal((await api('/driver/application', ids.unapproved, 'PUT', {
+      ...initial, vehicleModel: 'Different stale draft',
+    })).status, 409);
     assert.equal((await api('/driver/application',ids.driver)).data,null);
     assert.equal((await api('/driver/offers',ids.unapproved)).status,403);
     const review={version:saved.data.version,approved:true,identityChecked:true,screeningChecked:true,insuranceChecked:true,note:"External verification evidence reference TEST-123"};
@@ -1571,6 +1583,9 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api(path,ids.unapproved,'POST',review)).status,403);
     assert.equal((await api(path,ids.admin,'POST',{...review,screeningChecked:false})).status,400);
     assert.equal((await api(path,ids.admin,'POST',review)).status,200);
+    const approvedReplay = await api('/driver/application', ids.unapproved, 'PUT', initial);
+    assert.equal(approvedReplay.data.status, 'approved');
+    assert.equal(approvedReplay.data.version, 1);
     assert.equal((await api(path,ids.admin,'POST',review)).status,409);
     const next=await api('/driver/application',ids.unapproved,'PUT',{...application,vehicleModel:"Prius"});assert.equal(next.data.status,'pending');
     assert.equal((await api('/driver/offers',ids.unapproved)).status,403);

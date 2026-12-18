@@ -1,3 +1,4 @@
+import { verifyDriverOnboarding } from './driver-onboarding-browser-checks.mjs';
 import { verifyCheckout } from './checkout-browser-checks.mjs';
 import { verifyMenuEditor } from './menu-editor-browser-checks.mjs';
 import { verifyMenuCategories } from './menu-category-browser-checks.mjs';
@@ -120,12 +121,24 @@ try {
     assert.ok(response.ok, `${method} ${url}: ${response.status} ${await response.clone().text()}`);
     return response.json();
   }
+  const verifyIndependentDriver = async () => {
+    process.env.ROCOEATS_PRIVATE_STAGING = 'true';
+    process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS = ids.applicant;
+    try {
+      await verifyDriverOnboarding({ actor, api, origin, ids });
+    } finally {
+      delete process.env.ROCOEATS_PRIVATE_STAGING;
+      delete process.env.ROCOEATS_STAGING_TESTER_CLERK_USER_IDS;
+    }
+  };
   if(process.env.ROCOEATS_NATIVE_CLERK_BROWSER==='true'){await verifyNativeClerkDriver({actor,api,origin,ids,seedInbox:fixture.seedInbox});}
   else if (process.env.ROCOEATS_NATIVE_BOOT_BROWSER === 'true') {
     if(nativeAudience==='customer') await verifyNativeCustomerStartup({actor,api,origin});
     else await verifyNativeStartupBootstrap({ actor, origin });
   } else if (process.env.ROCOEATS_DRIVER_APP_BROWSER === 'true') {
     await verifyDriverApp({ actor, api, origin });
+  } else if (process.env.ROCOEATS_ONBOARDING_ONLY === 'true') {
+    await verifyIndependentDriver();
   } else if (process.env.ROCOEATS_PUBLIC_INFO_ONLY === 'true') {
     await verifyPublicInformation({ actor, origin });
   } else if (process.env.ROCOEATS_GUEST_SERVICE_ONLY === 'true') {
@@ -137,6 +150,7 @@ try {
     await verifyMenuCategories({ restaurant, api, ids });
   } else {
   await verifyCheckout({ actor, origin, ids });
+  await verifyIndependentDriver();
   if (process.env.ROCOEATS_CHECKOUT_ONLY !== 'true') {
   const customer = await actor('customer');
   await customer.goto(origin);

@@ -478,11 +478,12 @@ any further separately approved deployment.
 The December 14 authenticated Operations review is complete for its displayed
 rows and filters. On `d27d982`, invited restaurant and customer role isolation,
 restaurant Incoming orders, and customer history and expanded receipt passed.
-Independent hosted driver authorization is pending because a separate invited
-non-owner driver account is unavailable. Use the approved signed apps for the
-device scopes still open. Separate approvals
-are required for a controlled push, a private TEST delivery, or any new
-financial evidence write. Keep these windows closed during read-only checks.
+The owner reports the invited non-owner driver reached account-type selection
+and opened the driver application on `d27d982`. The form reset while typing.
+Resume the invited driver check after the corrected release is live. Use the
+approved signed apps for the device scopes still open. Separate approvals are
+required for a controlled push, a private TEST delivery, or any new financial
+evidence write. Keep these windows closed during read-only checks.
 
 Run public and read-only checks directly. For protected checks, reuse only
 already authorized sessions. If none is accessible, hand off sign-in in the
@@ -510,6 +511,20 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    approved test window. Require recent progress for each required worker type.
    Stop on an unexpected release, open safeguard, missing recent progress or unexplained
    queue item. Capture the evidence before refreshing or taking recovery action.
+   **Independent driver on Android Chrome.** Use the existing invited account
+   in a separate browser session. Open the driver application, enter the
+   authorized test details, and select both eligibility checkboxes. Wait at
+   least 30 seconds, switch apps and return, then disconnect and reconnect
+   while the tab stays open. Confirm fields and checkboxes are preserved.
+   Submit once and confirm the application is pending, offers and deliveries
+   explain their approval requirement, and Go online is disabled. Confirm
+   direct navigation to Operations is denied. After explicit owner
+   authorization and the required external checks, the owner can approve
+   through Operations → Manage Drivers → Driver applications. Return to the
+   driver tab and allow one refresh interval. Confirm Account Access shows
+   Driver access and no owner match or administrator access. Confirm explicit
+   online and offline actions work. Use step 5 for assignment, customer
+   address, tracking and handoff in a separately approved TEST delivery.
 2. **Physical apps and Maps.** Use the approved signed apps and existing tester
    identities. iOS requires the owner's existing Apple team and device
    provisioning. In each open OS and audience scope, verify system-browser

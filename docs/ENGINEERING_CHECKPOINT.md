@@ -1,3 +1,29 @@
+# December 18 — Independent driver onboarding and mobile authentication
+
+Resume from PR #1 head `068651fdcb2bb0d6d5e1230625717f039b36bb50`. Its
+Validate (push and pull request) and Native validation workflows passed. The
+owner reports the independent invited account reached account-type selection
+and entered the driver workspace on a redeploy of the already verified
+`d27d982`. The application reset while typing. Hosted submission and approval
+are still pending. Preserve the earlier hosted evidence below.
+
+The driver route now keeps the same principal's form mounted during session
+restoration. The application uses a separate in-memory draft, bounded refresh
+and a single in-flight submission. Version-aware retries recover a committed
+application without reopening an administrator's review. A new application
+still requires review before dispatch. Deliveries and offers wait for confirmed
+server eligibility, and denied availability or declined-offer refreshes hide
+stale dispatch data while leaving the explicit offline action available. The
+website sign-in, registration and account choices use compact navy and gold
+layouts with phone-sized controls.
+
+Run the disposable browser and API suites, PostgreSQL restore drill, and build
+checks before treating the feature branch as a deployment candidate. The hosted
+driver account, Render, historical orders and financial records are unchanged by
+this engineering work. The [owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+covers deployment, invited driver approval, signed devices, providers and
+commercial gates in order.
+
 # December 14 — Verify the privacy release on Render staging
 
 The owner reported Render Live for `d27d982764a48b1cb2f771851947757d41c3bc36`.
