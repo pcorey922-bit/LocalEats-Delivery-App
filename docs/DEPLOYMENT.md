@@ -284,7 +284,9 @@ encrypted storage, access controls and a recovery exercise on configured infrast
 Migration 0016 stores only the latest on-duty position per profile. Explicit offline,
 approval revocation, application resubmission and account suspension clear it.
 Disconnected positions are hidden, and maintenance purges old rows after about 15
-minutes (plus the maintenance interval). Do not disable maintenance in deployments.
+minutes (plus the maintenance interval). `/readyz` requires a successful maintenance
+heartbeat within 150 seconds. Check the maintenance row in Operations if worker
+readiness fails while the other workers are current.
 `/driver/heartbeat` only renews a fresh online session; stale sessions must reconnect
 through an explicit availability action. Foreground sharing requires device-local
 intent and stops on sign-out/offline or backgrounding. New processes require reconnect.

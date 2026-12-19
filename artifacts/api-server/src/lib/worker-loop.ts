@@ -28,7 +28,9 @@ export function startWorkerLoop(options: {
             await options.onSuccess?.();
           },
         );
-        await options.onSuccess?.();
+        // A run may return early when draining. Only an active loop can
+        // certify the whole tick, even if it reported individual progress.
+        if (!stopping) await options.onSuccess?.();
       })
       .catch(options.onError)
       .finally(() => {

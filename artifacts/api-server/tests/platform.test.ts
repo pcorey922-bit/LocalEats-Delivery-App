@@ -1443,13 +1443,16 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       );
     },
   );
-  await t.test("worker readiness rejects a future heartbeat until a fresh replacement", async () => {
-    const components = ["finance", "webhooks", "onboarding", "push", ...Object.values(orderWorkerComponents)];
+  await t.test("worker readiness requires recent successful maintenance and order timing", async () => {
+    const components = ["finance", "webhooks", "onboarding", "push", "maintenance", ...Object.values(orderWorkerComponents)];
     const workers = components.map((component) => ({ workerId: randomUUID(), component }));
     const orders = workers.find(({ component }) => component === orderWorkerComponents.timing)!.workerId;
+    const maintenance = workers.find(({ component }) => component === "maintenance")!;
     const ready = async () => (await (await fetch(`${origin}/readyz`)).json()).workerReady;
     try {
-      await db.insert(workerHeartbeatsTable).values(workers);
+      await db.insert(workerHeartbeatsTable).values(workers.filter((worker) => worker !== maintenance));
+      assert.equal(await ready(), false, "Other workers cannot certify maintenance readiness");
+      await recordWorkerHeartbeat(maintenance.workerId, maintenance.component);
       assert.equal(await ready(), true);
       await db.update(workerHeartbeatsTable).set({ lastSuccessAt: sql`now() - interval '91 seconds'` })
         .where(eq(workerHeartbeatsTable.workerId, orders));
@@ -1458,6 +1461,15 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
         .where(eq(workerHeartbeatsTable.workerId, orders));
       assert.equal(await ready(), false, "A future heartbeat must not certify a worker as ready");
       await recordWorkerHeartbeat(orders, orderWorkerComponents.timing);
+      assert.equal(await ready(), true);
+      for (const [ageSeconds, expected] of [[100, true], [151, false], [-60, false]] as const) {
+        await db.update(workerHeartbeatsTable)
+          .set({ lastSuccessAt: sql`now() - (${ageSeconds}::int * interval '1 second')` })
+          .where(eq(workerHeartbeatsTable.workerId, maintenance.workerId));
+        assert.equal(await ready(), expected, `Maintenance heartbeat aged ${ageSeconds} seconds`);
+      }
+      await runMaintenanceTick(() => false);
+      await recordWorkerHeartbeat(maintenance.workerId, maintenance.component);
       assert.equal(await ready(), true);
     } finally {
       await db.delete(workerHeartbeatsTable).where(inArray(workerHeartbeatsTable.workerId, workers.map((worker) => worker.workerId)));
@@ -4486,7 +4498,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await pay(waiting.id);
     const expired = [await create(), await create()];
     const overdue = new Date("1900-01-02T00:00:00Z");
-    const workers = ["finance", "webhooks", "onboarding", "push", "orders", ...Object.values(orderWorkerComponents)]
+    const workers = ["finance", "webhooks", "onboarding", "push", "maintenance", "orders", ...Object.values(orderWorkerComponents)]
       .map((component) => ({ workerId: randomUUID(), component }));
     const timing = workers.find(({ component }) => component === orderWorkerComponents.timing)!;
     const ready = async () => (await (await fetch(`${origin}/readyz`)).json()).workerReady;

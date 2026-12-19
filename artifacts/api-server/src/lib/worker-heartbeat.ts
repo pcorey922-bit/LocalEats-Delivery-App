@@ -5,6 +5,7 @@ export const orderWorkerComponents = {
   reservations: "order-reservations",
   timing: "order-timing",
 } as const;
+export const maintenanceWorkerComponent = "maintenance";
 
 export async function recordWorkerHeartbeat(workerId: string, component: string) {
   const lastSuccessAt = sql`clock_timestamp()`;

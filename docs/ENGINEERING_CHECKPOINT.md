@@ -31,6 +31,16 @@ forced GPS timeout, and server-side cessation of location uploads after going
 offline remain open for physical acceptance. See the
 [owner runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 
+# Readiness now checks expired-data cleanup
+
+The local HTTP regression reproduced `/readyz` reporting healthy workers when
+the maintenance worker had never completed a tick. This worker purges expired
+driver duty and delivery locations and other temporary records. Readiness now
+requires a maintenance heartbeat newer than 150 seconds and preserves the
+existing 90-second limit for the other required workers. A run interrupted by
+shutdown cannot certify a completed tick. Render liveness still uses `/livez`.
+See the [deployment guide](DEPLOYMENT.md).
+
 # Driver foreground GPS and dispatch eligibility
 
 On hosted `792a9cd`, the owner submitted and approved the independent driver

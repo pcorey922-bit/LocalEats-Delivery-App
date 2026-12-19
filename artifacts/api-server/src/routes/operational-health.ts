@@ -22,7 +22,7 @@ import { getActiveProfile, requireRole } from "../lib/current-profile";
 import { requireAuth } from "../middlewares/require-auth";
 import { readPricing, audit } from "../lib/commerce";
 import { CommerceError, paymentMode } from "../lib/commerce-policy";
-import { orderWorkerComponents } from "../lib/worker-heartbeat";
+import { maintenanceWorkerComponent, orderWorkerComponents } from "../lib/worker-heartbeat";
 export const readiness: RequestHandler = async (_req, res) => {
   try {
     await db.execute(sql`select 1`);
@@ -37,13 +37,24 @@ export const readiness: RequestHandler = async (_req, res) => {
       .from(workerHeartbeatsTable)
       .where(
         and(
-          lt(sql`now() - interval '90 seconds'`, workerHeartbeatsTable.lastSuccessAt),
+          // Maintenance runs every minute. Allow one missed tick before its
+          // expired-data cleanup is considered unhealthy.
+          lt(
+            sql`now() - case when ${workerHeartbeatsTable.component} = ${maintenanceWorkerComponent}
+              then interval '150 seconds' else interval '90 seconds' end`,
+            workerHeartbeatsTable.lastSuccessAt,
+          ),
           lte(workerHeartbeatsTable.lastSuccessAt, sql`now()`),
         ),
       );
-    const workerReady = ["finance", "webhooks", "onboarding", "push", ...Object.values(orderWorkerComponents)].every(
-      (component) => workers.some((w) => w.component === component),
-    );
+    const workerReady = [
+      "finance",
+      "webhooks",
+      "onboarding",
+      "push",
+      maintenanceWorkerComponent,
+      ...Object.values(orderWorkerComponents),
+    ].every((component) => workers.some((worker) => worker.component === component));
     const authReady = Boolean(
       process.env.CLERK_SECRET_KEY && process.env.CLERK_PUBLISHABLE_KEY,
     );

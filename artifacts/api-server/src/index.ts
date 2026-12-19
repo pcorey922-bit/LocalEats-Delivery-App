@@ -9,7 +9,7 @@ import { processPayoutProvisioning } from "./lib/payout-onboarding";
 import { drainPushBatch } from "./lib/push";
 import { paymentMode } from "./lib/commerce-policy";
 import { runWorkerBatch, startWorkerLoop } from "./lib/worker-loop";
-import { recordWorkerHeartbeat } from "./lib/worker-heartbeat";
+import { maintenanceWorkerComponent, recordWorkerHeartbeat } from "./lib/worker-heartbeat";
 import { logger } from "./lib/logger";
 paymentMode();
 const port = Number(process.env.PORT);
@@ -69,7 +69,7 @@ const loops = [
   worker("push", 15000, async (stopping, progress) => {
     await drainPushBatch(stopping, progress);
   }),
-  worker("maintenance", 60000, runMaintenanceTick),
+  worker(maintenanceWorkerComponent, 60000, runMaintenanceTick),
 ];
 const server = app.listen(port, () =>
   logger.info({ port }, "Server listening"),

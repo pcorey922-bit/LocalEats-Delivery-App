@@ -93,6 +93,6 @@ test("long batches report completed progress without starting overlapping work",
   const stopped = loop.stop();
   release();
   await stopped;
-  assert.equal(pulses, 3);
+  assert.equal(pulses, 2, "A draining tick must not report completion");
   assert.equal(runs, 1);
 });

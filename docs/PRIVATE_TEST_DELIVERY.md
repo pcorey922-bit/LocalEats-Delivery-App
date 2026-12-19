@@ -480,8 +480,9 @@ rows and filters. On `d27d982`, invited restaurant and customer role isolation,
 restaurant Incoming orders, and customer history and expanded receipt passed.
 The owner reports the invited non-owner driver reached account-type selection
 and opened the driver application on `d27d982`. The form reset while typing.
-Resume the invited driver check after the corrected release is live. Use the
-approved signed apps for the device scopes still open. Separate approvals are
+Subsequent releases passed independent driver submission, approval, and the
+foreground Chrome checks listed in step 1. Use the approved signed apps for the
+device scopes still open. Separate approvals are
 required for a controlled push, a private TEST delivery, or any new financial
 evidence write. Keep these windows closed during read-only checks.
 
