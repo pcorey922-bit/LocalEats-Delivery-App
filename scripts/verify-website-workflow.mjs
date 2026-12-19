@@ -113,7 +113,11 @@ try {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
-    page.on('pageerror', error => browserErrors.push(error.message));
+    page.on('pageerror', error => {
+      const details = `${role ?? 'guest'} at ${new URL(page.url()).pathname}: ${error.stack ?? error.message}`;
+      browserErrors.push(details);
+      console.error('Browser fixture exception:', details);
+    });
     pages.push(page);
     return page;
   }

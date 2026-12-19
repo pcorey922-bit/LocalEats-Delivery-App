@@ -24,6 +24,9 @@ Local PostgreSQL passed all 326 tests, including missing and stale GPS, active
 custody, foreground recovery, and offline/revocation fencing. A phone-width
 Chromium regression simulated browser permission denial, unavailable fixes,
 timeouts, a stale fix, and network loss before successful foreground recovery.
+It also verifies that explicit offline and runtime permission revocation end
+the session and that restoring permission or receiving a late fix leaves it
+offline. The dashboard refreshes dispatch eligibility after permission loss.
 The installed Driver app's Android lease engine passed its JVM fixture and
 native consent, background receipt and stop flows passed simulated bridge tests.
 Physical Android Chrome and signed native acceptance remain open.

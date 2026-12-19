@@ -217,6 +217,18 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDr
   await page.getByRole('alert').filter({ hasText: /stale or invalid GPS position/ }).waitFor();
   assert.equal((await api('applicant', '/driver/availability')).available, false);
   await page.evaluate(() => { window.qaLocationAge = 0; });
+  // Simulate the Permissions API changing while the watch is running. Keep
+  // the device fixes and offline request on the same real loopback route.
+  await page.evaluate(() => {
+    const permission = Object.assign(new EventTarget(), { state: 'granted' });
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = descriptor => descriptor.name === 'geolocation'
+      ? Promise.resolve(permission) : query(descriptor);
+    window.qaSetGpsPermission = state => {
+      permission.state = state;
+      permission.dispatchEvent(new Event('change'));
+    };
+  });
   await page.getByRole('button', { name: 'Go online', exact: true }).click();
   await page.getByText('No paid deliveries available right now.', { exact: true }).waitFor();
   const setHidden = hidden => page.evaluate(hidden => {
@@ -286,6 +298,27 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDr
   assert.equal((await request('/driver/location', 'POST', {
     latitude: 35.87, longitude: -84.68, accuracyMeters: 20, observedAt: new Date().toISOString(),
   })).status, 409);
+  await setHidden(true);
+  await setHidden(false);
+  await emitFix(); // A late callback from the old watch must stay fenced.
+  assert.equal((await api('applicant', '/driver/availability')).available, false);
+
+  await page.clock.setSystemTime(Date.now());
+  await page.getByRole('button', { name: 'Go online', exact: true }).click();
+  await page.getByText('Online — ready for offers', { exact: true }).waitFor();
+  const permissionStop = page.waitForResponse(response =>
+    response.url().endsWith('/api/driver/availability') && response.request().method() === 'PUT' &&
+    response.request().postDataJSON().available === false);
+  await page.evaluate(() => window.qaSetGpsPermission('denied'));
+  assert.equal((await permissionStop).status(), 200);
+  await page.getByRole('alert').filter({ hasText: /Location permission was denied/ }).waitFor();
+  await page.getByRole('button', { name: 'Go online', exact: true }).waitFor();
+  await page.evaluate(() => window.qaSetGpsPermission('granted'));
+  await setHidden(true);
+  await setHidden(false);
+  await emitFix();
+  assert.equal((await api('applicant', '/driver/availability')).readyForOffers, false);
+  console.log('PASS: explicit offline and runtime permission revocation end the foreground session; a late fix and restored permission cannot restart it.');
   await page.goto(origin + '/operations');
   await page.getByText('Administrator access required', { exact: false }).first().waitFor();
   await admin.close();

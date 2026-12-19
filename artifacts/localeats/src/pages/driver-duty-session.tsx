@@ -12,9 +12,11 @@ import { accountReadMessage } from '../lib/account-read';
 import { accountStatus } from '../lib/account-entry';
 import { DriverAvailabilityResponseError } from '../lib/driver-availability';
 import { DutyLocation } from "./duty-location";
+import { useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 export function DriverDutySession() {
   const { isSignedIn, userId } = useAuth();
+  const client = useQueryClient();
   useEffect(() => {
     if (!isSignedIn) dutyIntent.clear();
   }, [isSignedIn]);
@@ -37,15 +39,18 @@ export function DriverDutySession() {
   const active = canShare && !!state.data?.online;
   const foregroundSession = canShare && !!sessionId && !background;
   const locationLost = useCallback((message: string, permissionDenied: boolean) => {
+    if (!userId || (sessionId && dutyIntent.session(userId) !== sessionId)) return;
     setError(message);
-    if (!userId) return;
     dutyIntent.set(userId, false);
     if (permissionDenied && sessionId) {
       void customFetch("/api/driver/availability", {
         method: "PUT", body: JSON.stringify({ available: false, dutySessionId: sessionId }),
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => {
+        void client.invalidateQueries({ queryKey: ["driver-availability", userId] });
+        void client.invalidateQueries({ queryKey: ["driver-offers", userId] });
+      });
     }
-  }, [userId, sessionId]);
+  }, [client, userId, sessionId]);
   const phase = !isSignedIn ? 'DRIVER_SIGN_IN_REQUIRED'
     : profile.isError ? 'DRIVER_PROFILE_ERROR'
     : !profile.data ? 'DRIVER_PROFILE_PENDING'
