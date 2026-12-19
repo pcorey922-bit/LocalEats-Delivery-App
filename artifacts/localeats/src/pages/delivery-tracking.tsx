@@ -1,3 +1,4 @@
+import { acquireDriverStartPosition } from "../lib/driver-start-location";
 import { nativeStep } from "../lib/native-startup";
 import { NativeDutyDiagnostics } from './native-duty-diagnostics';
 import { type DriverAvailabilityState } from "../lib/driver-availability";
@@ -32,59 +33,65 @@ export function DriverAvailability() {
   const canStop = intent && (state.isError || !!confirmed?.online || !!dutyIntent.session(userId ?? null));
   const [error, setError] = useState("");
   const availabilityRequest = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => availabilityRequest.current?.abort(), [userId]);
+  useEffect(() => () => {
+    availabilityRequest.current?.abort();
+    availabilityRequest.current = undefined;
+  }, [userId]);
   const update = useMutation({
-    mutationFn: async (available: boolean) => {
-      availabilityRequest.current?.abort();
-      const request = new AbortController();
-      availabilityRequest.current = request;
+    // Browser connectivity hints can lag behind the real connection. A
+    // paused mutation would keep the button disabled until an online event.
+    networkMode: "always",
+    mutationFn: async ({ available, request }: { available: boolean; request: AbortController }) => {
       if (!available && userId) {
         dutyIntent.set(userId, false);
         await client.cancelQueries({ queryKey: ["driver-availability", userId] });
+        request.signal.throwIfAborted();
         client.setQueryData<DriverAvailabilityState>(["driver-availability", userId], previous => previous &&
           ({ ...previous, available: false, online: false, readyForOffers: false }));
       }
-      let position: unknown;
-      if (available) {
-        let fix;
-        try {
-          fix = await nativeStep("LOCATION_REQUEST_TIMEOUT",
-            () => Geolocation.getCurrentPosition(foregroundLocationOptions), request.signal, 20000);
-        } catch (failure) {
-          throw new Error(deviceLocationFailure(failure).message);
-        }
-        const payload = foregroundLocationPayload(fix, Date.now());
-        if (!payload) throw new Error("The device returned a stale or invalid GPS position. Try again for a fresh fix.");
-        position = JSON.parse(payload);
-      }
+      const position = available ? await acquireDriverStartPosition(request.signal) : undefined;
       request.signal.throwIfAborted();
+      const transport = new AbortController();
       try {
-        return await customFetch<{ dutySessionId?: string }>("/api/driver/availability", {
-          method: "PUT", signal: request.signal,
-          body: JSON.stringify({ available, position }),
-        });
+        return await nativeStep("AVAILABILITY_REQUEST_TIMEOUT",
+          () => customFetch<{ dutySessionId?: string }>("/api/driver/availability", {
+            method: "PUT", signal: transport.signal,
+            body: JSON.stringify({ available, position }),
+          }), request.signal, 12000);
       } catch (failure) {
         const status = accountStatus(failure);
         const fallback = available
-          ? "Going online could not be confirmed. Check your connection and refresh availability before trying again."
+          ? "Going online could not be confirmed. Check your connection and try again."
           : "Going offline could not be confirmed. Location sharing has stopped on this device. Retry going offline.";
         throw new Error(status && status < 500 && status !== 408 && status !== 429
-          ? "The server rejected the availability change. Check account access and refresh availability."
+          ? "The server rejected the availability change. Check your account access and device date and time, then try again."
           : fallback);
+      } finally {
+        transport.abort();
       }
     },
-    onSuccess: (data, available) => {
-      if (availabilityRequest.current?.signal.aborted) return;
+    onSuccess: (data, { available, request }) => {
+      if (availabilityRequest.current !== request || request.signal.aborted) return;
       if (userId) dutyIntent.set(userId, available, data?.dutySessionId);
-      setError("");
       void client.invalidateQueries({ queryKey: ["driver-availability"] });
       void client.invalidateQueries({ queryKey: ["driver-offers"] });
     },
-    onError: (e) => {
+    onError: (e, { request }) => {
+      if (availabilityRequest.current !== request || request.signal.aborted) return;
       setError(e.message);
       void client.invalidateQueries({ queryKey: ["driver-availability"] });
     },
+    onSettled: (_data, _error, { request }) => {
+      if (availabilityRequest.current === request) availabilityRequest.current = undefined;
+    },
   });
+  function changeAvailability(available: boolean) {
+    if (availabilityRequest.current) return;
+    const request = new AbortController();
+    availabilityRequest.current = request;
+    setError("");
+    update.mutate({ available, request });
+  }
   return (
     <section className="roco-card">
       <h2>Your availability</h2>
@@ -97,7 +104,7 @@ export function DriverAvailability() {
       </p>
 
       <p>
-        {update.isPending && update.variables ? "Requesting a fresh GPS position and connecting…"
+        {update.isPending && update.variables?.available ? "Requesting a fresh GPS position and connecting…"
           : state.isError ? "Availability could not be verified." : state.isPending ? "Checking availability…"
           : confirmed?.online && !intent ? "Reconnect on this device to start sharing GPS."
           : confirmed?.readyForOffers ? "Online — ready for offers"
@@ -127,7 +134,7 @@ export function DriverAvailability() {
         disabled={
           update.isPending || (!canStop && !confirmed?.approved)
         }
-        onClick={() => update.mutate(!canStop)}
+        onClick={() => changeAvailability(!canStop)}
       >
         {canStop
           ? "Go offline"
@@ -139,7 +146,7 @@ export function DriverAvailability() {
         <button
           className="roco-button"
           disabled={update.isPending}
-          onClick={() => update.mutate(false)}
+          onClick={() => changeAvailability(false)}
         >
           Go offline everywhere
         </button>

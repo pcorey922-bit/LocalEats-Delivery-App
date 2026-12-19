@@ -534,6 +534,10 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    to expire, then return to the same tab. Confirm that a fresh accepted fix
    restores eligibility without a new click. Choose **Go offline**, switch away
    and return, then confirm the position clears and the tab stays offline.
+   Tap **Go online** again without refreshing. If a stale fix is returned,
+   confirm the app waits for a fresh fix and restores eligibility only after
+   Dispatch accepts it. If GPS times out, confirm the button becomes available
+   and try again in an area with a clear signal.
    Repeat the separately consented background checks below in the installed
    Driver app. Browser location tracking depends on a visible page.
 2. **Physical apps and Maps.** Use the approved signed apps and existing tester

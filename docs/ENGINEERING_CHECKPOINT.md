@@ -1,3 +1,25 @@
+# Driver GPS retry after going offline
+
+On hosted `3bf8b93`, the owner confirmed initial GPS and interruption recovery
+on Samsung Galaxy S22 Ultra Chrome. After going offline, a new attempt reported
+a stale or invalid position and the button became unresponsive. The code
+treated the first result as final even with `maximumAge: 0`. Availability
+mutations also waited on the browser's online hint and used the shared 35-second
+transport deadline. The physical phone's exact GPS sample was unavailable.
+
+Go online now waits for a fresh watch update when the first sample is stale or
+invalid, within a single 20-second acquisition budget. It preserves the
+device's observed timestamp and the server's existing validation. The
+temporary watch is cleared on success, failure, timeout, and navigation.
+Availability sends at most one write per click, runs even if the browser's
+online hint is stale, and uses a 12-second transport deadline. The UI releases
+the button when the request settles and refreshes server availability after an
+uncertain result. Late callbacks are fenced. Staging gates stay closed.
+
+Use the [owner runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+to verify the offline and retry sequence on physical Android Chrome after
+approving the corrected release.
+
 # Driver foreground GPS and dispatch eligibility
 
 On hosted `792a9cd`, the owner submitted and approved the independent driver

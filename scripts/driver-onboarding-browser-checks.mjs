@@ -212,10 +212,28 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDr
     await page.getByRole('alert').filter({ hasText: message }).waitFor();
     assert.equal((await api('applicant', '/driver/availability')).available, false);
   }
+  const goOnline = page.getByRole('button', { name: 'Go online', exact: true });
+  const watchCount = () => page.evaluate(() => window.qaForegroundWatchStarts || 0);
+  const waitForWatch = count => page.waitForFunction(before => window.qaForegroundWatchStarts > before, count);
+  const emitFix = (age = 0) => page.evaluate(age => {
+    const timestamp = Date.now() - age;
+    window.qaEmitForegroundFix({ timestamp, coords: { latitude: 35.86, longitude: -84.67, accuracy: 9 } });
+    return new Date(timestamp).toISOString();
+  }, age);
   await page.evaluate(() => { window.qaLocationFailure = null; window.qaLocationAge = 180000; });
-  await page.getByRole('button', { name: 'Go online', exact: true }).click();
-  await page.getByRole('alert').filter({ hasText: /stale or invalid GPS position/ }).waitFor();
+  const beforeStaleWatch = await watchCount();
+  const beforeWatchCleanup = await page.evaluate(() => window.qaClearedForegroundWatch || 0);
+  await goOnline.click();
+  await waitForWatch(beforeStaleWatch);
+  await emitFix(180000);
   assert.equal((await api('applicant', '/driver/availability')).available, false);
+  await page.clock.fastForward(21000);
+  await page.getByRole('alert').filter({ hasText: /stale or invalid GPS position/ }).waitFor();
+  await page.waitForFunction(before => (window.qaClearedForegroundWatch || 0) > before, beforeWatchCleanup);
+  await emitFix(); // Even a valid late update cannot complete a timed-out attempt.
+  assert.equal((await api('applicant', '/driver/availability')).available, false);
+  assert.equal(await goOnline.isEnabled(), true);
+  await page.clock.setSystemTime(Date.now());
   await page.evaluate(() => { window.qaLocationAge = 0; });
   // Simulate the Permissions API changing while the watch is running. Keep
   // the device fixes and offline request on the same real loopback route.
@@ -246,9 +264,6 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDr
   await page.route(gpsPath, route => route.abort());
   await setHidden(false);
   await page.waitForFunction(count => window.qaForegroundWatchStarts > count, watchStarts);
-  const emitFix = () => page.evaluate(() => window.qaEmitForegroundFix({
-    timestamp: Date.now(), coords: { latitude: 35.86, longitude: -84.67, accuracy: 9 },
-  }));
   await emitFix();
   await page.getByText(/The location upload could not be confirmed/).waitFor();
   assert.equal((await api('applicant', '/driver/availability')).readyForOffers, false);
@@ -304,8 +319,39 @@ export async function verifyDriverOnboarding({ actor, api, origin, ids, expireDr
   assert.equal((await api('applicant', '/driver/availability')).available, false);
 
   await page.clock.setSystemTime(Date.now());
-  await page.getByRole('button', { name: 'Go online', exact: true }).click();
+  // Chrome's offline hint can lag behind the link. Stall the write after
+  // emitting that hint to exercise both the pending state and its deadline.
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  let stalledRoute;
+  await page.route(availabilityPath, route => {
+    if (route.request().method() === 'PUT') { stalledRoute = route; return; }
+    return route.fallback();
+  });
+  const startWrite = page.waitForRequest(req =>
+    req.url().endsWith('/api/driver/availability') && req.method() === 'PUT');
+  await goOnline.click();
+  await startWrite;
+  await page.clock.fastForward(13000);
+  await page.getByRole('alert').filter({ hasText: /Going online could not be confirmed/ }).waitFor();
+  if (stalledRoute) await stalledRoute.abort().catch(() => {});
+  await page.unroute(availabilityPath);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  assert.equal((await api('applicant', '/driver/availability')).available, false);
+  assert.equal(await goOnline.isEnabled(), true);
+
+  await page.clock.setSystemTime(Date.now());
+  await page.evaluate(() => { window.qaLocationAge = 180000; });
+  const beforeRetryWatch = await watchCount();
+  await goOnline.click();
+  await waitForWatch(beforeRetryWatch);
+  await emitFix(180000);
+  assert.equal((await api('applicant', '/driver/availability')).readyForOffers, false);
+  const retryWrite = page.waitForRequest(req =>
+    req.url().endsWith('/api/driver/availability') && req.method() === 'PUT');
+  const observedAt = await emitFix();
+  assert.equal((await retryWrite).postDataJSON().position.observedAt, observedAt);
   await page.getByText('Online — ready for offers', { exact: true }).waitFor();
+  console.log('PASS: stale fix recovery, abandoned watches, and a stalled availability write allow retry without reloading or rewriting GPS timestamps.');
   const permissionStop = page.waitForResponse(response =>
     response.url().endsWith('/api/driver/availability') && response.request().method() === 'PUT' &&
     response.request().postDataJSON().available === false);
