@@ -29,7 +29,10 @@ the session and that restoring permission or receiving a late fix leaves it
 offline. The dashboard refreshes dispatch eligibility after permission loss.
 The installed Driver app's Android lease engine passed its JVM fixture and
 native consent, background receipt and stop flows passed simulated bridge tests.
-Physical Android Chrome and signed native acceptance remain open.
+The PR browser failure was traced to an unstubbed Google Maps script in the
+onboarding administrator context. Every browser actor now uses the same Maps
+fixture, and the suite rejects unexpected provider script requests. Physical
+Android Chrome and signed native acceptance remain open.
 
 Use the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 for Android Chrome and signed-device testing. Browser and native automation

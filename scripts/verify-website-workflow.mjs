@@ -25,7 +25,17 @@ const apiTmp = path.join(root, 'artifacts/api-server/tmp');
 await mkdir(apiTmp, { recursive: true });
 const backend = await mkdtemp(path.join(apiTmp, 'browser-'));
 let browser, server;
-const pages = [], browserErrors = [];
+const pages = [], browserErrors = [], unexpectedMapsRequests = [];
+const mapsScriptFixture = `
+    window.google = { maps: { importLibrary: async library => ({
+      maps: { Map: class { constructor(element, options) {
+        element.dataset.fixtureMapLatitude = options.center.lat;
+      } } },
+      marker: { AdvancedMarkerElement: class {} },
+      core: { LatLngBounds: class { extend() {} } },
+    })[library] } };
+    window.__rocoDispatchMapsReady();
+  `;
 const nativeAudience = process.env.ROCOEATS_NATIVE_BOOT_AUDIENCE || ((process.env.ROCOEATS_NATIVE_CLERK_BROWSER === 'true' || process.env.ROCOEATS_DRIVER_APP_BROWSER === 'true' || process.env.ROCOEATS_NATIVE_BOOT_BROWSER === 'true') ? 'driver' : 'customer');
 assert.ok(['customer','driver'].includes(nativeAudience));
 try {
@@ -103,6 +113,13 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
   async function actor(role, options = {}) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...options });
+    await context.route(/^https:\/\/(maps\.googleapis\.com|maps\.gstatic\.com)\//, route => {
+      const { hostname, pathname } = new URL(route.request().url());
+      if (hostname === 'maps.googleapis.com' && pathname === '/maps/api/js')
+        return route.fulfill({ contentType: 'application/javascript', body: mapsScriptFixture });
+      unexpectedMapsRequests.push(`${hostname}${pathname}`);
+      return route.abort('blockedbyclient');
+    });
     await context.grantPermissions(['geolocation'], { origin });
     await context.addInitScript(id => { window.qaUserId = sessionStorage.getItem('qa-user') || id; window.qaAuthReady = sessionStorage.getItem('qa-pending') !== '1'; }, ids[role] || null);
     await context.route('**/api/**', async route => {
@@ -293,17 +310,6 @@ try {
   await driver.getByRole('button', { name: 'Go online', exact: true }).click();
   assert.equal(await driver.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Administrator', exact: true }).count(), 0);
   const admin = await actor('admin');
-  const mapScript = 'https://maps.googleapis.com/maps/api/js?**';
-  await admin.route(mapScript, route => route.fulfill({ contentType: 'application/javascript', body: `
-    window.google = { maps: { importLibrary: async library => ({
-      maps: { Map: class { constructor(element, options) {
-        element.dataset.fixtureMapLatitude = options.center.lat;
-      } } },
-      marker: { AdvancedMarkerElement: class {} },
-      core: { LatLngBounds: class { extend() {} } },
-    })[library] } };
-    window.__rocoDispatchMapsReady();
-  ` }));
   await admin.goto(origin + '/operations#dispatch');
   const dispatch = admin.locator('#dispatch article').filter({ has: admin.getByRole('combobox', { name: `Driver for order ${order.id}`, exact: true }) });
   const assignedDriver = dispatch.getByRole('combobox');
@@ -360,7 +366,6 @@ try {
     await mapPanel.locator('[data-fixture-map-latitude="35.9"]').waitFor();
   } finally {
     await admin.unroute(dispatchPath);
-    await admin.unroute(mapScript);
   }
   console.log('PASS: configured Dispatch clears the map viewport and coordinate links when the last driver goes offline, and recenters on the next fix. Google Maps was simulated.');
   await assignedDriver.selectOption('');
@@ -709,11 +714,13 @@ try {
   await verifyMenuCategories({ restaurant, api, ids });
   await verifyGuestService({ actor, api, origin, ids });
   await verifyPublicInformation({ actor, origin });
+  assert.deepEqual(unexpectedMapsRequests, [], "All Maps traffic must stay inside the fixture");
   assert.deepEqual(browserErrors, []);
   console.log(`PASS: local website/API/PGlite delivery: checkout, simulator payment, restaurant preparation, driver claim, dispatch refresh/release/reassignment, pickup, customer-code handoff, receipt, balanced ledger and both earnings records. Clerk and payment were simulated. Screenshots: ${web}`);
   console.log('PASS: live restaurant hours, paused/closed status, weekly hours and availability outage recovery. Only the outage response was intercepted.');
   }
   }
+  assert.deepEqual(unexpectedMapsRequests, [], "All Maps traffic must stay inside the fixture");
   assert.deepEqual(browserErrors, []);
 } catch (error) {
   console.error('Website workflow failed. Local artifacts:', web);
