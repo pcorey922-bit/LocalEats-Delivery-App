@@ -41,6 +41,14 @@ existing 90-second limit for the other required workers. A run interrupted by
 shutdown cannot certify a completed tick. Render liveness still uses `/livez`.
 See the [deployment guide](DEPLOYMENT.md).
 
+The local PostgreSQL 17 suite passed all 326 tests. The recovery rehearsal
+verified the restored rows, sequences, schema and immutable balanced-ledger
+guards. Typechecks and the production build passed. A push-only browser CI
+failure reset the fixture's loopback order-history read during rapid navigation
+and reload. The fixture now permits one connection-reset retry on that read
+and waits for the initial view before its later reload check. Checkout POST
+still runs once. The hosted service was left untouched.
+
 # Driver foreground GPS and dispatch eligibility
 
 On hosted `792a9cd`, the owner submitted and approved the independent driver

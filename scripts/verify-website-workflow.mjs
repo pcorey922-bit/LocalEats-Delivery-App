@@ -223,13 +223,17 @@ try {
     ] : [] }));
   const orderHistoryPath = '**/api/orders/me';
   await customer.route(orderHistoryPath, async route => {
-    const response = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.customer } });
+    // Playwright retries only ECONNRESET here. Keep the checkout POST single-shot.
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), 'x-test-user': ids.customer },
+      maxRetries: 1,
+      maxRedirects: 0,
+    });
     const orders = await response.json();
     await route.fulfill({ response, json: orders.map(item => item.id === order.id ? { ...item, paymentStatus: 'failed' } : item) });
   });
   await customer.getByRole('link', { name: 'Track order', exact: true }).click();
   await customer.waitForURL(origin + '/orders');
-  await customer.reload();
   const prepareCheckout = customer.getByRole('button', { name: 'Prepare secure test payment', exact: true });
   await customer.getByRole('alert').filter({ hasText: 'Checkout access denied' }).waitFor();
   assert.equal(await prepareCheckout.isDisabled(), true);
