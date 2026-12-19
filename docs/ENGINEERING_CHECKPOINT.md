@@ -31,7 +31,8 @@ The installed Driver app's Android lease engine passed its JVM fixture and
 native consent, background receipt and stop flows passed simulated bridge tests.
 The PR browser failure was traced to an unstubbed Google Maps script in the
 onboarding administrator context. Every browser actor now uses the same Maps
-fixture, and the suite rejects unexpected provider script requests. Physical
+fixture. Simulated identity headers are restricted to the loopback API, and
+the suite rejects unexpected Maps script requests. Physical
 Android Chrome and signed native acceptance remain open.
 
 Use the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)

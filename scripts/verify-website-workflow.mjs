@@ -122,7 +122,7 @@ try {
     });
     await context.grantPermissions(['geolocation'], { origin });
     await context.addInitScript(id => { window.qaUserId = sessionStorage.getItem('qa-user') || id; window.qaAuthReady = sessionStorage.getItem('qa-pending') !== '1'; }, ids[role] || null);
-    await context.route('**/api/**', async route => {
+    await context.route(url => url.origin === origin && url.pathname.startsWith('/api/'), async route => {
       try {
         const id = await route.request().frame().evaluate(() => window.qaUserId);
         await route.continue({ headers: { ...route.request().headers(), ...(id ? { 'x-test-user': id } : {}) } });
