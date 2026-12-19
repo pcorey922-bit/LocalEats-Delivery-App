@@ -16,9 +16,20 @@ online hint is stale, and uses a 12-second transport deadline. The UI releases
 the button when the request settles and refreshes server availability after an
 uncertain result. Late callbacks are fenced. Staging gates stay closed.
 
-Use the [owner runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
-to verify the offline and retry sequence on physical Android Chrome after
-approving the corrected release.
+## Samsung Galaxy S22 Ultra foreground acceptance
+
+The owner verified deployed `a9d8321239d2ce2a994dfee8f3f3b513ceabb47a` on a
+physical Samsung Galaxy S22 Ultra in Chrome. **Go online → Go offline → Go
+online** succeeded without reloading. After Chrome was in the background for
+over two minutes, returning to the tab resumed GPS uploads automatically and
+cleared the dispatch interruption warning. After intentionally going offline
+and leaving Chrome for two minutes, the driver remained offline on return.
+
+This closes the observed Android Chrome foreground recovery and offline
+persistence checks on that release. Native background GPS, recovery from a
+forced GPS timeout, and server-side cessation of location uploads after going
+offline remain open for physical acceptance. See the
+[owner runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 
 # Driver foreground GPS and dispatch eligibility
 

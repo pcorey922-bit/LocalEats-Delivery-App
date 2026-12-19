@@ -515,7 +515,9 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    in a separate browser session. On `5e9633e`, the owner confirmed that the
    application retains entered fields, displays pending review, and denies
    administrator access. Reuse that evidence and the existing pending application.
-   With the corrected release, open **Operations → Manage Drivers** and select
+   The owner confirmed submission and approval on `792a9cd`. Reuse the
+   approved account for GPS acceptance. To exercise a new applicant review,
+   open **Operations → Manage Drivers** and select
    **Review application** from the driver's dispatch access row. Confirm that
    the row shows pending review and that Go online is disabled in the driver's
    session. Complete and attest to the genuine identity, license, screening and
@@ -526,20 +528,17 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    Driver access and no owner match or administrator access. Confirm explicit
    online and offline actions work. Use step 5 for assignment, customer
    address, tracking and handoff in a separately approved TEST delivery.
-   **Foreground GPS acceptance.** Reuse the already-approved independent driver
-   on the owner-authorized release. In Android Chrome, choose **Go online**.
-   Allow site location if prompted. Confirm **Online — ready for offers** appears
-   only after the first accepted position and verify fresh GPS in Dispatch.
-   Switch apps or lock the phone long enough for the 90-second connection lease
-   to expire, then return to the same tab. Confirm that a fresh accepted fix
-   restores eligibility without a new click. Choose **Go offline**, switch away
-   and return, then confirm the position clears and the tab stays offline.
-   Tap **Go online** again without refreshing. If a stale fix is returned,
-   confirm the app waits for a fresh fix and restores eligibility only after
-   Dispatch accepts it. If GPS times out, confirm the button becomes available
-   and try again in an area with a clear signal.
-   Repeat the separately consented background checks below in the installed
-   Driver app. Browser location tracking depends on a visible page.
+   **Foreground GPS acceptance.** Reuse the owner-observed Galaxy S22 Ultra
+   Chrome evidence on `a9d8321` for online/offline/online without a reload,
+   automatic recovery after backgrounding Chrome, and persistence of explicit
+   offline state. For the remaining checks, use the approved independent driver
+   on the owner-authorized release. Observe an actual GPS timeout and confirm
+   **Go online** becomes available and succeeds on retry without refreshing.
+   Verify separately in authenticated Dispatch or sanitized server evidence
+   that going offline clears the recorded position and no later location
+   upload is accepted from that session. Check the installed Driver app in the
+   separately consented background procedure below.
+   [Physical Chrome evidence](ENGINEERING_CHECKPOINT.md#samsung-galaxy-s22-ultra-foreground-acceptance)
 2. **Physical apps and Maps.** Use the approved signed apps and existing tester
    identities. iOS requires the owner's existing Apple team and device
    provisioning. In each open OS and audience scope, verify system-browser
