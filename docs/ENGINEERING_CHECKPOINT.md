@@ -41,6 +41,12 @@ the fix. The phone and desktop regressions now verify full opacity during pollin
 request for a manual refresh, in-flight request sharing, and recovery and access
 denial in the queue.
 
+The browser fixture also reproduced a cached guest phone number staying visible
+after its contact endpoint returned 403. The shared dispatch and active-delivery
+contact control now displays contact details only after a successful settled
+read. A fresh authorization check can restore the details. The server's contact
+scope and access checks are unchanged.
+
 On the next owner-approved release, wait through two telephone queue polls
 and tap **Refresh telephone queue** once. Confirm the button stays steady
 during polling and shows its busy state for the manual refresh. The remaining

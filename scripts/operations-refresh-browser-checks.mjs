@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 
 async function verifyTelephoneQueue(page, origin, orderId) {
   const path = `${origin}/api/admin/telephone-orders`;
+  const contactPath = `${origin}/api/orders/${orderId}/guest-contact`;
   const refresh = page.getByRole('button', { name: 'Refresh telephone queue', exact: true });
   const notes = page.getByLabel('Call notes / unavailable items / price discrepancies');
   const save = page.getByRole('button', { name: 'Save telephone response' });
   let status = 200;
+  let denyContact = false;
   let reads = 0;
   let heldRead;
   const entry = {
@@ -23,11 +25,30 @@ async function verifyTelephoneQueue(page, origin, orderId) {
   await page.route(`${origin}/api/admin/telephone-restaurants`, route => route.fulfill({ json: [{
     id: 'telephone-restaurant-fixture', name: 'Receipt mode fixture', phone: '5550100', receiptMode: 'telephone',
   }] }));
+  await page.route(contactPath, route => denyContact
+    ? route.fulfill({ status: 403, json: { error: 'Contact access denied by fixture' } })
+    : route.fulfill({ json: { name: 'Guest contact fixture', phone: '5550101', email: 'guest@example.invalid' } }));
   await page.reload();
   await notes.fill('Keep this call draft through polling.');
   await page.getByText('Configure restaurant receipt modes', { exact: true }).click();
   const receiptMode = page.getByText('Receipt mode fixture', { exact: true });
   await receiptMode.waitFor();
+  const contact = page.getByRole('button', { name: 'Guest delivery contact', exact: true });
+  const callGuest = page.getByRole('link', { name: 'Call guest', exact: true });
+  const contactEmail = page.getByText(/guest@example\.invalid/);
+  await contact.click();
+  await callGuest.waitFor();
+  await contactEmail.waitFor();
+  await contact.click();
+  denyContact = true;
+  await contact.click();
+  await page.getByRole('alert').filter({ hasText: 'Contact access denied by fixture' }).waitFor();
+  assert.equal(await callGuest.count(), 0, 'A denied contact refresh removes the cached phone number');
+  assert.equal(await contactEmail.count(), 0);
+  await contact.click();
+  denyContact = false;
+  await contact.click();
+  await callGuest.waitFor();
 
   async function holdRead(start, verify) {
     let release;
@@ -220,4 +241,5 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
   }
   console.log('PASS: administrator polling and same-account session updates preserve viewport, section state, drafts, ledger scope and inspection in phone and desktop Chromium.');
   console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
+  console.log('PASS: guest contact denial clears cached contact details until a successful authorized read.');
 }

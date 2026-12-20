@@ -12,6 +12,7 @@ export function GuestDeliveryContact({ orderId }: { orderId: string }) {
     enabled: open,
     retry: false,
   });
+  const verified = contact.isSuccess && contact.fetchStatus === "idle";
   return (
     <section>
       <button
@@ -23,14 +24,14 @@ export function GuestDeliveryContact({ orderId }: { orderId: string }) {
       </button>
       {open && (
         <>
-          {contact.isLoading && (
+          {contact.isFetching && (
             <p role="status">Loading authorized contact…</p>
           )}
-          {contact.isError && <p role="alert">{contact.error.message}</p>}
-          {contact.data === null && (
+          {contact.isError && !contact.isFetching && <p role="alert">{contact.error.message}</p>}
+          {verified && contact.data === null && (
             <p>No guest contact is recorded for this order.</p>
           )}
-          {contact.data && (
+          {verified && contact.data && (
             <p>
               {contact.data.name} ·{" "}
               <a href={`tel:${contact.data.phone.replace(/[^+0-9]/g, "")}`}>
