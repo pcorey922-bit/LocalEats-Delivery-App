@@ -18,7 +18,7 @@ import {
 } from "./financial-reconciliation";
 import { LedgerReport } from "./ledger-report";
 import { OperationalConsole } from "./operational-console";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
 import { appReturnScheme } from "../lib/app-audience";
@@ -887,6 +887,10 @@ function FinancialOperations() {
 
 export function PricingSettings({ current }: { current: Pricing | null }) {
   const client = useQueryClient();
+  const [draftBaseline, setDraftBaseline] = useState<Pricing | null>();
+  const editRevision = useRef(0);
+  const formPricing = draftBaseline === undefined ? current : draftBaseline;
+  const savedPricingChanged = JSON.stringify(formPricing) !== JSON.stringify(current);
   const save = useMutation({
     mutationFn: (policy: Pricing) =>
       customFetch("/api/admin/pricing", {
@@ -901,8 +905,10 @@ export function PricingSettings({ current }: { current: Pricing | null }) {
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savedPricingChanged || save.isPending) return;
     const form = new FormData(event.currentTarget);
     const rate = (key: string) => Math.round(Number(form.get(key)) * 100);
+    const submittedRevision = editRevision.current;
     save.mutate({
       deliveryFeeCents: rate("delivery"),
       serviceFeeBps: rate("service"),
@@ -915,6 +921,10 @@ export function PricingSettings({ current }: { current: Pricing | null }) {
         .map((v) => v.trim())
         .filter(Boolean),
       testMode: true,
+    }, {
+      onSuccess: () => {
+        if (editRevision.current === submittedRevision) setDraftBaseline(undefined);
+      },
     });
   };
   return (
@@ -927,24 +937,32 @@ export function PricingSettings({ current }: { current: Pricing | null }) {
       </p>
       <form
         onSubmit={submit}
-        key={JSON.stringify(current)}
+        onChange={() => {
+          editRevision.current++;
+          if (draftBaseline === undefined) setDraftBaseline(current);
+        }}
+        onReset={() => {
+          editRevision.current++;
+          setDraftBaseline(undefined);
+        }}
+        key={JSON.stringify(formPricing)}
         className="roco-form-grid"
       >
         {(
           [
-            ["delivery", "Delivery fee ($)", current?.deliveryFeeCents, 100],
-            ["service", "Service fee (%)", current?.serviceFeeBps, 30],
-            ["tax", "Configured tax rate (%)", current?.taxBps, 30],
+            ["delivery", "Delivery fee ($)", formPricing?.deliveryFeeCents, 100],
+            ["service", "Service fee (%)", formPricing?.serviceFeeBps, 30],
+            ["tax", "Configured tax rate (%)", formPricing?.taxBps, 30],
             [
               "commission",
               "Restaurant commission (%)",
-              current?.restaurantCommissionBps,
+              formPricing?.restaurantCommissionBps,
               30,
             ],
             [
               "driver",
               "Driver share of delivery fee (%)",
-              current?.driverShareBps,
+              formPricing?.driverShareBps,
               100,
             ],
           ] as const
@@ -970,7 +988,7 @@ export function PricingSettings({ current }: { current: Pricing | null }) {
             name="taxBase"
             required
             defaultValue={
-              current ? (current.taxDeliveryAndService ? "all" : "food") : ""
+              formPricing ? (formPricing.taxDeliveryAndService ? "all" : "food") : ""
             }
           >
             <option value="">Choose the approved tax base</option>
@@ -984,12 +1002,18 @@ export function PricingSettings({ current }: { current: Pricing | null }) {
             className="roco-input"
             name="zips"
             required
-            defaultValue={current?.allowedPostalCodes.join(", ") ?? ""}
+            defaultValue={formPricing?.allowedPostalCodes.join(", ") ?? ""}
           />
         </label>
-        <button className="roco-button primary" disabled={save.isPending}>
+        <button className="roco-button primary" disabled={save.isPending || savedPricingChanged}>
           Save pricing policy for provider testing
         </button>
+        {savedPricingChanged && (
+          <div className="roco-field full">
+            <p role="status">Saved pricing changed while you were editing. Your draft is still here. Review the latest pricing before saving a new change.</p>
+            <button type="reset" className="roco-button secondary">Discard draft and load saved pricing</button>
+          </div>
+        )}
       </form>
       <ErrorText error={save.error} />
       {save.isSuccess && (

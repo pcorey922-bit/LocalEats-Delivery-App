@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
 
 // Every shortcut targets an existing, authorization-protected management view.
 const destinations = [
@@ -58,22 +57,13 @@ export function OwnerWorkspaceLinks() {
 }
 
 export function useOwnerAnchor(ready: boolean) {
-  const fetching = useIsFetching();
-  const client = useQueryClient();
   const aligned = useRef(false);
-  useEffect(() => {
-    if (!ready || fetching || aligned.current || !window.location.hash) return;
-    // Wait for the initial records above the destination to finish loading.
-    // Otherwise new driver/status cards move the requested section after scrolling.
-    const frame = requestAnimationFrame(() => {
-      if (client.isFetching()) return;
-      const destination = document.getElementById(
-        window.location.hash.slice(1),
-      );
-      if (!destination) return;
-      destination.scrollIntoView({ behavior: "instant", block: "start" });
-      aligned.current = true; // Background polling must never move the owner again.
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [ready, fetching, client]);
+  useLayoutEffect(() => {
+    if (!ready || aligned.current) return;
+    aligned.current = true;
+    // The section shell is already mounted even while its records load.
+    // Later polls and user-initiated hash navigation don't run this alignment.
+    document.getElementById(window.location.hash.slice(1))
+      ?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [ready]);
 }

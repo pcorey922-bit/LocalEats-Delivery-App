@@ -1,3 +1,31 @@
+# Administrator dashboard refresh preserves the workspace
+
+On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the
+Galaxy S22 Ultra Chrome viewport jump up and expanded Operations sections
+close roughly every 30 seconds. The displayed ledger scope and balances stayed
+intact. The local browser fixture reproduced a collapsed section after a
+same-account auth update. The physical browser's exact event sequence was
+unavailable.
+
+The administrator routes now keep their mounted workspace on same-account
+renders and reset their local state when the account changes. Operations aligns
+the initial section link when its shell mounts. Background reads never repeat
+that scroll. Polling intervals stay the same. Pricing refreshes retain a draft
+and require reviewing the saved values before overwriting newer pricing. A
+temporary support queue failure retains the unsent response and pauses case
+submission until a current read succeeds. A denied queue refresh hides its records.
+
+The phone and desktop Chromium regressions passed with a same-account auth
+event, successful timed polling, a changed pricing response, temporary queue
+failure and recovery, and an authorization denial. Production typechecks and
+build passed locally.
+
+After an owner-approved deployment, open Operations from a section shortcut on
+the Galaxy, expand a section, type a draft without submitting it, and wait
+through two refresh cycles. Confirm the draft, focus, scroll position, inspection
+and applied ledger scope remain in place while operational status updates. Keep
+ordering, live charges, payouts and push sending disabled.
+
 # Driver GPS retry after going offline
 
 On hosted `3bf8b93`, the owner confirmed initial GPS and interruption recovery

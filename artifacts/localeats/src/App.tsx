@@ -329,7 +329,7 @@ function DriverRoute() {
 
 function Router() {
   const [path] = useLocation();
-  const { isLoaded } = useAuth();
+  const { isLoaded, userId } = useAuth();
   // Public customer pages have no profile request to report completion. Resolve
   // their SDK-restoration phase explicitly; private/driver and pending handoff
   // phases keep their existing account-specific guards and deadline.
@@ -359,9 +359,9 @@ function Router() {
     <Route path="/account/access" component={AccountAccessPage} />
     <Route path="/notifications" component={() => <Protected><NotificationsPage /></Protected>} />
     <Route path="/earnings" component={() => <Protected><EarningsPage /></Protected>} />
-    <Route path="/operations" component={() => <Protected><OperationsCommerce /></Protected>} />
+    <Route path="/operations"><Protected key={userId}><OperationsCommerce /></Protected></Route>
     <Route path="/driver" component={DriverRoute} />
-    <Route path="/admin" component={() => <Protected><AdminPage /></Protected>} />
+    <Route path="/admin"><Protected key={userId}><AdminPage /></Protected></Route>
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/sign-up/*?" component={SignUpPage} />
     <Route path="/account/setup" component={AccountSetup} />

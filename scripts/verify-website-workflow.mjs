@@ -7,6 +7,7 @@ import { verifyPublicInformation } from './public-information-browser-checks.mjs
 import { verifyNativeStartupBootstrap, verifyNativeCustomerStartup } from './native-startup-browser-checks.mjs';
 import {verifyNativeClerkDriver} from './native-clerk-browser-checks.mjs';
 import { verifyDriverApp } from './driver-app-browser-checks.mjs';
+import { verifyOperationsRefresh } from './operations-refresh-browser-checks.mjs';
 // Real website + API + migrated, disposable PGlite database. Only Clerk and
 // payment provider are simulated. This is NOT a Stripe TEST transaction.
 import assert from 'node:assert/strict';
@@ -90,7 +91,7 @@ try {
         ? 'export const publishableKeyFromHost=(_host,key)=>key;'
         : `import { useSyncExternalStore } from 'react';
            const subscribe=callback=>{window.addEventListener('qa-auth-change',callback);return()=>window.removeEventListener('qa-auth-change',callback)};
-           export const useAuth=()=>{useSyncExternalStore(subscribe,()=>String(window.qaAuthReady)+String(window.qaUserId));return{isLoaded:window.qaAuthReady!==false,isSignedIn:!!window.qaUserId,userId:window.qaUserId,getToken:async(options)=>{window.qaWebTokenCalls=(window.qaWebTokenCalls||0)+1;if(options?.skipCache){window.qaTokenRefreshes=(window.qaTokenRefreshes||0)+1;if(sessionStorage.getItem('qa-stall-refresh')==='1')return new Promise(()=>{});return 'qa-refreshed-token'}return null}}};
+           export const useAuth=()=>{useSyncExternalStore(subscribe,()=>String(window.qaAuthReady)+String(window.qaUserId)+String(window.qaAuthRevision));return{isLoaded:window.qaAuthReady!==false,isSignedIn:!!window.qaUserId,userId:window.qaUserId,getToken:async(options)=>{window.qaWebTokenCalls=(window.qaWebTokenCalls||0)+1;if(options?.skipCache){window.qaTokenRefreshes=(window.qaTokenRefreshes||0)+1;if(sessionStorage.getItem('qa-stall-refresh')==='1')return new Promise(()=>{});return 'qa-refreshed-token'}return null}}};
            export const useUser=()=>({isLoaded:true,user:window.qaUserId?{id:window.qaUserId,fullName:'Browser tester'}:null});
            export const ClerkProvider=({children})=>window.qaProviderBlocked?null:children;
            export const SignIn=()=>null, SignUp=()=>null;
@@ -161,6 +162,8 @@ try {
     await verifyDriverApp({ actor, api, origin });
   } else if (process.env.ROCOEATS_ONBOARDING_ONLY === 'true') {
     await verifyIndependentDriver();
+  } else if (process.env.ROCOEATS_OPERATIONS_REFRESH_ONLY === 'true') {
+    await verifyOperationsRefresh({ actor, api, origin });
   } else if (process.env.ROCOEATS_PUBLIC_INFO_ONLY === 'true') {
     await verifyPublicInformation({ actor, origin });
   } else if (process.env.ROCOEATS_GUEST_SERVICE_ONLY === 'true') {
@@ -639,6 +642,7 @@ try {
   await refreshLedgerButton.click();
   await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();
   console.log('PASS: operational ledger confirms the server-applied scope at desktop and phone widths. A denied refresh removes the report, and an authorized refresh restores the same scope.');
+  await verifyOperationsRefresh({ actor, api, origin, orderId: order.id });
   const reconciliationPath = `/api/admin/orders/${order.id}/reconcile-payment`;
   const simulateRecording = route => {
     assert.equal(route.request().method(), 'POST');

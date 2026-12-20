@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 import { SupportThread } from "./support-thread";
+import { retryAccountRead } from "../lib/account-read";
 import { supportRequest, supportRecovery } from "../lib/support-request";
 type Case = {
   id: string;
@@ -188,9 +189,11 @@ export function SupportDesk({ orderId }: { orderId?: string }) {
 function SupportReview({
   entry,
   onSaved,
+  current,
 }: {
   entry: Case;
   onSaved: () => void;
+  current: boolean;
 }) {
   const [note, setNote] = useState(""),
     [status, setStatus] = useState(entry.status),
@@ -270,7 +273,7 @@ function SupportReview({
       </p>
       <button
         className="roco-button primary"
-        disabled={save.isPending || note.trim().length < 10}
+        disabled={!current || save.isPending || note.trim().length < 10}
         onClick={() => {
           const decision = attempt ?? {
             id: crypto.randomUUID(),
@@ -314,24 +317,20 @@ export function AdminSupport() {
     retry: false,
     refetchInterval: 30000,
   });
+  const retained = q.isError && q.data !== undefined && retryAccountRead(0, q.error);
+  const cases = q.isError && !retained ? undefined : q.data;
   return (
     <section>
       <h2>Support queue</h2>
-      {q.isLoading ? (
-        <p>Loading support queue…</p>
-      ) : q.isError ? (
+      {q.isLoading && <p>Loading support queue…</p>}
+      {q.isError && <>
+        {retained && <p role="status">Support queue could not refresh. Drafts are retained. Wait for current case data before submitting.</p>}
         <button onClick={() => void q.refetch()}>Retry support queue</button>
-      ) : q.data?.length ? (
-        q.data.map((c) => (
-          <SupportReview
-            key={c.id}
-            entry={c}
-            onSaved={() => void q.refetch()}
-          />
-        ))
-      ) : (
-        <p>No support cases.</p>
-      )}
+      </>}
+      {cases?.map((c) => (
+        <SupportReview key={c.id} entry={c} current={!q.isError} onSaved={() => void q.refetch()} />
+      ))}
+      {q.isSuccess && cases?.length === 0 && <p>No support cases.</p>}
     </section>
   );
 }
