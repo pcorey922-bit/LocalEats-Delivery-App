@@ -515,8 +515,8 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    Reuse the owner-observed Galaxy S22 Ultra Chrome evidence on `4e1f6e1` for
    stable scroll, expanded sections and unsaved inputs during automatic refresh,
    and recent progress in all seven required workers on that release. The
-   telephone queue button correction still needs a device recheck after an
-   approved deployment. [Administrator acceptance](ENGINEERING_CHECKPOINT.md#physical-galaxy-s22-ultra-administrator-acceptance)
+   telephone queue button also passed physical polling acceptance on deployed
+   `84b0d32`. [Administrator acceptance](ENGINEERING_CHECKPOINT.md#physical-galaxy-s22-ultra-administrator-acceptance)
    **Independent driver on Android Chrome.** Use the existing invited account
    in a separate browser session. On `5e9633e`, the owner confirmed that the
    application retains entered fields, displays pending review, and denies

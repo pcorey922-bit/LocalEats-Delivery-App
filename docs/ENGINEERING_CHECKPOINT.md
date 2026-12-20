@@ -25,6 +25,12 @@ migration message and look for `Server listening` with port 10000. Keep the
 confirmed live revision and all staging safeguards in place. No hosted settings
 or records were changed during the investigation.
 
+The owner subsequently deployed `84b0d32ec669dbf0d3af953acf53fad798b59941`
+successfully. That release includes the Render-command startup regression,
+which passed on port 10000 with TLS migrations, seven workers and a persistent
+restart. The successful deployment closes the retry outcome. The earlier failed
+instance's exact cause is still unconfirmed.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the
@@ -74,10 +80,11 @@ contact control now displays contact details only after a successful settled
 read. A fresh authorization check can restore the details. The server's contact
 scope and access checks are unchanged.
 
-On the next owner-approved release, wait through two telephone queue polls
-and tap **Refresh telephone queue** once. Confirm the button stays steady
-during polling and shows its busy state for the manual refresh. The remaining
-device and provider checks are in the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
+The owner confirmed on deployed `84b0d32ec669dbf0d3af953acf53fad798b59941`
+that **Refresh telephone queue** stayed steady during automatic polling on the
+Galaxy S22 Ultra. This closes the physical check for the blinking button.
+The remaining device and provider checks are in the
+[owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 
 # Driver GPS retry after going offline
 
