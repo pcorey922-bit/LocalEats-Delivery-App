@@ -19,6 +19,7 @@ import {
 } from "@workspace/db";
 import { pushConfiguration } from "../lib/push";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { requireLockedAdministrator } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 import { readPricing, audit } from "../lib/commerce";
 import { CommerceError, paymentMode } from "../lib/commerce-policy";
@@ -137,6 +138,7 @@ router.post(
       .strict()
       .parse(req.body);
     await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, actor.id);
       const [event] = await tx
         .select()
         .from(inbox)
@@ -210,6 +212,7 @@ router.post(
       .strict()
       .parse(req.body);
     await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, actor.id);
       const [reference] = await tx
         .select()
         .from(pushJobs)

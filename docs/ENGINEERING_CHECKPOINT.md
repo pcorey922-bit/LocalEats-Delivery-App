@@ -48,6 +48,16 @@ were accessible, electronic receipt mode stayed unchanged, and all seven
 background workers reported recent progress. Hosted unauthorized-write rejection
 remains untested. The denial evidence above is from the isolated API regression.
 
+# Recovery queue retries recheck administrator authority at commit
+
+The isolated API baseline reproduced webhook and push retries returning 202
+after the reviewer was demoted or suspended before the transaction. Both
+paths now lock and recheck the active administrator before changing queue
+records. The regression verifies denial, unchanged queue state and attempt
+counts, and no retry audit entries on denied requests. Existing authorized
+retry and database-clock checks still cover normal recovery. The staging
+provider sending and payment safeguards were preserved.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the

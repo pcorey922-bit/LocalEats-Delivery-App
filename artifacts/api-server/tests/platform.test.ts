@@ -4287,6 +4287,49 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const [inbox]=await db.select().from(notificationsTable).where(eq(notificationsTable.id,notice.id));
     assert.equal(inbox.body,notice.body);assert.equal(inbox.readAt,null);assert.equal(inbox.createdAt.getTime(),notice.createdAt.getTime());
   });
+  await t.test("recovery retries require current administrator access before changing queues", async () => {
+    const reviewer = randomUUID();
+    const eventId = `evt_retry_authority_${randomUUID()}`;
+    await db.insert(profilesTable).values({ id: reviewer, clerkUserId: reviewer, role: "admin", displayName: "Recovery authority fixture" });
+    await db.insert(webhookInboxTable).values({
+      id: eventId, eventType: "retry.authority.fixture", state: "dead_letter", attempts: 10,
+      payload: { id: eventId, type: "retry.authority.fixture", livemode: false, data: { object: {} } },
+    });
+    const [notice] = await db.insert(notificationsTable).values({
+      profileId: ids.customer, eventKey: randomUUID(), title: "Recovery authority fixture", body: "Local fixture only", pushState: "failed",
+    }).returning();
+    const [device] = await db.insert(notificationDevicesTable).values({
+      profileId: ids.customer, platform: "android", token: `retry_authority_fixture_${reviewer}`,
+    }).returning();
+    const [delivery] = await db.insert(pushDeliveriesTable).values({
+      notificationId: notice.id, deviceId: device.id, state: "failed", attempts: 5,
+    }).returning();
+    const reason = { reason: "Reviewed the local recovery fixture" };
+    try {
+      const webhookRetry = await beforeMutationTransaction(
+        () => api(`/admin/webhook-inbox/${eventId}/retry`, reviewer, "POST", reason),
+        () => db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, reviewer)),
+      );
+      await db.update(profilesTable).set({ role: "admin" }).where(eq(profilesTable.id, reviewer));
+      const pushRetry = await beforeMutationTransaction(
+        () => api(`/admin/push-deliveries/${delivery.id}/retry`, reviewer, "POST", reason),
+        () => db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, reviewer)),
+      );
+      assert.deepEqual([webhookRetry.status, pushRetry.status], [403, 403]);
+      const [savedEvent] = await db.select().from(webhookInboxTable).where(eq(webhookInboxTable.id, eventId));
+      const [savedDelivery] = await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, delivery.id));
+      const [savedNotice] = await db.select().from(notificationsTable).where(eq(notificationsTable.id, notice.id));
+      assert.deepEqual([savedEvent.state, savedEvent.attempts], ["dead_letter", 10]);
+      assert.deepEqual([savedDelivery.state, savedDelivery.attempts, savedNotice.pushState], ["failed", 5, "failed"]);
+      const audits = await db.select().from(auditLogsTable).where(inArray(auditLogsTable.resourceId, [eventId, delivery.id]));
+      assert.equal(audits.length, 0);
+    } finally {
+      await db.delete(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, delivery.id));
+      await db.delete(notificationsTable).where(eq(notificationsTable.id, notice.id));
+      await db.delete(notificationDevicesTable).where(eq(notificationDevicesTable.id, device.id));
+      await db.delete(webhookInboxTable).where(eq(webhookInboxTable.id, eventId));
+    }
+  });
   await t.test(
     "audited webhook and notification retries are immediately due on database time despite host clock skew",
     async () => {
