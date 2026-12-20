@@ -1,5 +1,95 @@
 import assert from 'node:assert/strict';
 
+async function verifyTelephoneQueue(page, origin, orderId) {
+  const path = `${origin}/api/admin/telephone-orders`;
+  const refresh = page.getByRole('button', { name: 'Refresh telephone queue', exact: true });
+  const notes = page.getByLabel('Call notes / unavailable items / price discrepancies');
+  const save = page.getByRole('button', { name: 'Save telephone response' });
+  let status = 200;
+  let reads = 0;
+  let heldRead;
+  const entry = {
+    order: { id: orderId, placedAt: new Date().toISOString(), reservationExpiresAt: new Date(Date.now() + 600000).toISOString(), subtotalCents: 500, totalCents: 600 },
+    restaurant: { name: 'Telephone polling fixture', phone: '5550100' },
+    confirmation: { status: 'pending', version: 1 },
+    items: [],
+    hours: [],
+  };
+  await page.route(path, async route => {
+    reads++;
+    await heldRead;
+    await route.fulfill({ status, json: status === 200 ? [entry] : { error: 'Injected telephone queue refresh failure' } });
+  });
+  await page.route(`${origin}/api/admin/telephone-restaurants`, route => route.fulfill({ json: [{
+    id: 'telephone-restaurant-fixture', name: 'Receipt mode fixture', phone: '5550100', receiptMode: 'telephone',
+  }] }));
+  await page.reload();
+  await notes.fill('Keep this call draft through polling.');
+  await page.getByText('Configure restaurant receipt modes', { exact: true }).click();
+  const receiptMode = page.getByText('Receipt mode fixture', { exact: true });
+  await receiptMode.waitFor();
+
+  async function holdRead(start, verify) {
+    let release;
+    heldRead = new Promise(resolve => { release = resolve; });
+    const requested = page.waitForRequest(path);
+    const responded = page.waitForResponse(path);
+    try {
+      await start();
+      await requested;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      await verify();
+    } finally {
+      release();
+      heldRead = undefined;
+    }
+    assert.ok((await responded).ok());
+    await refresh.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('button')]
+      .some(button => button.textContent.trim() === 'Refresh telephone queue' && !button.disabled));
+  }
+  await holdRead(() => page.clock.fastForward(10001), async () => {
+    assert.equal(await refresh.isEnabled(), true, 'The automatic fetch must leave the button enabled');
+    assert.equal(await refresh.evaluate(button => getComputedStyle(button).opacity), '1');
+    const alreadyStarted = reads;
+    await refresh.click();
+    assert.equal(await refresh.isDisabled(), true, 'A manual refresh still shows its busy state');
+    assert.equal(reads, alreadyStarted, 'A manual click can join an automatic refresh without replaying it');
+  });
+  const beforeManual = reads;
+  await holdRead(() => refresh.click(), async () => {
+    assert.equal(await refresh.isDisabled(), true, 'A standalone manual refresh is busy until its response');
+  });
+  assert.equal(reads, beforeManual + 1);
+
+  for (const nextStatus of [503, 200, 403]) {
+    status = nextStatus;
+    const responded = page.waitForResponse(response => response.url() === path && response.status() === status);
+    await page.clock.fastForward(nextStatus === 503 ? 10001 : 13001);
+    await responded;
+    if (status === 403) {
+      await notes.waitFor({ state: 'detached' });
+      await receiptMode.waitFor({ state: 'detached' });
+    } else {
+      const stale = page.getByText(/The telephone queue could not refresh\. Drafts are retained/);
+      if (status === 503) {
+        // Let each normal retry settle before advancing to the next backoff.
+        for (const delay of [1000, 2000, 4000]) {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+          const retry = page.waitForResponse(response => response.url() === path && response.status() === 503);
+          await page.clock.fastForward(delay + 100);
+          await retry;
+        }
+        await stale.waitFor();
+      } else {
+        await stale.waitFor({ state: 'detached' });
+      }
+      assert.equal(await notes.inputValue(), 'Keep this call draft through polling.');
+      assert.equal(await save.isDisabled(), status === 503);
+    }
+  }
+}
+
 export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'ffffffff-ffff-4fff-afff-ffffffffffff' }) {
   const config = await api('admin', '/commerce/config');
   for (const [name, options] of [
@@ -123,9 +213,11 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await page.evaluate(() => window.qaOwnerAnchorScrolls), 0, `${name}: interaction cancels delayed shortcut alignment`);
       assert.equal(await open.getAttribute('open'), '');
+      await verifyTelephoneQueue(page, origin, orderId);
     } finally {
       await page.close();
     }
   }
   console.log('PASS: administrator polling and same-account session updates preserve viewport, section state, drafts, ledger scope and inspection in phone and desktop Chromium.');
+  console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
 }

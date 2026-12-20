@@ -21,11 +21,30 @@ event, successful timed polling, a changed pricing response, temporary queue
 failure and recovery, and an authorization denial. Production typechecks and
 build passed locally.
 
-After an owner-approved deployment, open Operations from a section shortcut on
-the Galaxy, expand a section, type a draft without submitting it, and wait
-through two refresh cycles. Confirm the draft, focus, scroll position, inspection
-and applied ledger scope remain in place while operational status updates. Keep
-ordering, live charges, payouts and push sending disabled.
+## Physical Galaxy S22 Ultra administrator acceptance
+
+The owner confirmed on deployed `4e1f6e1025b3cba4c96f46e57a0ca0f20c25f9d6`
+in Galaxy S22 Ultra Chrome that scroll position, expanded sections and unsaved
+inputs stayed in place through automatic refreshes. All seven required workers
+reported recent progress. The **Refresh telephone queue** button still blinked
+periodically. This was the only remaining issue observed in that exercise.
+
+The button was dimmed by the shared disabled style whenever the ten-second
+queue poll was in flight. It now keeps its normal appearance during polls and
+uses its existing busy state for a manual refresh. A tap during a poll joins
+that request. Fresh data still drives the queue. Recoverable read failures
+retain unsent call notes and pause submission until a current read succeeds.
+An authorization denial hides the cached queue and restaurant controls.
+
+Phone-width Chromium reproduced the disabled button during a held poll before
+the fix. The phone and desktop regressions now verify full opacity during polling, one
+request for a manual refresh, in-flight request sharing, and recovery and access
+denial in the queue.
+
+On the next owner-approved release, wait through two telephone queue polls
+and tap **Refresh telephone queue** once. Confirm the button stays steady
+during polling and shows its busy state for the manual refresh. The remaining
+device and provider checks are in the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance).
 
 # Driver GPS retry after going offline
 

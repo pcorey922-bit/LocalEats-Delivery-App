@@ -2,6 +2,8 @@ import { GuestDeliveryContact } from "./guest-delivery-contact";
 import { useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+import { accountStatus } from "../lib/account-entry";
+import { retryAccountRead } from "../lib/account-read";
 type Entry = {
   order: {
     id: string;
@@ -27,7 +29,12 @@ type Entry = {
     isClosed: boolean;
   }[];
 };
-function TelephoneOrder({ entry }: { entry: Entry }) {
+function accessDenied(error: unknown) {
+  const status = accountStatus(error);
+  return status === 401 || status === 403;
+}
+
+function TelephoneOrder({ entry, canSubmit }: { entry: Entry; canSubmit: boolean }) {
   const client = useQueryClient(),
     [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const update = useMutation({
@@ -56,6 +63,7 @@ function TelephoneOrder({ entry }: { entry: Entry }) {
   });
   const action = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canSubmit || update.isPending) return;
     const f = new FormData(e.currentTarget);
     const selected = String(f.get("action"));
     update.mutate({
@@ -189,7 +197,7 @@ function TelephoneOrder({ entry }: { entry: Entry }) {
             Restaurant verified every item, quantity, modifier and price;
             preparation waits for payment
           </label>
-          <button className="roco-button primary" disabled={update.isPending}>
+          <button className="roco-button primary" disabled={!canSubmit || update.isPending}>
             Save telephone response
           </button>
         </form>
@@ -200,10 +208,12 @@ function TelephoneOrder({ entry }: { entry: Entry }) {
 }
 export function TelephoneDispatch() {
   const client = useQueryClient();
+  const [manualRefresh, setManualRefresh] = useState(false);
   const queue = useQuery({
     queryKey: ["telephone-orders"],
     queryFn: () => customFetch<Entry[]>("/api/admin/telephone-orders"),
     refetchInterval: 10000,
+    retry: (attempt, error) => attempt < 3 && !accessDenied(error),
   });
   const restaurants = useQuery({
     queryKey: ["telephone-restaurants"],
@@ -216,6 +226,7 @@ export function TelephoneDispatch() {
           receiptMode: string;
         }[]
       >("/api/admin/telephone-restaurants"),
+    retry: (attempt, error) => attempt < 3 && !accessDenied(error),
   });
   const mode = useMutation({
     mutationFn: (v: { id: string; expectedMode: string; mode: string }) =>
@@ -226,6 +237,17 @@ export function TelephoneDispatch() {
     onSuccess: () =>
       void client.invalidateQueries({ queryKey: ["telephone-restaurants"] }),
   });
+  const denied = accessDenied(queue.error) || accessDenied(restaurants.error);
+  const queueEntries = !denied && (!queue.isError || retryAccountRead(0, queue.error))
+    ? queue.data : undefined;
+  async function refreshQueue() {
+    setManualRefresh(true);
+    try {
+      await queue.refetch({ cancelRefetch: false });
+    } finally {
+      setManualRefresh(false);
+    }
+  }
   return (
     <section>
       <h2>Telephone restaurant confirmation</h2>
@@ -239,7 +261,7 @@ export function TelephoneDispatch() {
       </p>
       <details>
         <summary>Configure restaurant receipt modes</summary>
-        {restaurants.data?.map((r) => (
+        {!denied && restaurants.isSuccess && restaurants.data.map((r) => (
           <div className="roco-card" key={r.id}>
             <strong>{r.name}</strong>
             <p>
@@ -274,17 +296,18 @@ export function TelephoneDispatch() {
         ))}
       <button
         className="roco-button"
-        disabled={queue.isFetching}
-        onClick={() => void queue.refetch()}
+        disabled={queue.isLoading || (manualRefresh && queue.isFetching)}
+        onClick={() => void refreshQueue()}
       >
         Refresh telephone queue
       </button>
       {queue.isLoading && (
         <p role="status">Loading pending telephone orders…</p>
       )}
-      {queue.data?.length === 0 && <p>No pending telephone orders.</p>}
-      {queue.data?.map((entry) => (
-        <TelephoneOrder key={entry.order.id} entry={entry} />
+      {queue.isSuccess && queueEntries?.length === 0 && <p>No pending telephone orders.</p>}
+      {queue.isError && queueEntries && <p role="status">The telephone queue could not refresh. Drafts are retained. Wait for the queue to refresh before submitting.</p>}
+      {queueEntries?.map((entry) => (
+        <TelephoneOrder key={entry.order.id} entry={entry} canSubmit={queue.isSuccess} />
       ))}
     </section>
   );
