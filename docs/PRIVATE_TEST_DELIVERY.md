@@ -516,7 +516,11 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    stable scroll, expanded sections and unsaved inputs during automatic refresh,
    and recent progress in all seven required workers on that release. The
    telephone queue button also passed physical polling acceptance on deployed
-   `84b0d32`. [Administrator acceptance](ENGINEERING_CHECKPOINT.md#physical-galaxy-s22-ultra-administrator-acceptance)
+   `84b0d32`. On deployed `7e67e1a`, the owner confirmed HTTP 200 health checks,
+   administrator access and receipt-mode controls on the Galaxy S22 Ultra,
+   unchanged electronic receipt mode, and recent progress from all seven
+   workers. Hosted unauthorized-write rejection remains open.
+   [Telephone administrator acceptance](ENGINEERING_CHECKPOINT.md#telephone-dispatch-rechecks-administrator-authority-at-commit)
    **Independent driver on Android Chrome.** Use the existing invited account
    in a separate browser session. On `5e9633e`, the owner confirmed that the
    application retains entered fields, displays pending review, and denies

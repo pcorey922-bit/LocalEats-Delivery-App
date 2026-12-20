@@ -41,6 +41,13 @@ order. The regression covers suspension before a receipt-mode change and
 demotion before a telephone rejection. It verifies the denial and the original
 receipt mode, confirmation, order and payment state.
 
+The owner reported that Render deployed `7e67e1aba10c52bee878bed095bbc78c21360044`
+in 1 minute 39 seconds and that HTTP health checks returned 200. On the Galaxy
+S22 Ultra, hosted administrator access passed, restaurant receipt-mode controls
+were accessible, electronic receipt mode stayed unchanged, and all seven
+background workers reported recent progress. Hosted unauthorized-write rejection
+remains untested. The denial evidence above is from the isolated API regression.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the
