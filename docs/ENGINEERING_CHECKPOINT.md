@@ -31,6 +31,16 @@ which passed on port 10000 with TLS migrations, seven workers and a persistent
 restart. The successful deployment closes the retry outcome. The earlier failed
 instance's exact cause is still unconfirmed.
 
+# Telephone dispatch rechecks administrator authority at commit
+
+The isolated API test reproduced a receipt-mode change succeeding after the
+request passed its initial role check and the administrator was suspended.
+Telephone confirmation used the same authorization pattern. Both writes now
+lock and recheck the active administrator before locking the restaurant or
+order. The regression covers suspension before a receipt-mode change and
+demotion before a telephone rejection. It verifies the denial and the original
+receipt mode, confirmation, order and payment state.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the

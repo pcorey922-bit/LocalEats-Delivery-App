@@ -103,6 +103,34 @@ async function api(
   });
   return { status: response.status, data: response.status === 204 ? null : await response.json() };
 }
+async function beforeMutationTransaction(
+  send: () => ReturnType<typeof api>,
+  change: () => Promise<unknown>,
+) {
+  const original = db.transaction.bind(db);
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>(resolve => release = resolve);
+  const started = new Promise<void>(resolve => entered = resolve);
+  db.transaction = new Proxy(original, {
+    async apply(target, receiver, args) {
+      entered();
+      await gate;
+      return Reflect.apply(target, receiver, args);
+    },
+  });
+  const pending = send();
+  try {
+    await Promise.race([started, pending.then(() => assert.fail("Request never entered its transaction"))]);
+    await change();
+    release();
+    return await pending;
+  } finally {
+    db.transaction = original;
+    release();
+    await pending;
+  }
+}
 async function fixturePosition() {
   return { latitude: 35.87, longitude: -84.68, accuracyMeters: 8, observedAt: (await databaseNow()).toISOString() };
 }
@@ -945,6 +973,45 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await api("/driver/availability",driver,"PUT",{available:false});
     await api(`/admin/restaurants/${ids.business}/receipt-mode`,ids.admin,"PUT",{mode:"electronic",expectedMode:"telephone"});
   });
+  await t.test("telephone decisions and receipt-mode changes require current administrator access", async () => {
+    const dispatcher = randomUUID();
+    await db.insert(profilesTable).values({
+      id: dispatcher, clerkUserId: dispatcher, displayName: "Telephone authority fixture", role: "admin",
+    });
+    const receiptModePath = `/admin/restaurants/${ids.business}/receipt-mode`;
+    const telephoneMode = { mode: "telephone", expectedMode: "electronic" };
+    try {
+      const suspended = await beforeMutationTransaction(
+        () => api(receiptModePath, dispatcher, "PUT", telephoneMode),
+        () => db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, dispatcher)),
+      );
+      assert.equal(suspended.status, 403);
+      const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, ids.business));
+      assert.equal(restaurant.receiptMode, "electronic");
+
+      assert.equal((await api(receiptModePath, ids.admin, "PUT", telephoneMode)).status, 200);
+      const order = await create();
+      await db.update(profilesTable).set({ isActive: true }).where(eq(profilesTable.id, dispatcher));
+      const decisionPath = `/admin/orders/${order.id}/telephone-confirmation`;
+      const rejected = await beforeMutationTransaction(
+        () => api(decisionPath, dispatcher, "POST", {
+          requestId: randomUUID(), version: 1, action: "reject", note: "Telephone authority fixture response",
+        }),
+        () => db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, dispatcher)),
+      );
+      assert.equal(rejected.status, 403);
+      const [confirmation] = await db.select().from(telephoneConfirmationsTable)
+        .where(eq(telephoneConfirmationsTable.orderId, order.id));
+      assert.equal(confirmation.status, "pending");
+      assert.equal(confirmation.version, 1);
+      const [payment] = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, order.id));
+      assert.equal(payment.status, "pending");
+      assert.equal((await api(`/orders/${order.id}`, ids.customer)).data.status, "placed");
+      assert.equal((await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close telephone authority fixture" })).status, 200);
+    } finally {
+      await api(receiptModePath, ids.admin, "PUT", { mode: "electronic", expectedMode: "telephone" });
+    }
+  });
   await t.test("Stripe checkout refuses provider I/O until a test webhook is configured", async () => {
     const { createTestCheckout } = await import("../src/lib/payment-provider");
     const order = await create();
@@ -1695,29 +1762,9 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     };
     async function denyAfterAdministratorRevocation(send: () => ReturnType<typeof api>) {
       await db.update(profilesTable).set({ role: "admin" }).where(eq(profilesTable.id, reviewer));
-      const original = db.transaction.bind(db);
-      let release!: () => void;
-      let entered!: () => void;
-      const gate = new Promise<void>(resolve => release = resolve);
-      const started = new Promise<void>(resolve => entered = resolve);
-      db.transaction = new Proxy(original, {
-        async apply(target, receiver, args) {
-          entered();
-          await gate;
-          return Reflect.apply(target, receiver, args);
-        },
-      });
-      const pending = send();
-      try {
-        await Promise.race([started, pending.then(() => assert.fail("Decision never entered its transaction"))]);
-        await db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, reviewer));
-        release();
-        assert.equal((await pending).status, 403);
-      } finally {
-        db.transaction = original;
-        release();
-        await pending;
-      }
+      const result = await beforeMutationTransaction(send, () =>
+        db.update(profilesTable).set({ role: "customer" }).where(eq(profilesTable.id, reviewer)));
+      assert.equal(result.status, 403);
     }
     await denyAfterAdministratorRevocation(() => api(reviewPath, reviewer, "POST", review));
     assert.equal((await api("/driver/application", applicant)).data.status, "pending");

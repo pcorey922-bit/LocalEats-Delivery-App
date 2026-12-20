@@ -16,6 +16,7 @@ import {
 import { requireAuth } from "../middlewares/require-auth";
 import { requireCustomerAuth } from "../lib/guest-access";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { requireLockedAdministrator } from "../lib/transaction-access";
 import { CommerceError } from "../lib/commerce-policy";
 import { audit, notifyOrder } from "../lib/commerce";
 import { databaseNow } from "../lib/database-clock";
@@ -54,6 +55,7 @@ router.put(
       .strict()
       .parse(req.body);
     const result = await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, p.id);
       const [restaurant] = await tx
         .select()
         .from(restaurantsTable)
@@ -205,6 +207,7 @@ router.post(
       v = command.parse(req.body),
       hash = createHash("sha256").update(JSON.stringify(v)).digest("hex");
     const result = await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, p.id);
       const [order] = await tx
         .select()
         .from(ordersTable)
