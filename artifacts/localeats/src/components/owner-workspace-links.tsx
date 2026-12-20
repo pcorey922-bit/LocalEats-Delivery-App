@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 // Every shortcut targets an existing, authorization-protected management view.
 const destinations = [
@@ -57,13 +58,48 @@ export function OwnerWorkspaceLinks() {
 }
 
 export function useOwnerAnchor(ready: boolean) {
-  const aligned = useRef(false);
-  useLayoutEffect(() => {
-    if (!ready || aligned.current) return;
-    aligned.current = true;
-    // The section shell is already mounted even while its records load.
-    // Later polls and user-initiated hash navigation don't run this alignment.
-    document.getElementById(window.location.hash.slice(1))
-      ?.scrollIntoView({ behavior: "instant", block: "start" });
-  }, [ready]);
+  const client = useQueryClient();
+  const handled = useRef(false);
+  useEffect(() => {
+    if (!ready || handled.current) return;
+    const hash = window.location.hash;
+    if (!hash) {
+      handled.current = true;
+      return;
+    }
+    const listeners = new AbortController();
+    let frame = 0;
+    const schedule = () => {
+      if (frame || client.isFetching()) return;
+      frame = requestAnimationFrame(() => {
+        // The query cache settles before React commits the returned rows.
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (client.isFetching()) return;
+          if (window.location.hash === hash) {
+            document.getElementById(hash.slice(1))
+              ?.scrollIntoView({ behavior: "instant", block: "start" });
+          }
+          finish();
+        });
+      });
+    };
+    const unsubscribe = client.getQueryCache().subscribe(schedule);
+    function cleanup() {
+      cancelAnimationFrame(frame);
+      unsubscribe();
+      listeners.abort();
+    }
+    function finish() {
+      handled.current = true;
+      cleanup();
+    }
+    // Let initial rows above the section settle, unless the owner is already
+    // navigating, editing or scrolling. Polls never re-arm this alignment.
+    for (const event of ["pointerdown", "keydown", "wheel", "touchstart", "hashchange"]) {
+      window.addEventListener(event, finish, { capture: true, passive: true, signal: listeners.signal });
+    }
+    schedule();
+    return cleanup;
+  }, [ready, client]);
 }

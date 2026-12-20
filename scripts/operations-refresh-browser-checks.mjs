@@ -104,6 +104,25 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
           assert.equal(await saveCase.isDisabled(), status === 503);
         }
       }
+
+      // A slow initial read must not realign the page after an owner starts work.
+      const health = await api('admin', '/admin/operational-health');
+      let releaseHealth;
+      const holdHealth = new Promise(resolve => { releaseHealth = resolve; });
+      await page.route(`${origin}/api/admin/operational-health`, async route => {
+        await holdHealth;
+        await route.fulfill({ json: health });
+      });
+      try {
+        await page.reload();
+        await open.locator(':scope > summary').click();
+      } finally {
+        releaseHealth();
+      }
+      await page.getByText(/Last updated:/).first().waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(() => window.qaOwnerAnchorScrolls), 0, `${name}: interaction cancels delayed shortcut alignment`);
+      assert.equal(await open.getAttribute('open'), '');
     } finally {
       await page.close();
     }

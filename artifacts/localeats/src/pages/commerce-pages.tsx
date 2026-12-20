@@ -462,7 +462,7 @@ export function OperationsCommerce() {
   const profile = useAccountProfile();
   const client = useQueryClient();
   const enabled = profile.data?.role === "admin";
-  useOwnerAnchor(enabled);
+  useOwnerAnchor(enabled && !profile.isError);
   const config = useCommerce();
   const ownerAccess = useQuery({
     queryKey: ["payment-verification-owner"],

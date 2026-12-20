@@ -9,8 +9,9 @@ unavailable.
 
 The administrator routes now keep their mounted workspace on same-account
 renders and reset their local state when the account changes. Operations aligns
-the initial section link when its shell mounts. Background reads never repeat
-that scroll. Polling intervals stay the same. Pricing refreshes retain a draft
+the initial section link after the initial rows load. An interaction cancels
+any pending alignment, and later polls never reapply it. Polling intervals stay
+the same. Pricing refreshes retain a draft
 and require reviewing the saved values before overwriting newer pricing. A
 temporary support queue failure retains the unsent response and pauses case
 submission until a current read succeeds. A denied queue refresh hides its records.
