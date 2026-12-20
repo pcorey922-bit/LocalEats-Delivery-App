@@ -1,3 +1,30 @@
+# December 20 — Render startup investigation
+
+The owner reported that Render built and exported `188760734366f26360bec1211fed7b26164026f8`,
+then failed to find a listening port or get a response from `/livez` on port
+10000 at 08:21 UTC. A subsequent public `/livez` read returned HTTP 200 on
+`4e1f6e1025b3cba4c96f46e57a0ca0f20c25f9d6`. The two revisions differ only in
+web UI, browser tests and documentation. The Dockerfile, runtime command,
+Render configuration, dependency lockfile, server code and migrations match.
+
+The free-staging Docker command validates the Render and database settings,
+opens a direct TLS PostgreSQL session, obtains a migration lock and runs the
+packaged migrations before it imports the API. The API then listens on `PORT`.
+`/livez` does not query the database after startup. Both prior CI runs passed
+their default-command container and separate migration checks. Those checks
+did not exercise the full free-staging command on port 10000. Validate now
+rehearses that command with disposable TLS PostgreSQL, checks liveness over
+the container network and worker readiness, and verifies a persistent restart.
+
+Local Docker image assembly stopped at the workspace disk limit. Render's
+public status feed showed no matching incident at the reported time. The
+reported probe timeouts alone do not identify whether the failed instance
+stalled before the server imported or whether Render could not reach it. If
+the failure repeats, inspect the app log from command launch through the last
+migration message and look for `Server listening` with port 10000. Keep the
+confirmed live revision and all staging safeguards in place. No hosted settings
+or records were changed during the investigation.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the

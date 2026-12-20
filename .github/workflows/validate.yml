@@ -133,6 +133,9 @@ jobs:
           curl --fail http://localhost:3001/orders | grep -q RoCoEats
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:3001/readyz)" = 503
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:3001/.env)" = 404
+      - name: Verify Render free-staging command on port 10000
+        timeout-minutes: 5
+        run: bash scripts/verify-render-container.sh rocoeats:ci "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
         with:
           name: RoCoEats-web-and-api-unconfigured
