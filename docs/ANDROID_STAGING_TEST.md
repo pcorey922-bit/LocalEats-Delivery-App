@@ -149,21 +149,25 @@ safeguards OFF; do not repeat payment or geocoding acceptance for native builds.
 
 ## Prepare a current signed driver APK entirely from the phone
 
-First require the final source SHA's CI success and owner deployment of that exact
-SHA to the EXISTING Render service. Manual Deploy → Deploy a specific commit; do
-not edit environment variables or enable ordering. After Render reports Live,
-engineering performs read-only verification. Driver packaging refuses an older
-website lacking the dedicated return scheme, even if its general health is good.
+Use a CI-verified app source and the full SHA of the owner-approved, already
+deployed Render backend. The two revisions can differ when the existing backend
+supports the app's native contract and return scheme. Obtain approval before
+deploying a backend change. The packaging workflow checks the designated
+revision, public staging safeguards, and native compatibility without changing
+hosted settings.
 
 Then open GitHub Actions → native-validation.yml → Run workflow. Select branch
-feature/rocoeats-launch-readiness, target **staging**, audience **driver**. Leave
+feature/rocoeats-launch-readiness, target **staging**, audience **driver**, and
+enter the full approved deployed SHA in **backend_revision**. Leave
 signing initialization alone. Engineering can trigger this existing workflow after
 readiness is verified; the owner need not use a terminal. No signing secret should
-be displayed or copied into chat. Customer remains the default and its old artifact
-name is unchanged. Do not select the customer-only emulator smoke target for driver.
+be displayed or copied into chat. Customer remains the default and its artifact
+name is unchanged. For driver emulator smoke, choose **android-smoke** with
+audience **driver** and the explicit signed APK run ID.
 
 After actual workflow success, open **RoCoEats-Driver-Android-Staging-Test-APK**.
-APP_IDENTITY.json records the source SHA and com.rocoeats.driver.staging package;
+APP_IDENTITY.json records the source SHA and com.rocoeats.driver.staging package.
+BACKEND_PREFLIGHT.json records the deployed revision checked again before upload.
 SHA256SUMS.txt and signing-certificate.txt accompany the verified APK. Download the
 ZIP in Samsung Chrome, extract it in My Files, and install the driver APK while
 keeping normal device security protections enabled. A skipped signing job or an
@@ -284,8 +288,10 @@ versioned in `config/native-staging.json`: HTTPS Render origin and public `pk_te
 Clerk key only. No Clerk/Stripe secret, database credential or signing password is
 allowed there. Production origin/live Clerk keys are rejected by the build preflight.
 
-Engineer command after signing setup:
-`gh workflow run native-validation.yml --ref feature/rocoeats-launch-readiness -f target=staging`
+After signing setup, substitute the full approved backend SHA for
+`APPROVED_FULL_DEPLOYED_SHA` in the packaging command.
+
+`gh workflow run native-validation.yml --ref feature/rocoeats-launch-readiness -f target=staging -f backend_revision=APPROVED_FULL_DEPLOYED_SHA`
 
 The configured build produces only after signature/security checks succeed:
 **RoCoEats-Android-Staging-Test-APK**, containing

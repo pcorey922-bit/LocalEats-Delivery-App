@@ -91,6 +91,22 @@ dashboard access passed, and all seven workers reported recent progress.
 Hosted unauthorized-write rejection and actual provider push delivery remain
 unverified.
 
+# Native acceptance preparation pins the approved deployed backend
+
+The configured Android packaging and iOS simulator workflows now require the
+full approved deployed backend SHA. Their read-only preflight checks the
+revision, selected app callback, native CORS, and public staging safeguards.
+They record the backend revision alongside the signed APK or simulator evidence.
+App source and backend revisions can differ when the approved backend supports
+the app's contract. Android emulator smoke requires an explicit signed run ID
+so a stale default cannot select the wrong APK.
+
+The new driver preflight passed against hosted `3d8f95f` using only public
+GET and OPTIONS requests. Local fixtures cover revision changes during the
+probe, missing or open safeguards, both return schemes, and CORS headers.
+The public preflight cannot establish provider push delivery or authorize
+signing, physical-device testing, or a supervised private TEST delivery.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the

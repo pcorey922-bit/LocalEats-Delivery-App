@@ -9,9 +9,11 @@ on:
         options: [compile, staging, initialize-staging-signing, android-smoke, ios-smoke]
         default: compile
       apk_run:
-        description: Successful signed staging APK run to test (android-smoke only)
+        description: Explicit successful signed APK run ID (required for android-smoke)
         type: string
-        default: "42583769896"
+      backend_revision:
+        description: Full approved deployed backend SHA (required for staging and ios-smoke)
+        type: string
       audience:
         description: Android staging/smoke audience
         type: choice
@@ -115,6 +117,8 @@ jobs:
       - run: xcodebuild -version
       - name: Prepare public private-staging configuration for optional simulator smoke
         if: inputs.target == 'ios-smoke'
+        env:
+          ROCOEATS_NATIVE_BACKEND_REVISION: ${{ inputs.backend_revision }}
         run: |
           node scripts/prepare-native-staging.mjs --github-env
           node scripts/verify-native-staging.mjs
@@ -146,7 +150,12 @@ jobs:
         if: inputs.target == 'ios-smoke'
         env:
           ROCOEATS_IOS_IMAGE_CHECKER: ${{ runner.temp }}/rocoeats-ios-image-check
-        run: python3 scripts/ios-simulator-smoke.py artifacts/localeats/ios/build/Build/Products/Debug-iphonesimulator/App.app "$ROCOEATS_NATIVE_AUDIENCE" "ios-smoke/$ROCOEATS_NATIVE_AUDIENCE"
+          ROCOEATS_NATIVE_BACKEND_REVISION: ${{ inputs.backend_revision }}
+        run: |
+          evidence="ios-smoke/$ROCOEATS_NATIVE_AUDIENCE"
+          mkdir -p "$evidence"
+          node scripts/verify-native-staging.mjs "$evidence/BACKEND_PREFLIGHT.json"
+          python3 scripts/ios-simulator-smoke.py artifacts/localeats/ios/build/Build/Products/Debug-iphonesimulator/App.app "$ROCOEATS_NATIVE_AUDIENCE" "$evidence"
       - uses: actions/upload-artifact@v4
         if: always() && inputs.target == 'ios-smoke'
         with:
@@ -189,6 +198,7 @@ jobs:
     env:
       ROCOEATS_NATIVE_AUDIENCE: ${{ inputs.audience || 'customer' }}
       ROCOEATS_APK_PREFIX: ${{ inputs.audience == 'driver' && 'RoCoEats-Driver' || 'RoCoEats' }}
+      ROCOEATS_NATIVE_BACKEND_REVISION: ${{ inputs.backend_revision }}
     steps:
       - uses: actions/checkout@v4
       - uses: gradle/actions/wrapper-validation@v4
@@ -256,6 +266,8 @@ jobs:
           python3 scripts/verify-staging-apk.py "$apk" "$ANDROID_HOME/build-tools/36.0.0" staging-apk
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/staging-permissions.xml"
           python3 scripts/verify-native-privacy.py android "$ROCOEATS_NATIVE_AUDIENCE" "$RUNNER_TEMP/staging-permissions.xml"
+      - name: Recheck the approved backend and record it beside the signed APK
+        run: node scripts/verify-native-staging.mjs staging-apk/BACKEND_PREFLIGHT.json
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.audience == 'driver' && 'RoCoEats-Driver' || 'RoCoEats' }}-Android-Staging-Test-APK

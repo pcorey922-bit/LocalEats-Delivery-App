@@ -9,8 +9,8 @@ export function assertNativeStagingReadiness(state, config, audience = 'customer
     state.privateTestOrderingEnabled!==false || state.liveChargesEnabled!==false ||
     state.clerkPublishableKey!==config.clerkPublishableKey)
    throw Error('Staging must confirm all closed ordering/payment gates and matching public Clerk configuration');
- if(audience==='driver' && state.nativeAppReturnSchemes?.driver!==app.ROCOEATS_NATIVE_SCHEME)
-   throw Error('Deploy the shared website with dedicated driver sign-in return support before packaging the driver APK');
+ if(state.nativeAppReturnSchemes?.[audience]!==app.ROCOEATS_NATIVE_SCHEME)
+   throw Error('Deploy the shared website with the selected app sign-in return scheme before packaging');
 }
 export function nativeStagingEnvironment(config) {
  if(Object.keys(config).sort().join(',')!=='apiOrigin,clerkPublishableKey')throw Error('Only public native settings are permitted');
