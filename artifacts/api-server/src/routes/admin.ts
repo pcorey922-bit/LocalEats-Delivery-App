@@ -28,6 +28,7 @@ import {
 } from "@workspace/db";
 import type { Profile } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { lockAdministratorAndTarget, requireLockedAdministrator } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
@@ -49,7 +50,7 @@ router.put("/admin/administrator-access/:profileId", requireAuth, async (req,res
   const id=z.string().uuid().parse(req.params.profileId);
   const input=z.object({enabled:z.boolean(),expectedRole:z.enum(["customer","admin"]),expectedVersion:z.string().min(1).max(80),reason:z.string().trim().min(10).max(500)}).strict().parse(req.body);
   const saved=await db.transaction(async tx=>{
-    const [target]=await tx.select().from(profilesTable).where(eq(profilesTable.id,id)).for("update").limit(1);
+    const target=await lockAdministratorAndTarget(tx,actor.id,id);
     if(!target)throw new CommerceError(404,"Account not found");
     if(isConfiguredOwner(target.clerkUserId))throw new CommerceError(403,"Owner access is protected and managed in server configuration");
     const [stamp]=await tx.select({accessVersion}).from(profilesTable).where(eq(profilesTable.id,id)).limit(1);
@@ -227,6 +228,7 @@ router.patch(
     }
 
     const restaurant = await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, actor.id);
       const [current] = await tx
         .select()
         .from(restaurantsTable)
@@ -310,11 +312,7 @@ router.patch(
     }
 
     const updated = await db.transaction(async (tx) => {
-      const [target] = await tx
-        .select()
-        .from(profilesTable)
-        .where(eq(profilesTable.id, params.data.profileId))
-        .for("update");
+      const target = await lockAdministratorAndTarget(tx, actor.id, params.data.profileId);
       if (!target) throw new CommerceError(404, "Profile not found");
       if (target.role === "admin" || isConfiguredOwner(target.clerkUserId))
         throw new CommerceError(

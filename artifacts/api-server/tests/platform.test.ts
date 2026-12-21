@@ -4731,6 +4731,70 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       }
     }
   });
+  await t.test("dispatch and operational changes require current administrator access", async () => {
+    const reviewer = randomUUID();
+    const courier = randomUUID();
+    const member = randomUUID();
+    await db.insert(profilesTable).values([
+      { id: reviewer, clerkUserId: reviewer, role: "admin", displayName: "Operations authority fixture" },
+      { id: courier, clerkUserId: courier, role: "driver", driverApproved: true, displayName: "Operations courier fixture" },
+      { id: member, clerkUserId: member, role: "customer", displayName: "Operations member fixture" },
+    ]);
+    const order = await create();
+    await ready(order.id);
+    assert.equal((await goOnline(courier)).status, 200);
+    const [incident] = await db.insert(orderIncidentsTable).values({
+      orderId: order.id, kind: "driver_unassigned", phaseKey: "operations-authority-fixture",
+    }).returning();
+    const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, ids.business));
+    const policyKey = eq(platformSettingsTable.settingKey, "order_timing_policy");
+    const [storedPolicy] = await db.select().from(platformSettingsTable).where(policyKey);
+    const pricingKey = eq(platformSettingsTable.settingKey, "test_pricing");
+    const [storedPricing] = await db.select().from(platformSettingsTable).where(pricingKey);
+    const policy = (await api("/admin/order-timing", ids.admin)).data;
+    const changedPolicy = { ...policy, reservationMinutes: policy.reservationMinutes === 20 ? 21 : 20 };
+    const assignmentPath = `/admin/orders/${order.id}/assignment`;
+    const assignment = { driverProfileId: courier, expectedDriverProfileId: null, expectedAssignedAt: null, reason: "Operations authority fixture" };
+    const attempts: (() => ReturnType<typeof api>)[] = [
+      () => api(assignmentPath, reviewer, "POST", assignment),
+      () => api("/admin/order-timing", reviewer, "PUT", { policy: changedPolicy, reason: "Operations authority fixture" }),
+      () => api(`/admin/order-incidents/${incident.id}/acknowledge`, reviewer, "POST", { version: incident.version, note: "Operations authority fixture" }),
+      () => api(`/admin/restaurants/${ids.business}/status`, reviewer, "PATCH", { status: "suspended" }),
+      () => api(`/admin/profiles/${member}`, reviewer, "PATCH", { isActive: false }),
+      () => api("/admin/pricing", reviewer, "PUT", { ...testPricing, deliveryFeeCents: testPricing.deliveryFeeCents + 1 }),
+    ];
+    try {
+      const statuses: number[] = [];
+      for (const [index, send] of attempts.entries()) {
+        const profile = eq(profilesTable.id, reviewer);
+        await db.update(profilesTable).set({ role: "admin", isActive: true }).where(profile);
+        const result = await beforeMutationTransaction(send, () => db.update(profilesTable)
+          .set(index % 2 ? { isActive: false } : { role: "customer" }).where(profile));
+        statuses.push(result.status);
+      }
+      assert.deepEqual(statuses, [403, 403, 403, 403, 403, 403]);
+      const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.orderId, order.id));
+      assert.equal(delivery?.driverProfileId ?? null, null);
+      const [current] = await db.select().from(orderIncidentsTable).where(eq(orderIncidentsTable.id, incident.id));
+      assert.deepEqual([current.status, current.version, current.reviewedBy], ["open", incident.version, null]);
+      assert.deepEqual((await api("/admin/order-timing", ids.admin)).data, policy);
+      const [currentRestaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, ids.business));
+      assert.deepEqual([currentRestaurant.status, currentRestaurant.acceptingOrders], [restaurant.status, restaurant.acceptingOrders]);
+      const [currentMember] = await db.select().from(profilesTable).where(eq(profilesTable.id, member));
+      assert.equal(currentMember.isActive, true);
+      const [currentPricing] = await db.select().from(platformSettingsTable).where(pricingKey);
+      assert.deepEqual(currentPricing, storedPricing);
+      assert.deepEqual(await db.select().from(auditLogsTable).where(eq(auditLogsTable.actorProfileId, reviewer)), []);
+    } finally {
+      await db.update(restaurantsTable).set({ status: restaurant.status, acceptingOrders: restaurant.acceptingOrders }).where(eq(restaurantsTable.id, ids.business));
+      if (storedPolicy) await db.update(platformSettingsTable).set({ value: storedPolicy.value }).where(policyKey);
+      else await db.delete(platformSettingsTable).where(policyKey);
+      if (storedPricing) await db.update(platformSettingsTable)
+        .set({ value: storedPricing.value, updatedByProfileId: storedPricing.updatedByProfileId }).where(pricingKey);
+      else await db.delete(platformSettingsTable).where(pricingKey);
+      await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close operations authority fixture" });
+    }
+  });
   await t.test("timeout policy snapshots, restaurant escalation, operator acknowledgement and recovery",async()=>{
     const path='/admin/order-timing',policy={reservationMinutes:20,restaurantResponseMinutes:2,driverAssignmentMinutes:2,driverPickupMinutes:2};
     assert.equal((await api(path,null)).status,401);assert.equal((await api(path,ids.customer,'PUT',{policy,reason:'Cannot configure owner timings'})).status,403);
@@ -5512,6 +5576,17 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await api(path,ids.admin,'PUT',grant)).status,403);
       assert.equal((await api(path,staff,'PUT',grant)).status,403);
       assert.equal((await api(path,owner,'PUT',{...grant,reason:'short'})).status,400);
+      const ownerRow = eq(profilesTable.id, ownerProfile.data.id);
+      try {
+        const suspended = await beforeMutationTransaction(
+          () => api(path, owner, "PUT", grant),
+          () => db.update(profilesTable).set({ isActive: false }).where(ownerRow),
+        );
+        assert.equal(suspended.status, 403);
+        assert.equal((await api('/profiles/me', staff)).data.role, 'customer');
+      } finally {
+        await db.update(profilesTable).set({ isActive: true }).where(ownerRow);
+      }
       assert.equal((await api(`/admin/administrator-access/${ownerProfile.data.id}`,owner,'PUT',{...grant,enabled:false,expectedRole:'admin'})).status,403);
       const results=await Promise.all([api(path,owner,'PUT',grant),api(path,owner,'PUT',grant)]);
       assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);

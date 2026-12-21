@@ -66,6 +66,24 @@ notification deliveries had exhausted retries, and all seven workers reported
 recent progress. Hosted unauthorized-write rejection and actual provider push
 delivery remain unverified.
 
+# Operational writes require current administrator access
+
+The isolated baseline allowed four writes after the administrator's access
+changed during the request: driver assignment, order timing, incident
+acknowledgment, and restaurant status. Those writes, account status and role
+changes, administrator delegation, and TEST pricing updates now check current
+authority inside their transactions. When a write involves two profiles, it
+locks them in profile ID order before any order or delivery write. Owner-only
+delegation and the existing delivery and payment guards still apply.
+
+The local regression checks rejected operations after demotion or suspension,
+unchanged records and audit logs, and rejection of a delegation from a
+suspended owner. Existing tests cover normal assignment, approval, account
+status, and recovery paths. No hosted acceptance of denied writes, provider
+push delivery, or signed-device behavior is implied by these tests. Continue
+with the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+for the open device, supervised TEST delivery, and provider checks.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the

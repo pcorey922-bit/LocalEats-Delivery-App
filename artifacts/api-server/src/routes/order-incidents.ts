@@ -9,6 +9,7 @@ import {
 } from "@workspace/db";
 import { requireAuth } from "../middlewares/require-auth";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { requireLockedAdministrator } from "../lib/transaction-access";
 import { audit } from "../lib/commerce";
 import { CommerceError } from "../lib/commerce-policy";
 import { readTimingPolicy, timingSchema } from "../lib/order-timing";
@@ -29,6 +30,7 @@ router.put("/admin/order-timing", requireAuth, async (req, res) => {
     .strict()
     .parse(req.body);
   await db.transaction(async (tx) => {
+    await requireLockedAdministrator(tx, p.id);
     await tx
       .insert(platformSettingsTable)
       .values({ settingKey: "order_timing_policy", value: input.policy })
@@ -87,6 +89,7 @@ router.post(
         .strict()
         .parse(req.body);
     const result = await db.transaction(async (tx) => {
+      await requireLockedAdministrator(tx, p.id);
       const [observed] = await tx
         .select()
         .from(orderIncidentsTable)

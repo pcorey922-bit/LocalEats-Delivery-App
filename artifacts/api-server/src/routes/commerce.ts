@@ -37,6 +37,7 @@ import {
   payoutProvisioningTable,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { requireLockedAdministrator } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 import {
   audit,
@@ -834,6 +835,7 @@ router.put("/admin/pricing", requireAuth, async (req, res) => {
   const value = pricingSchema.parse(req.body);
   requireLaunchPostalCodes(value.allowedPostalCodes);
   await db.transaction(async (tx) => {
+    await requireLockedAdministrator(tx, profile.id);
     await tx
       .insert(platformSettingsTable)
       .values({

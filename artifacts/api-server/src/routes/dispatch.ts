@@ -22,6 +22,7 @@ import {
   notificationsTable,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
+import { lockAdministratorAndTarget } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 import { CommerceError } from "../lib/commerce-policy";
 import { databaseNow } from "../lib/database-clock";
@@ -382,7 +383,7 @@ router.get("/orders/:orderId/tracking", requireCustomerAuth, async (req, res) =>
           : "stale",
   });
 });
-// Lock the destination driver before the order, matching driver claim lock order.
+// Lock the administrator and destination driver in profile ID order before the order.
 // An observed assignment token prevents stale operator actions from replacing newer work.
 router.post(
   "/admin/orders/:orderId/assignment",
@@ -401,12 +402,8 @@ router.post(
       .strict()
       .parse(req.body);
     const result = await db.transaction(async (tx) => {
+      const driver = await lockAdministratorAndTarget(tx, actor.id, input.driverProfileId ?? actor.id);
       if (input.driverProfileId) {
-        const [driver] = await tx
-          .select()
-          .from(profilesTable)
-          .where(eq(profilesTable.id, input.driverProfileId))
-          .for("update");
         const [application] = await tx
           .select()
           .from(driverApplicationsTable)
@@ -415,7 +412,7 @@ router.post(
           .select()
           .from(driverPresenceTable)
           .where(eq(driverPresenceTable.profileId, input.driverProfileId));
-        if (!hasDriverAccess(driver, application))
+        if (!driver || !hasDriverAccess(driver, application))
           throw new CommerceError(
             409,
             "Select an active, approved driver with an unexpired application",
