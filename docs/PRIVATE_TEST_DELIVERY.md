@@ -522,7 +522,10 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    workers. Hosted unauthorized-write rejection remains open.
    On December 20, the owner confirmed hosted recovery sections were accessible
    on `ad7b25b`, both held queues were empty, and all seven workers reported recent
-   progress. Actual provider push delivery remains open.
+   progress. On December 21, the Galaxy S22 Ultra passed read-only acceptance
+   on `3d8f95f`, including HTTP 200 health checks, administrator dashboard
+   access and recent progress from all seven workers. Unauthorized hosted writes
+   and actual provider push delivery remain unverified.
    [Telephone administrator acceptance](ENGINEERING_CHECKPOINT.md#telephone-dispatch-rechecks-administrator-authority-at-commit)
    **Independent driver on Android Chrome.** Use the existing invited account
    in a separate browser session. On `5e9633e`, the owner confirmed that the

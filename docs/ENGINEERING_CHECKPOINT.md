@@ -84,6 +84,13 @@ push delivery, or signed-device behavior is implied by these tests. Continue
 with the [owner acceptance runbook](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
 for the open device, supervised TEST delivery, and provider checks.
 
+On December 21, 2026, the owner confirmed read-only hosted acceptance of
+`3d8f95fd5d22bc0ab21b2578324edf5fd171ee64` on the Galaxy S22 Ultra. Render
+deployed in 1 minute 40 seconds, HTTP health checks returned 200, administrator
+dashboard access passed, and all seven workers reported recent progress.
+Hosted unauthorized-write rejection and actual provider push delivery remain
+unverified.
+
 # Administrator dashboard refresh preserves the workspace
 
 On hosted `d3bd77527ea4267d94436ff3aa3c0ca51ca06365`, the owner observed the
