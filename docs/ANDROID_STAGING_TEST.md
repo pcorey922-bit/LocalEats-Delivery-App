@@ -1,3 +1,23 @@
+## December 21 — Driver v258 physical acceptance
+
+On the Galaxy S22 Ultra, the signed Driver v258 APK passed installation,
+browser-to-native authentication, owner-driver availability, foreground and
+native background GPS, network-loss detection and expiry, recovery after
+manual reconnection, explicit sharing shutdown, offline, and account session
+restoration with sharing and availability still off. Dispatch showed fresh
+positions during a 4-minute 40-second screen lock and showed both accounts
+offline with no coordinates at the final check.
+[Exact revisions and owner diagnostics](ENGINEERING_CHECKPOINT.md#december-21--signed-driver-v258-physical-acceptance)
+
+Reuse those results for Driver v258 on staging `3d8f95f`. To close the
+prescribed duration check, run only the targeted lock check for at least five
+minutes and confirm a fresh accepted position in Dispatch before reopening
+Driver. Stop sharing and go offline afterward. Capture sanitized diagnostics
+if the earlier foreground interruptions recur. Actual provider push receipt,
+assignment-based navigation, and embedded Google Maps configuration remain open.
+The [supervised private TEST delivery](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
+is the planned assignment and navigation check and requires separate approval.
+
 Driver240/source83f2280 completed the owner Samsung screen-lock/offline/restart
 procedure on November24. No repeat GPS acceptance test is requested for the
 notification-only changes below; the procedure remains for future justified regressions.

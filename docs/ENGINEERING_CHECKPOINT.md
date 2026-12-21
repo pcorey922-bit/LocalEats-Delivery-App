@@ -1,3 +1,46 @@
+# December 21 — Signed Driver v258 physical acceptance
+
+The owner reported these results from a Samsung Galaxy S22 Ultra on December 21,
+2026. The signed staging APK was RoCoEats Driver v258 (`com.rocoeats.driver.staging`,
+app source `d6da55caa16720ca9ae618629c4521914786520a`). The deployed staging backend
+was `3d8f95fd5d22bc0ab21b2578324edf5fd171ee64`.
+[Signed build run](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/45572513366)
+
+| Check | Owner-observed result |
+| --- | --- |
+| Installation and authentication | Signed APK installed. System-browser authentication returned to the native Driver app. |
+| Availability and tracking | Owner-driver went online. Foreground GPS uploads and native background sharing worked. Dispatch showed fresh positions during a 4-minute 40-second screen lock. |
+| Network interruption | Network loss was detected, the native service logged `LOCAL_STOP`, and the connection expired. Manual device reconnection restored heartbeat acknowledgements, GPS uploads and background sharing. |
+| Shutdown and restart | The driver explicitly stopped background sharing and went offline. Closing and reopening Driver restored the account session, with availability and background sharing still off. |
+| Final Dispatch view | Both accounts were offline, neither was sharing location, no coordinates were displayed, and zero approved drivers were online. |
+
+Diagnostics showed 33 confirmed native heartbeat acknowledgements, 22 completed
+native GPS requests, 22 completed native availability requests and 733 native GPS
+fixes. The last recorded HTTP results were 200. The final accepted GPS upload
+was at 1:59:46 AM and the final Dispatch check was at 2:01 AM, as reported.
+The final Dispatch view verifies the visible offline state. A server-side
+audit of post-offline GPS acceptance remains open.
+
+Earlier foreground connection interruptions and a temporary HTTP 401 from the
+telephone queue were also reported. The queue subsequently loaded successfully.
+The cause and any relationship between these observations remain unverified.
+If either recurs, capture the time, screen, response code and sanitized native
+diagnostics before refreshing or reconnecting.
+
+The screen lock was 20 seconds short of the prescribed five minutes. Keep the
+full-duration check open and reuse the completed device results. Actual provider
+push delivery and assignment-based navigation remain untested. Embedded Google
+Maps configuration is incomplete. Hosted non-owner authorization on this
+backend, including unauthorized-write rejection, remains open. Preserve the
+earlier role evidence for the revisions tested.
+
+The highest-priority open acceptance is one supervised private TEST delivery
+covering assignment, navigation and customer handoff. The next owner step is a
+read-only preflight with the existing invited non-owner sessions while ordering
+is closed. Confirm the expected role workspaces and denial of Operations to the
+non-admin. A bounded delivery window and its TEST checkout require separate
+explicit approval. [Owner acceptance procedure](PRIVATE_TEST_DELIVERY.md#consolidated-owner-acceptance)
+
 # December 20 — Render startup investigation
 
 The owner reported that Render built and exported `188760734366f26360bec1211fed7b26164026f8`,

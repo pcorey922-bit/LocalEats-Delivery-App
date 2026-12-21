@@ -460,6 +460,19 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Consolidated owner acceptance
 
+The December 21 signed Driver v258 acceptance on the Galaxy S22 Ultra covered
+authentication, availability, foreground and native background tracking,
+reconnection, and restart with sharing and availability off on `3d8f95f`.
+Dispatch showed fresh GPS during a 4-minute 40-second lock. Reuse that evidence
+in steps 2 and 3. [Device evidence and open checks](ENGINEERING_CHECKPOINT.md#december-21--signed-driver-v258-physical-acceptance)
+
+The next owner action is the read-only role preflight in step 1 using the
+existing invited non-owner sessions with ordering closed. Verify each expected
+workspace and confirm an invited non-admin is denied Operations. Hosted
+unauthorized-write rejection remains a separate open check. The highest-priority
+delivery acceptance is step 5, which requires explicit approval for one
+supervised private TEST delivery window.
+
 On December 14, the owner deployed `d27d982764a48b1cb2f771851947757d41c3bc36`
 to the existing staging service, and the strict hosted verifier passed all 23
 checks. The owner confirmed that Render offers the prior verified SHA
@@ -568,7 +581,10 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    address to the destination in Google Maps and, on iOS, Apple Maps. Return to
    the app and confirm the assignment is still current. Record package/version,
    OS, permission choice and observed screen. [Device instructions](ANDROID_STAGING_TEST.md#acceptance-evidence-still-required-on-actual-devices)
-3. **Background GPS.** For an open device scope, go online and enable sharing
+3. **Background GPS.** For Driver v258 on `3d8f95f`, the remaining duration
+   check is one lock of at least five minutes with a fresh accepted position
+   in Dispatch before reopening Driver. Reuse the completed outage, recovery
+   and restart evidence. For an open device scope, go online and enable sharing
    explicitly. Observe advancing accepted GPS timestamps in authenticated
    Dispatch. Background the driver app and lock the screen for at least five
    minutes. Inspect Dispatch before reopening the app and require an accepted
@@ -586,7 +602,10 @@ physical or authenticated gap. [Existing evidence](ENGINEERING_CHECKPOINT.md#dec
    [Notification-only procedure](#notification-only-acceptance-preparation-not-authorized-to-run-yet)
 5. **Dispatch tracking and handoff.** Exercise a new delivery only during the
    separately approved [single TEST delivery window](#supervised-single-delivery-checklist).
-   Verify one active assignment and a fresh on-order GPS fix. After release or
+   Verify one active assignment and a fresh on-order GPS fix. Open navigation
+   from the active assignment, verify the destination in the supported
+   external Maps app, and confirm the assignment is still current on return.
+   Embedded Google Maps configuration remains incomplete. After release or
    reassignment, confirm the old location clears and the replaced courier loses
    tracking access.
    Require a fresh fix for the new assignment. Use **Share delivery location**
