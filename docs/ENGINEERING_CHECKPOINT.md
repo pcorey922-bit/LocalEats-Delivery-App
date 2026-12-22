@@ -1,3 +1,49 @@
+# December 22 — Supervised private TEST delivery preflight
+
+The owner authorized one supervised private TEST checkout, delivery and
+reconciliation on the existing staging service. No window has opened, and no
+order, payment or hosted setting has changed during preflight. Reuse the
+December 21 signed Driver v258 acceptance for installation, authentication,
+background GPS and reconnect.
+
+- **Verified.** At 05:40 UTC the strict read-only verifier passed 23 checks
+  on deployed `3d8f95fd5d22bc0ab21b2578324edf5fd171ee64`. Health and readiness
+  returned HTTP 200, dependencies and workers reported ready, and Stripe TEST
+  payment and webhook configuration reported ready. Private staging was on.
+  Public and private ordering, live charges, TEST payouts, webhook retention
+  and municipal enforcement were off. Both Validate runs and the native CI
+  run completed successfully on this exact SHA.
+- **Pending preflight.** The operator's saved Eastern hours, accepting status,
+  current capacity and stock require the protected Test Kitchen workspace.
+  Confirm the current provider push sending status in authenticated Operations,
+  then confirm role access and the available test fixture and driver. The
+  unsigned denial checks do not prove authorized non-owner access or
+  unauthorized-write rejection.
+- **Untested for this delivery.** Customer quote and checkout, Stripe TEST
+  collection and matching signed webhook, restaurant confirmation and ready,
+  assignment, external navigation, pickup, customer handoff, completion and
+  reconciliation. No functional failure has been observed in the new run.
+
+Before opening, the owner agrees to an Eastern cutoff, sets a phone alarm and
+keeps the existing Render service accessible. Record any separately authorized
+temporary fixture settings before changing them. Only
+`ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED` may open for the window. Apply flag
+changes to the already deployed revision, using the existing build if Render
+offers that option. Keep public ordering, live charges, payouts and provider
+push sending off. Verify the exact running SHA and safeguards before checkout.
+
+When delivery completes, a step fails, supervision is interrupted, or the
+alarm rings, the owner stops new actions and restores the private flag to
+`false` immediately. Confirm the closed value on the running service on the
+same SHA with the strict verifier, then stop any remaining driver sharing, go
+offline and restore any approved temporary fixture settings. If closure is
+not confirmed, treat the window as open and stay on the Render shutdown.
+Preserve any created order and payment for inspection. Recover their status
+before considering any retry. Reconcile only the authorized order after
+closure. Pending or mismatched Stripe evidence stays open. No replacement
+checkout, refund, transfer, payout or provider send is part of this test.
+[Single-delivery procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
+
 # December 21 — Signed Driver v258 physical acceptance
 
 The owner reported these results from a Samsung Galaxy S22 Ultra on December 21,
