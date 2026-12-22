@@ -25,11 +25,14 @@ background GPS and reconnect.
   accounts were offline, with no active assignments or location sharing. No
   controls changed. Android provider delivery remains unverified, and iOS
   sandbox push still requires configuration.
-- **Pending preflight.** Confirm access for the invited customer and the
-  remaining test roles, stock and the test fixture. The owner verified the
-  drivers are offline. Eligibility for this run will be checked when the
-  chosen driver goes online with fresh GPS. The unsigned denial checks do not
-  prove authorized non-owner access or unauthorized-write rejection.
+- **Owner-verified customer preflight.** At 00:48 Eastern the invited customer
+  opened the Test Kitchen menu. All three items were visible and Add to cart
+  was enabled. Closed-hours and ordering-disabled notices appeared. No order
+  was created. Available quantities and checkout remain outside this observation.
+- **Pending preflight.** Check Operations denial in the existing customer
+  session and confirm the test delivery fixture. Reuse the existing operator
+  and owner workspace results. Check assignment eligibility when the selected
+  driver goes online with fresh GPS. Unauthorized-write rejection remains open.
 - **Untested for this delivery.** Customer quote and checkout, Stripe TEST
   collection and matching signed webhook, restaurant confirmation and ready,
   assignment, external navigation, pickup, customer handoff, completion and
