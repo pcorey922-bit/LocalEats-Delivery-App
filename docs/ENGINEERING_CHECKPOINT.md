@@ -29,10 +29,20 @@ background GPS and reconnect.
   opened the Test Kitchen menu. All three items were visible and Add to cart
   was enabled. Closed-hours and ordering-disabled notices appeared. No order
   was created. Available quantities and checkout remain outside this observation.
-- **Pending preflight.** Check Operations denial in the existing customer
-  session and confirm the test delivery fixture. Reuse the existing operator
-  and owner workspace results. Check assignment eligibility when the selected
-  driver goes online with fresh GPS. Unauthorized-write rejection remains open.
+- **Prior hosted customer read-access acceptance.** On December 21 at
+  2:11 AM as reported, the invited customer opened Operations and saw
+  “Administrator access required.” No administrator data or controls were
+  visible. Reuse this result while the relevant revision and authorization
+  are unchanged. No new check was run. Hosted unauthorized-write rejection
+  remains untested.
+- **Pending preflight.** Agree on a supervised start and cutoff within saved
+  restaurant hours. Confirm quantity for the chosen item and an approved
+  test destination. Use the existing role and device evidence and check the
+  selected driver's current assignment eligibility with fresh GPS when the
+  run starts.
+- **Local preparation.** The existing staging HTTP verifier and container
+  environment tests passed, including closed and private-test-window gate
+  checks. These results used local fixtures.
 - **Untested for this delivery.** Customer quote and checkout, Stripe TEST
   collection and matching signed webhook, restaurant confirmation and ready,
   assignment, external navigation, pickup, customer handoff, completion and

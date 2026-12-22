@@ -726,9 +726,12 @@ refunds, and Stripe connection diagnostics.
 
 ## Supervised single-delivery checklist
 
-For a future session with separate approval for the exact staging release and
-one bounded private test window. Assign a named owner to supervise and close
-the window, with a stop time agreed before checkout.
+Use an approved exact staging revision and one bounded private TEST window.
+The supervising owner sets an Eastern cutoff within the restaurant's saved
+hours, sets an alarm and keeps the existing Render service accessible before
+opening the window. Reuse the recorded invited-customer Operations denial and
+signed-driver acceptance when the relevant release and permissions are unchanged.
+[Current preflight evidence](ENGINEERING_CHECKPOINT.md#december-22--supervised-private-test-delivery-preflight)
 
 - **Preflight.** Verify all required CI for the approved SHA, then confirm it
   on `/livez` and run the existing read-only staging verifier with both
@@ -748,15 +751,22 @@ the window, with a stop time agreed before checkout.
   collected payment in RoCoEats.
 - **Fulfill one order.** Restaurant accepts, prepares and marks ready.
   Dispatcher assigns one eligible online driver or confirms a single driver
-  claim. Driver records arrival and pickup. Customer and dispatcher confirm
-  current tracking. Use the customer handoff code at completion and verify
+  claim. In the assignment, open external navigation while stationary, verify
+  the destination against the approved test fixture and return to the active
+  assignment. Simulate arrival and pickup for fictional addresses. Customer
+  and dispatcher confirm current tracking. Use the customer handoff code at
+  completion and verify
   the delivered receipt and expected restaurant and driver earnings.
-- **Close and check.** At completion, failure or cutoff, close hosted private
-  ordering and verify public/private ordering and live charges are off on the
-  expected SHA. Preserve the order and inspect its ledger with zero missing
-  baselines. Record fee/net only under its separate approval when the exact
-  balance evidence is available. Capture failures and stop the run before
-  any repeat checkout, refund, transfer, push or diagnostic action.
+- **Close and check.** On completion, failure, loss of supervision or cutoff,
+  restore `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=false` immediately. Run the
+  strict verifier without `--private-test-window` and confirm the expected
+  SHA and closed runtime safeguards. Stop sharing, take the driver offline
+  and restore any approved temporary fixture settings. Preserve any saved
+  order, including one with an uncertain checkout response. Inspect it after
+  closure. Reconcile only the authorized order against exact Stripe TEST
+  evidence and require a balanced ledger with zero missing baselines. Record
+  pending or mismatched evidence and avoid repeat checkout, refund, transfer
+  or provider sends.
 
 ## Website release to the existing service (approval required)
 
