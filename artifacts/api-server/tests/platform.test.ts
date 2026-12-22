@@ -321,7 +321,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const [separatePayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
       .where(eq(paymentsTable.orderId, separate.id)).returning();
     await db.insert(financialOperationsTable).values([
-      { id: freshId, orderId: fresh.id, resourceId: freshPayment.id, provider: "stripe_test", kind: "checkout", payload: {} },
+      { id: freshId, orderId: fresh.id, resourceId: freshPayment.id, provider: "stripe_test", kind: "checkout", payload: { attempt: freshPayment.checkoutAttempt } },
       { id: attemptedId, orderId: ambiguous.id, resourceId: ambiguous.id, provider: "stripe_test", kind: "checkout", payload: {},
         state: "pending", attempts: 1, firstAttemptAt: new Date(1), nextAttemptAt: new Date(Date.now() + 60000) },
       { id: blockedExpiry, orderId: ambiguous.id, resourceId: ambiguous.id, provider: "stripe_test", kind: "expire_checkout", payload: {}, createdAt: new Date(2) },
@@ -372,7 +372,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.update(ordersTable).set({ reservationExpiresAt: new Date(1) }).where(eq(ordersTable.id, expired.id));
     await db.insert(financialOperationsTable).values([
       { id: expiredId, orderId: expired.id, resourceId: expiredPayment.id, kind: "checkout", provider: "stripe_test", payload: {}, createdAt: new Date(1) },
-      { id: activeId, orderId: active.id, resourceId: activePayment.id, kind: "checkout", provider: "stripe_test", payload: {} },
+      { id: activeId, orderId: active.id, resourceId: activePayment.id, kind: "checkout", provider: "stripe_test", payload: { attempt: activePayment.checkoutAttempt } },
     ]);
     try {
       const executed: string[] = [];
@@ -2170,6 +2170,69 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       release(); await held; await writer;
     }
   });
+  await t.test("dispatch waits safely for the order and rechecks GPS before assigning", { skip: !process.env.TEST_DATABASE_URL }, async () => {
+    const courier = randomUUID();
+    await db.insert(profilesTable).values({
+      id: courier, clerkUserId: courier, displayName: "Dispatch contention fixture", role: "driver", driverApproved: true,
+    });
+    for (const action of ["assign", "claim"] as const) {
+      const order = await create();
+      await ready(order.id);
+      assert.equal((await goOnline(courier)).status, 200);
+      let pending: ReturnType<typeof api> | undefined;
+      try {
+        await db.transaction(async tx => {
+          await tx.select({ id: ordersTable.id }).from(ordersTable)
+            .where(eq(ordersTable.id, order.id)).for("update");
+          pending = action === "assign"
+            ? api(`/admin/orders/${order.id}/assignment`, ids.admin, "POST", {
+                driverProfileId: courier, expectedDriverProfileId: null, expectedAssignedAt: null,
+                reason: "Check dispatch order contention",
+              })
+            : api(`/driver/orders/${order.id}/claim`, courier, "POST");
+          // Observe the real PostgreSQL lock wait without relying on request timing.
+          const deadline = Date.now() + 5000;
+          let waiting = false;
+          while (!waiting && Date.now() < deadline) {
+            const result = await tx.execute<{ waiting: boolean }>(sql`
+              select exists (
+                select 1 from pg_locks
+                where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
+              ) as waiting
+            `);
+            waiting = result.rows[0].waiting;
+            if (!waiting) await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          assert.equal(waiting, true, "The request must wait for the held order");
+          if (action === "assign") {
+            // Simulate the fix expiring while waiting without a wall-clock sleep.
+            await tx.update(driverDutyLocationsTable)
+              .set({ observedAt: sql`clock_timestamp() - interval '3 minutes'` })
+              .where(eq(driverDutyLocationsTable.profileId, courier));
+          } else {
+            // The held order transaction must still be able to reference the courier.
+            await tx.insert(notificationsTable).values({
+              profileId: courier, eventKey: randomUUID(), title: "Dispatch contention", body: "Fixture only",
+            });
+          }
+        });
+        assert.ok(pending);
+        const response = await pending;
+        if (action === "assign") {
+          assert.equal(response.status, 409);
+          assert.match(response.data.error, /fresh.*GPS/i);
+          const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.orderId, order.id));
+          assert.equal(delivery?.driverProfileId ?? null, null);
+        } else {
+          assert.equal(response.status, 201);
+        }
+      } finally {
+        if (pending) await pending;
+        await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close dispatch contention fixture" });
+      }
+    }
+    await api("/driver/availability", courier, "PUT", { available: false });
+  });
   await t.test("pickup and reassignment cannot both change custody, and the final driver earns the delivery", async () => {
     for (const driver of [ids.driver, ids.driver2]) {
       assert.equal((await goOnline(driver)).status, 200);
@@ -2185,8 +2248,16 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     };
     assert.equal((await api(assignmentPath, ids.admin, "POST", firstAssignment)).status, 409);
     await ready(order.id);
+    const alreadyUnassigned = await api(assignmentPath, ids.admin, "POST", { ...firstAssignment, driverProfileId: null });
+    assert.deepEqual(alreadyUnassigned, {
+      status: 200, data: { orderId: order.id, status: "unassigned", driverProfileId: null, assignedAt: null },
+    });
     const assigned = await api(assignmentPath, ids.admin, "POST", firstAssignment);
     assert.equal(assigned.status, 200);
+    const sameAssignment = await api(assignmentPath, ids.admin, "POST", {
+      ...firstAssignment, expectedDriverProfileId: ids.driver, expectedAssignedAt: assigned.data.assignedAt,
+    });
+    assert.deepEqual(sameAssignment, assigned, "A no-op must preserve the dispatch concurrency values");
 
     const [reassigned, pickedUp] = await Promise.all([
       api(assignmentPath, ids.admin, "POST", {
@@ -4484,9 +4555,11 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       await t.test("financial operation claim", async (child) => {
         const order = await create();
         const id = `checkout-claim-clock:${order.id}`;
+        const [payment] = await db.update(paymentsTable).set({ provider: "stripe_test", checkoutAttempt: 1 })
+          .where(eq(paymentsTable.orderId, order.id)).returning();
         await db.insert(financialOperationsTable).values({
-          id, orderId: order.id, kind: "checkout", resourceId: order.id,
-          provider: "stripe_test", payload: {},
+          id, orderId: order.id, kind: "checkout", resourceId: payment.id,
+          provider: "stripe_test", payload: { attempt: payment.checkoutAttempt },
         });
         let lease: Date | null = null;
         try {
@@ -6018,8 +6091,15 @@ test("checkout worker holds mismatched Stripe session receipts", async () => {
       resource.create = async () => ({ ...valid, ...patch });
       await assert.rejects(() => executeStripeOperation(job), /checkout does not match/);
     }
-    resource.create = async () => valid;
+    let creates = 0;
+    resource.create = async () => { creates++; return valid; };
+    await assert.rejects(() => executeStripeOperation({ ...job, resourceId: randomUUID() }), /current payment attempt/);
+    await assert.rejects(() => executeStripeOperation({
+      ...job, payload: { ...job.payload, attempt: Number(job.payload.attempt) + 1 },
+    }), /current payment attempt/);
+    assert.equal(creates, 0);
     assert.deepEqual(await executeStripeOperation(job), { id: valid.id, status: "open", url: valid.url });
+    assert.equal(creates, 1);
     await db.update(ordersTable).set({ reservationExpiresAt: new Date(1) }).where(eq(ordersTable.id, order.id));
     let lateCreates = 0;
     resource.create = async () => { lateCreates++; return valid; };
@@ -6155,6 +6235,29 @@ test("checkout reconciliation requires one matching session in a complete provid
     await assert.rejects(() => reconcileFinancialOperation(id, actor), /checkout does not match/);
     assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
     assert.deepEqual(await readPayment(), payment);
+
+    let resume!: () => void, reading!: () => void;
+    const waiting = new Promise<void>(resolve => { reading = resolve; });
+    const resumeRead = new Promise<void>(resolve => { resume = resolve; });
+    const inFlight = reconcileFinancialOperation(id, actor, async () => {
+      reading();
+      await resumeRead;
+      return { id: session.id, status: "open", url: session.url };
+    });
+    try {
+      await Promise.race([waiting, inFlight.then(() => assert.fail("Reconciliation never waited for provider evidence"))]);
+      const [newerAttempt] = await db.update(paymentsTable).set({ checkoutAttempt: 2 })
+        .where(eq(paymentsTable.id, payment.id)).returning();
+      resume();
+      await assert.rejects(inFlight, /checkout does not match/i);
+      assert.deepEqual(await readPayment(), newerAttempt);
+      assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
+    } finally {
+      resume();
+      await inFlight.catch(() => undefined);
+      await db.update(paymentsTable).set({ checkoutAttempt: 1, checkoutSessionId: null })
+        .where(eq(paymentsTable.id, payment.id));
+    }
 
     const [bound] = await db.update(paymentsTable).set({ checkoutSessionId: session.id })
       .where(eq(paymentsTable.id, payment.id)).returning();

@@ -670,6 +670,16 @@ class CheckoutReconciliationError extends CommerceError {
   }
 }
 
+function requireCurrentCheckoutAttempt(
+  payment: typeof paymentsTable.$inferSelect | undefined,
+  job: Pick<FinancialOperation, "resourceId" | "payload">,
+): asserts payment is typeof paymentsTable.$inferSelect {
+  if (payment?.provider !== "stripe_test" ||
+      payment.id !== job.resourceId ||
+      payment.checkoutAttempt !== job.payload.attempt)
+    throw new CheckoutReconciliationError("Stripe TEST checkout does not match the current payment attempt");
+}
+
 function verifiedCheckoutReceipt(
   session: Stripe.Checkout.Session,
   expected: { orderId: string; amount: number; operationId?: string; sessionId?: string | null },
@@ -718,7 +728,8 @@ export async function executeStripeOperation(
       const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order?.restaurantId ?? '')).limit(1);
       if (!order || !restaurant) throw new CommerceError(409, 'Checkout restaurant or order is unavailable');
       await requireLaunchServiceArea(restaurant, order.addressSnapshot, (await readPricing()).allowedPostalCodes);
-      if (!payment?.checkoutSessionId && (order.status !== "placed" || order.reservationExpiresAt <= (await databaseNow()))) {
+      requireCurrentCheckoutAttempt(payment, job);
+      if (!payment.checkoutSessionId && (order.status !== "placed" || order.reservationExpiresAt <= (await databaseNow()))) {
         throw new CheckoutReconciliationError("Checkout reservation is closed. Verify any prior provider attempt before proceeding.");
       }
     }
@@ -842,7 +853,8 @@ async function applyResult(
     .where(eq(paymentsTable.orderId, job.orderId))
     .limit(1);
   if (job.kind === "checkout") {
-    if (!payment || !result.id || (payment.checkoutSessionId && payment.checkoutSessionId !== result.id))
+    requireCurrentCheckoutAttempt(payment, job);
+    if (!result.id || (payment.checkoutSessionId && payment.checkoutSessionId !== result.id))
       throw new CheckoutReconciliationError();
     await tx
       .update(paymentsTable)

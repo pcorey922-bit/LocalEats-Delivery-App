@@ -1,3 +1,28 @@
+# Dispatch and checkout recheck state before committing
+
+Administrator assignment evaluates the destination driver's heartbeat, accepted
+GPS and offer decline after acquiring the order lock. A request that waits
+behind another order update can no longer commit using an earlier eligibility
+check. The driver claim path uses the shared permission lock, which still
+serializes profile changes and lets concurrent notifications reference the
+courier. Unchanged assignments return the current driver and assignment
+timestamp, including explicit nulls for unassigned orders.
+
+The checkout worker verifies that its operation belongs to the current saved
+Stripe TEST payment attempt before calling Stripe. Worker completion and
+manual recovery check the same binding again under the order lock before
+recording a session. A receipt from a prior attempt leaves the current payment
+and held operation intact.
+
+Regression coverage includes PostgreSQL order contention and notification
+foreign keys, unchanged assignment responses, and a simulated Stripe receipt
+arriving after the payment advances to a newer attempt. Both iOS builds on
+`c1c4664344df867c087ebcabd359007d7ba042cc` passed in GitHub Actions.
+[Native build run](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/50986127544)
+
+The private TEST delivery stays deferred. No hosted settings, deployment,
+financial records or provider notifications were changed.
+
 # Checkout links and delivery access follow current authorization
 
 Checkout replay and history expose only the open Stripe TEST session bound to

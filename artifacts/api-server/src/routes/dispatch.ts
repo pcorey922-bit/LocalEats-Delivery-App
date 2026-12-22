@@ -413,6 +413,16 @@ router.post(
       .parse(req.body);
     const result = await db.transaction(async (tx) => {
       const driver = await lockAdministratorAndTarget(tx, actor.id, input.driverProfileId ?? actor.id);
+      const [order] = await tx
+        .select()
+        .from(ordersTable)
+        .where(eq(ordersTable.id, orderId))
+        .for("update");
+      if (!order || order.status !== "ready_for_pickup")
+        throw new CommerceError(
+          409,
+          "Only ready, unpicked orders can be assigned or released",
+        );
       if (input.driverProfileId) {
         const [application] = await tx
           .select()
@@ -433,8 +443,17 @@ router.post(
             throw new CommerceError(409, "The selected driver must be online");
           await requireFreshDutyFix(tx, driver.id, now);
         }
-        const [decline]=await tx.select({id:driverOfferDeclinesTable.id}).from(driverOfferDeclinesTable).where(and(eq(driverOfferDeclinesTable.driverProfileId,driver.id),eq(driverOfferDeclinesTable.orderId,orderId),gt(driverOfferDeclinesTable.expiresAt,sql`now()`))).limit(1);
-        if(decline)throw new CommerceError(409,"This driver declined the offer. Choose another driver or ask them to reconsider.");
+        const [decline] = await tx
+          .select({ id: driverOfferDeclinesTable.id })
+          .from(driverOfferDeclinesTable)
+          .where(and(
+            eq(driverOfferDeclinesTable.driverProfileId, driver.id),
+            eq(driverOfferDeclinesTable.orderId, orderId),
+            gt(driverOfferDeclinesTable.expiresAt, now),
+          ))
+          .limit(1);
+        if (decline)
+          throw new CommerceError(409, "This driver declined the offer. Choose another driver or ask them to reconsider.");
         const [busy] = await tx
           .select()
           .from(deliveriesTable)
@@ -451,16 +470,6 @@ router.post(
             "The selected driver already has an active delivery",
           );
       }
-      const [order] = await tx
-        .select()
-        .from(ordersTable)
-        .where(eq(ordersTable.id, orderId))
-        .for("update");
-      if (!order || order.status !== "ready_for_pickup")
-        throw new CommerceError(
-          409,
-          "Only ready, unpicked orders can be assigned or released",
-        );
       const [payment] = await tx
         .select()
         .from(paymentsTable)
@@ -488,7 +497,12 @@ router.post(
       if (previous && !["unassigned", "assigned"].includes(previous.status))
         throw new CommerceError(409, "This delivery cannot be reassigned");
       if ((previous?.driverProfileId ?? null) === input.driverProfileId)
-        return { orderId, status: previous?.status ?? "unassigned" };
+        return {
+          orderId,
+          status: previous?.status ?? "unassigned",
+          driverProfileId: previous?.driverProfileId ?? null,
+          assignedAt: previous?.assignedAt ?? null,
+        };
       const status = input.driverProfileId ? "assigned" : "unassigned";
       const assignedAt = input.driverProfileId
         ? new Date(

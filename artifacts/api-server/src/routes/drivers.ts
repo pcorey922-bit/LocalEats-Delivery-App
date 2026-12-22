@@ -250,23 +250,7 @@ router.post(
       return;
     }
     const claimed = await db.transaction(async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(profilesTable)
-        .where(eq(profilesTable.id, profile.id))
-        .for("update")
-        .limit(1);
-      if (!hasDriverAccess(current))
-        throw new CommerceError(403, "Driver approval is required");
-      const [application] = await tx
-        .select()
-        .from(driverApplicationsTable)
-        .where(eq(driverApplicationsTable.profileId, profile.id));
-      if (!hasDriverAccess(current, application))
-        throw new CommerceError(
-          403,
-          "An approved, unexpired driver application is required",
-        );
+      await requireLockedDriverAccess(tx, profile.id);
       const [presence] = await tx
         .select()
         .from(driverPresenceTable)
@@ -319,8 +303,17 @@ router.post(
         )
         .limit(1);
       if (!order) return false;
-      const [decline]=await tx.select({id:driverOfferDeclinesTable.id}).from(driverOfferDeclinesTable).where(and(eq(driverOfferDeclinesTable.driverProfileId,profile.id),eq(driverOfferDeclinesTable.orderId,orderId),gt(driverOfferDeclinesTable.expiresAt,sql`now()`))).limit(1);
-      if(decline)throw new CommerceError(409,"Reconsider your declined offer before claiming this delivery");
+      const [decline] = await tx
+        .select({ id: driverOfferDeclinesTable.id })
+        .from(driverOfferDeclinesTable)
+        .where(and(
+          eq(driverOfferDeclinesTable.driverProfileId, profile.id),
+          eq(driverOfferDeclinesTable.orderId, orderId),
+          gt(driverOfferDeclinesTable.expiresAt, now),
+        ))
+        .limit(1);
+      if (decline)
+        throw new CommerceError(409, "Reconsider your declined offer before claiming this delivery");
       await tx
         .insert(deliveriesTable)
         .values({ orderId, status: "unassigned" })
