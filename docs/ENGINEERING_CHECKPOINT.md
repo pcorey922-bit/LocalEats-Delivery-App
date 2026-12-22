@@ -20,10 +20,16 @@ background GPS and reconnect.
   tonight. At 00:43 Eastern Tuesday the restaurant was outside its saved
   hours. Keep the current settings and schedule the delivery within Tuesday's
   opening hours with time to close the window.
-- **Pending preflight.** Confirm provider push sending is disabled in
-  authenticated Operations, then confirm role access, stock and the available
-  test fixture and driver. The unsigned denial checks do not prove authorized
-  non-owner access or unauthorized-write rejection.
+- **Owner-verified Operations baseline.** Provider push sending, TEST payouts
+  and processed checkout payload retention displayed Disabled. Both driver
+  accounts were offline, with no active assignments or location sharing. No
+  controls changed. Android provider delivery remains unverified, and iOS
+  sandbox push still requires configuration.
+- **Pending preflight.** Confirm access for the invited customer and the
+  remaining test roles, stock and the test fixture. The owner verified the
+  drivers are offline. Eligibility for this run will be checked when the
+  chosen driver goes online with fresh GPS. The unsigned denial checks do not
+  prove authorized non-owner access or unauthorized-write rejection.
 - **Untested for this delivery.** Customer quote and checkout, Stripe TEST
   collection and matching signed webhook, restaurant confirmation and ready,
   assignment, external navigation, pickup, customer handoff, completion and
