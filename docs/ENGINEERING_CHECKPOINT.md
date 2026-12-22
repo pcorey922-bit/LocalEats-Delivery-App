@@ -13,12 +13,17 @@ background GPS and reconnect.
   Public and private ordering, live charges, TEST payouts, webhook retention
   and municipal enforcement were off. Both Validate runs and the native CI
   run completed successfully on this exact SHA.
-- **Pending preflight.** The operator's saved Eastern hours, accepting status,
-  current capacity and stock require the protected Test Kitchen workspace.
-  Confirm the current provider push sending status in authenticated Operations,
-  then confirm role access and the available test fixture and driver. The
-  unsigned denial checks do not prove authorized non-owner access or
-  unauthorized-write rejection.
+- **Owner-verified restaurant settings.** Tuesday's saved Test Kitchen hours
+  are 09:00–23:00 Eastern, acceptance during opening hours is on, and there
+  are zero open orders against a maximum of one. Monday's opening time was
+  still 00:00 from the prior test. The owner reported no setting changes
+  tonight. At 00:43 Eastern Tuesday the restaurant was outside its saved
+  hours. Keep the current settings and schedule the delivery within Tuesday's
+  opening hours with time to close the window.
+- **Pending preflight.** Confirm provider push sending is disabled in
+  authenticated Operations, then confirm role access, stock and the available
+  test fixture and driver. The unsigned denial checks do not prove authorized
+  non-owner access or unauthorized-write rejection.
 - **Untested for this delivery.** Customer quote and checkout, Stripe TEST
   collection and matching signed webhook, restaurant confirmation and ready,
   assignment, external navigation, pickup, customer handoff, completion and
