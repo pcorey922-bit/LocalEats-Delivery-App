@@ -8,6 +8,7 @@ import {
   driverOfferDeclinesTable,
 } from "@workspace/db";
 import { and, desc, eq, inArray, lt, gt, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import {
@@ -314,69 +315,78 @@ router.get("/orders/:orderId/tracking", requireCustomerAuth, async (req, res) =>
   const profile = await getActiveProfile(req, res);
   if (!profile) return;
   const orderId = uuid.parse(req.params.orderId);
-  const [order] = await db
-    .select()
+  const courier = alias(profilesTable, "tracking_courier");
+  const [snapshot] = await db
+    .select({
+      customerId: ordersTable.customerProfileId,
+      restaurantOwnerId: restaurantsTable.ownerProfileId,
+      status: ordersTable.status,
+      viewer: {
+        role: profilesTable.role,
+        clerkUserId: profilesTable.clerkUserId,
+        isActive: profilesTable.isActive,
+        driverApproved: profilesTable.driverApproved,
+      },
+      application: {
+        status: driverApplicationsTable.status,
+        licenseExpiresOn: driverApplicationsTable.licenseExpiresOn,
+      },
+      delivery: {
+        driverProfileId: deliveriesTable.driverProfileId,
+        status: deliveriesTable.status,
+        arrivedAt: deliveriesTable.arrivedAt,
+        pickedUpAt: deliveriesTable.pickedUpAt,
+        deliveredAt: deliveriesTable.deliveredAt,
+      },
+      assignedDriver: { displayName: courier.displayName },
+      location: {
+        latitude: deliveryLocationsTable.latitude,
+        longitude: deliveryLocationsTable.longitude,
+        accuracyMeters: deliveryLocationsTable.accuracyMeters,
+        observedAt: deliveryLocationsTable.observedAt,
+      },
+    })
     .from(ordersTable)
+    .innerJoin(profilesTable, eq(profilesTable.id, profile.id))
+    .leftJoin(driverApplicationsTable, eq(driverApplicationsTable.profileId, profilesTable.id))
+    .leftJoin(restaurantsTable, eq(restaurantsTable.id, ordersTable.restaurantId))
+    .leftJoin(deliveriesTable, eq(deliveriesTable.orderId, ordersTable.id))
+    .leftJoin(courier, eq(courier.id, deliveriesTable.driverProfileId))
+    .leftJoin(deliveryLocationsTable, and(
+      eq(deliveryLocationsTable.deliveryId, deliveriesTable.id),
+      eq(deliveryLocationsTable.driverProfileId, deliveriesTable.driverProfileId),
+    ))
     .where(eq(ordersTable.id, orderId))
     .limit(1);
-  if (!order) throw new CommerceError(404, "Order not found");
-  const [delivery] = await db
-    .select()
-    .from(deliveriesTable)
-    .where(eq(deliveriesTable.orderId, orderId))
-    .limit(1);
-  const [restaurant] = await db
-    .select()
-    .from(restaurantsTable)
-    .where(eq(restaurantsTable.id, order.restaurantId))
-    .limit(1);
-  if (
-    profile.role !== "admin" &&
-    order.customerProfileId !== profile.id &&
-    restaurant?.ownerProfileId !== profile.id &&
-    delivery?.driverProfileId !== profile.id
-  )
+  if (!snapshot) throw new CommerceError(404, "Order not found");
+  const { viewer, application, delivery, assignedDriver, location, status } = snapshot;
+  if (!viewer.isActive || (
+    viewer.role !== "admin" &&
+    snapshot.customerId !== profile.id &&
+    snapshot.restaurantOwnerId !== profile.id &&
+    !(delivery?.driverProfileId === profile.id && hasDriverAccess(viewer, application))
+  ))
     throw new CommerceError(403, "You cannot view this delivery");
-  const [location] = delivery
-    ? await db
-        .select()
-        .from(deliveryLocationsTable)
-        .where(eq(deliveryLocationsTable.deliveryId, delivery.id))
-        .limit(1)
-    : [];
-  const active =
-    order.status === "ready_for_pickup" || order.status === "out_for_delivery";
-  const [assignedDriver] = delivery?.driverProfileId
-    ? await db.select({displayName:profilesTable.displayName}).from(profilesTable).where(eq(profilesTable.id,delivery.driverProfileId)).limit(1)
-    : [];
-  const associated = Boolean(location && delivery?.driverProfileId===location.driverProfileId);
+
+  const active = status === "ready_for_pickup" || status === "out_for_delivery";
   const now = await databaseNow();
-  const fresh = Boolean(
-    associated && location && now.getTime() - location.observedAt.getTime() <= 120000 && now.getTime() - location.observedAt.getTime() >= -30000,
-  );
-  res.setHeader("Cache-Control","no-store");
+  const age = location ? now.getTime() - location.observedAt.getTime() : null;
+  const fresh = age !== null && age <= 120000 && age >= -30000;
+  res.setHeader("Cache-Control", "no-store");
   res.json({
     orderId,
-    status: order.status,
+    status,
     driverAssigned: Boolean(delivery?.driverProfileId),
-    assignedDriver: assignedDriver ?? null,
+    assignedDriver,
     deliveryStatus: delivery?.status ?? "unassigned",
     arrivedAt: delivery?.arrivedAt ?? null,
     arrivalVerification: delivery?.arrivedAt ? "driver_reported" : null,
     pickedUpAt: delivery?.pickedUpAt ?? null,
     deliveredAt: delivery?.deliveredAt ?? null,
-    location:
-      active && delivery?.driverProfileId === location?.driverProfileId && fresh
-        ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracyMeters: location.accuracyMeters,
-            observedAt: location.observedAt,
-          }
-        : null,
+    location: active && fresh ? location : null,
     locationStatus: !active
       ? "not_active"
-      : !associated
+      : !location
         ? "not_shared"
         : fresh
           ? "current"

@@ -65,7 +65,7 @@ import {
   queueSettlementRecovery,
 } from "./finance-queue";
 import { checkoutOrigin } from "./commerce-policy";
-import { stripeTest, requireTestWebhook } from "./payment-provider";
+import { boundCheckoutUrl, stripeTest, requireTestWebhook } from "./payment-provider";
 import { ensureAccepting } from "./restaurant-availability";
 export type FinancialOperation = typeof operations.$inferSelect;
 export type OperationResult = {
@@ -162,10 +162,7 @@ export async function requestProviderCheckout(orderId: string, actor: Profile) {
       testMode: true,
       operationId: existing.id,
       status: existing.state,
-      url:
-        payment.status === "pending" && existing.state === "succeeded"
-          ? (existing.result?.url ?? null)
-          : null,
+      url: boundCheckoutUrl(existing, payment),
     };
   });
 }

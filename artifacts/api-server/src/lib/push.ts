@@ -20,6 +20,7 @@ import {
   db,
   notificationsTable,
   notificationDevicesTable,
+  profilesTable,
   pushDeliveriesTable as deliveries,
 } from "@workspace/db";
 import { logger } from "./logger";
@@ -301,18 +302,21 @@ export async function processPushDelivery(
   let attemptedToken:string|null=null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // Recheck device ownership after claim, before external I/O. Payloads carry
-    // no order/customer data even if ownership changes while I/O is in flight.
+    // Recheck that the enrollment still belongs to an active recipient
+    // before calling the provider. Payloads carry no order/customer data.
     const [current] = await db
-      .select()
+      .select({
+        platform: notificationDevicesTable.platform,
+        token: notificationDevicesTable.token,
+        appId: notificationDevicesTable.appId,
+      })
       .from(notificationDevicesTable)
+      .innerJoin(profilesTable, eq(profilesTable.id, notificationDevicesTable.profileId))
       .where(
         and(
           eq(notificationDevicesTable.id, claimed.delivery.deviceId),
-          eq(
-            notificationDevicesTable.profileId,
-            claimed.notification.profileId,
-          ),
+          eq(notificationDevicesTable.profileId, claimed.notification.profileId),
+          eq(profilesTable.isActive, true),
         ),
       )
       .limit(1);

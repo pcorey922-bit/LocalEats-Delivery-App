@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { db, guestSessionsTable } from "@workspace/db";
+import { db, guestSessionsTable, type financialOperationsTable, type paymentsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { CommerceError, checkoutOrigin, paymentMode, requireTestPayoutsEnabled } from "./commerce-policy";
 
@@ -33,6 +33,24 @@ export function requireFreshOperation(createdAt: Date) {
       "Operation requires provider reconciliation before retry",
     );
 }
+export function boundCheckoutUrl(
+  operation: Pick<typeof financialOperationsTable.$inferSelect, "state" | "result" | "resourceId" | "provider">,
+  payment: Pick<typeof paymentsTable.$inferSelect, "id" | "status" | "provider" | "checkoutSessionId"> | null,
+) {
+  const { result } = operation;
+  return (
+    operation.state === "succeeded" &&
+    operation.provider === "stripe_test" &&
+    payment?.provider === "stripe_test" &&
+    payment.status === "pending" &&
+    payment.id === operation.resourceId &&
+    payment.checkoutSessionId &&
+    result?.id === payment.checkoutSessionId &&
+    result.status === "open" &&
+    typeof result.url === "string"
+  ) ? result.url : null;
+}
+
 export async function createTestCheckout(
   order: { id: string; totalCents: number },
   attempt: number,

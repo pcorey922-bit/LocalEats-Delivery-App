@@ -1,3 +1,27 @@
+# Checkout links and delivery access follow current authorization
+
+Checkout replay and history expose only the open Stripe TEST session bound to
+the current pending payment and order. Checkout history reads the reservation,
+order, payment and checkout result together. Unbound and mismatched results
+retain their operation status for investigation without publishing a link.
+
+Tracking reads the current custody, recipient authorization and coordinates
+together. An assigned courier needs effective driver access to read tracking.
+Explicit approval revocation clears both duty and delivery coordinates while
+preserving the assignment for dispatcher review. Handoff code creation
+rechecks active customer access under the transaction lock before it can change
+the saved proof. A suspended account's queued push is closed before provider
+I/O while retaining its durable inbox item and device enrollment.
+
+Disposable regression fixtures cover unbound and mismatched checkout sessions
+and payment records, approval revocation during delivery custody, suspension
+before handoff code reissue, and a queued push for an inactive recipient.
+The supervised private TEST delivery stays deferred until an agreed window
+during restaurant hours. Prior hosted and physical evidence remains scoped to
+the revisions tested. Hosted unauthorized-write rejection, assignment
+navigation on a physical device, and actual provider push receipt remain open.
+No deployment, hosted writes or provider sends are part of this change.
+
 # December 22 — Supervised private TEST delivery preflight
 
 The owner authorized one supervised private TEST checkout, delivery and

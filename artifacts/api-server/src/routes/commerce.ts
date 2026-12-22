@@ -6,7 +6,6 @@ import { requireCustomerAuth } from "../lib/guest-access";
 import { hasDriverAccess, isOwnerDriver } from "../lib/owner-access";
 import { restaurantCapacity } from "../lib/restaurant-availability";
 import { expireReservation } from "../lib/reservation-expiry";
-import { databaseNow } from "../lib/database-clock";
 import { driverDutyLocationsTable } from "@workspace/db";
 import {
   orderingEnabled,
@@ -14,12 +13,13 @@ import {
   requireOrderingEnabled,
 } from "../lib/commerce-policy";
 import { driverApplicationsTable, driverPresenceTable } from "@workspace/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   db,
   ordersTable,
+  deliveryLocationsTable,
   paymentsTable,
   payoutsTable,
   profilesTable,
@@ -53,6 +53,7 @@ import {
   pricingSchema,
 } from "../lib/commerce-policy";
 import {
+  boundCheckoutUrl,
   createTestCheckout,
   requireFreshOperation,
   requirePaymentProvider,
@@ -598,39 +599,66 @@ router.get(
   "/orders/:orderId/financial-operations",
   requireCustomerAuth,
   async (req, res) => {
-    const owned = await ownedOrder(req, res);
-    if (!owned) return;
-    const rows = await db
+    const profile = await getActiveProfile(req, res);
+    if (!profile) return;
+    const orderId = uuid.parse(req.params.orderId);
+    const [snapshot] = await db
       .select({
-        id: financialOperationsTable.id,
-        kind: financialOperationsTable.kind,
-        state: financialOperationsTable.state,
-        result: financialOperationsTable.result,
-        createdAt: financialOperationsTable.createdAt,
+        customerId: ordersTable.customerProfileId,
+        orderStatus: ordersTable.status,
+        reservationOpen: sql<boolean>`${ordersTable.reservationExpiresAt} > clock_timestamp()`,
+        viewerRole: profilesTable.role,
+        viewerActive: profilesTable.isActive,
+        operation: {
+          id: financialOperationsTable.id,
+          kind: financialOperationsTable.kind,
+          state: financialOperationsTable.state,
+          provider: financialOperationsTable.provider,
+          resourceId: financialOperationsTable.resourceId,
+          result: financialOperationsTable.result,
+          createdAt: financialOperationsTable.createdAt,
+        },
+        payment: {
+          id: paymentsTable.id,
+          status: paymentsTable.status,
+          provider: paymentsTable.provider,
+          checkoutSessionId: paymentsTable.checkoutSessionId,
+        },
       })
-      .from(financialOperationsTable)
-      .where(and(
-        eq(financialOperationsTable.orderId, owned.order.id),
+      .from(ordersTable)
+      .innerJoin(profilesTable, eq(profilesTable.id, profile.id))
+      .leftJoin(paymentsTable, eq(paymentsTable.orderId, ordersTable.id))
+      .leftJoin(financialOperationsTable, and(
+        eq(financialOperationsTable.orderId, ordersTable.id),
         eq(financialOperationsTable.kind, "checkout"),
       ))
+      .where(eq(ordersTable.id, orderId))
       .orderBy(desc(financialOperationsTable.createdAt))
       .limit(1);
-    const reservationOpen = orderingEnabled() && owned.order.status === "placed" &&
-      owned.order.reservationExpiresAt > (await databaseNow());
-    const [payable] = reservationOpen
-      ? await db.select({ id: paymentsTable.id }).from(paymentsTable)
-          .where(and(eq(paymentsTable.orderId, owned.order.id), eq(paymentsTable.status, "pending")))
-          .limit(1)
-      : [];
-    res.json(rows.map(({ result, ...row }) => ({
-      ...row,
+    if (!snapshot) throw new CommerceError(404, "Order not found");
+    if (!snapshot.viewerActive ||
+        (snapshot.customerId !== profile.id && snapshot.viewerRole !== "admin"))
+      throw new CommerceError(403, "You cannot access this payment");
+
+    const { operation, payment } = snapshot;
+    if (!operation) {
+      res.json([]);
+      return;
+    }
+    const { id, kind, state, result, createdAt } = operation;
+    const payable = orderingEnabled() && snapshot.orderStatus === "placed" && snapshot.reservationOpen;
+    res.json([{
+      id,
+      kind,
+      state,
+      createdAt,
       result: result ? {
         status: result.status,
         amount: result.amount,
         currency: result.currency,
-        url: payable ? result.url : null,
+        url: payable ? boundCheckoutUrl(operation, payment) : null,
       } : null,
-    })));
+    }]);
   },
 );
 router.post(
@@ -899,6 +927,9 @@ router.patch(
         await tx
           .delete(driverDutyLocationsTable)
           .where(eq(driverDutyLocationsTable.profileId, id));
+        await tx
+          .delete(deliveryLocationsTable)
+          .where(eq(deliveryLocationsTable.driverProfileId, id));
       }
       await audit(tx, profile.id, "driver.approval", id, { approved });
       return driverApprovalSummary(updated, application ?? null);

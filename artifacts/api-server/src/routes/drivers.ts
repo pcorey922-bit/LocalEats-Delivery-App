@@ -13,6 +13,7 @@ import { databaseNow } from "../lib/database-clock";
 import { requireFreshDutyFix } from "../lib/duty-location";
 import { presenceIsFresh } from "../lib/driver-presence";
 import { requireLockedDriverAccess } from "../lib/driver-access";
+import { requireLockedActiveProfile } from "../lib/transaction-access";
 import { and, eq, isNull, isNotNull, desc, inArray, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { Router, type IRouter } from "express";
@@ -51,6 +52,9 @@ router.post("/orders/:orderId/delivery-code", requireCustomerAuth, async (req, r
   const code = String(randomInt(0, 1000000)).padStart(6, "0");
   const salt = randomUUID();
   const expiresAt = await db.transaction(async (tx) => {
+    const customer = await requireLockedActiveProfile(tx, profile.id);
+    if (customer.role !== "customer")
+      throw new CommerceError(403, "Customer access is required");
     const [order] = await tx
       .select()
       .from(ordersTable)

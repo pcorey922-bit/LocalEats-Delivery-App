@@ -805,12 +805,16 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await guest("/guest/session/next",token,"POST",nextInput)).status,409);
     assert.equal((await guest(`/orders/${order.id}/checkout`,token,"POST")).status,200);
     const checkoutUrl = "https://checkout.stripe.test/fixture";
+    const [sandboxPayment] = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, order.id));
     await db.insert(financialOperationsTable).values({
       id: `guest-checkout-fixture:${order.id}`, orderId: order.id, kind: "checkout",
-      resourceId: order.id, provider: "stripe_test", payload: {}, state: "succeeded",
+      resourceId: sandboxPayment.id, provider: "stripe_test", payload: {}, state: "succeeded",
       result: { id: "cs_guest_fixture", paymentId: "pi_guest_fixture", status: "open", url: checkoutUrl },
     });
     const operationsPath = `/orders/${order.id}/financial-operations`;
+    assert.equal((await guest(operationsPath, token)).data[0].result.url, null);
+    await db.update(paymentsTable).set({ provider: "stripe_test", checkoutSessionId: "cs_guest_fixture" })
+      .where(eq(paymentsTable.id, sandboxPayment.id));
     const openCheckout = await guest(operationsPath, token);
     assert.deepEqual(openCheckout.data[0].result, { status: "open", url: checkoutUrl });
     process.env.ROCOEATS_ORDERING_ENABLED="false";
@@ -826,7 +830,9 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.update(ordersTable).set({ reservationExpiresAt: reservation.expiresAt }).where(eq(ordersTable.id, order.id));
     await db.update(paymentsTable).set({ status: "failed" }).where(eq(paymentsTable.orderId, order.id));
     assert.deepEqual((await guest(operationsPath, token)).data[0].result, { status: "open", url: null });
-    await db.update(paymentsTable).set({ status: "pending" }).where(eq(paymentsTable.orderId, order.id));
+    await db.update(paymentsTable).set({
+      status: "pending", provider: sandboxPayment.provider, checkoutSessionId: sandboxPayment.checkoutSessionId,
+    }).where(eq(paymentsTable.id, sandboxPayment.id));
     assert.equal((await guest(`/admin/orders/${order.id}/payment-verification`, token)).status, 401);
     // Provider and identity adapters are simulated here. Production guests cannot invoke the simulator.
     await db.transaction(tx=>recordPayment(tx,order.id,`sandbox_guest_${order.id}`,order.totalCents,"usd"));
@@ -1982,6 +1988,33 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     assert.equal((await api(codePath,ids.other,'POST')).status,404);
     assert.equal((await api(`/orders/${order.id}/delivery-proof`,ids.other)).status,404);
     const first=await api(codePath,ids.customer,'POST');assert.equal(first.status,200);
+    const getDelivery = async () => (await db.select().from(deliveriesTable)
+      .where(eq(deliveriesTable.orderId, order.id)))[0];
+    const originalProof = await getDelivery();
+    const originalTransaction = db.transaction;
+    let release!: () => void, entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const resume = new Promise<void>(resolve => { release = resolve; });
+    db.transaction = async (...args) => {
+      entered();
+      await resume;
+      return originalTransaction.call(db, ...args);
+    };
+    const reissue = api(codePath, ids.customer, "POST");
+    try {
+      await started;
+      await db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, ids.customer));
+      release();
+      const refused = await reissue;
+      assert.equal(refused.status, 403);
+      assert.equal(refused.data.code, undefined);
+      assert.deepEqual(await getDelivery(), originalProof, "Suspension must leave the prior proof untouched");
+    } finally {
+      db.transaction = originalTransaction;
+      release();
+      await reissue;
+      await db.update(profilesTable).set({ isActive: true }).where(eq(profilesTable.id, ids.customer));
+    }
     const wrong=first.data.code==='000000'?'000001':'000000';
     for(let i=0;i<5;i++)assert.equal((await api(deliverPath,ids.driver,'POST',{code:wrong})).status,400);
     assert.equal((await api(deliverPath,ids.driver,'POST',{code:first.data.code})).status,400);
@@ -3822,6 +3855,37 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     await db.delete(notificationDevicesTable).where(eq(notificationDevicesTable.id,device.id));
     }
   });
+  await t.test("pending push is suppressed for inactive accounts while keeping the inbox and enrollment", async () => {
+    const account = randomUUID();
+    await db.insert(profilesTable).values({
+      id: account, clerkUserId: account, role: "customer", displayName: "Suspended push fixture",
+    });
+    const [device] = await db.insert(notificationDevicesTable).values({
+      profileId: account, platform: "android", token: "suspended_account_push_fixture",
+    }).returning();
+    const [notice] = await db.insert(notificationsTable).values({
+      profileId: account, eventKey: randomUUID(), title: "Existing inbox item", body: "Local fixture",
+    }).returning();
+    const [delivery] = await db.insert(pushDeliveriesTable).values({
+      notificationId: notice.id, deviceId: device.id, nextAttemptAt: new Date(0),
+    }).returning();
+    await db.update(profilesTable).set({ isActive: false }).where(eq(profilesTable.id, account));
+
+    let sends = 0;
+    assert.equal(await processPushDelivery(async () => { sends++; }, {
+      android: true, ios: false, deliveryEnabled: true, testMode: true,
+    }), true);
+    assert.equal(sends, 0);
+    const [outcome] = await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, delivery.id));
+    assert.equal(outcome.state, "unregistered");
+    assert.equal(outcome.acceptedAt, null);
+    const [saved] = await db.select().from(notificationsTable).where(eq(notificationsTable.id, notice.id));
+    assert.equal(saved.title, notice.title);
+    assert.equal(saved.readAt, null);
+    const [enrollment] = await db.select().from(notificationDevicesTable).where(eq(notificationDevicesTable.id, device.id));
+    assert.equal(enrollment.profileId, account);
+    await db.delete(notificationDevicesTable).where(eq(notificationDevicesTable.id, device.id));
+  });
   await t.test('push credentials do not authorize sends; disabled delivery preserves attempts and late acknowledged outcomes', async()=>{
     const previousKey=process.env.FIREBASE_SERVICE_ACCOUNT_JSON,previousGate=process.env.ROCOEATS_PUSH_DELIVERY_ENABLED;
     const [device]=await db.insert(notificationDevicesTable).values({profileId:ids.customer,platform:'android',appId:'com.rocoeats.app.staging',token:'synthetic_push_gate_fixture'}).returning();
@@ -5531,7 +5595,24 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal(tracking.data.locationStatus,'current');assert.equal(tracking.data.location.latitude,35.88);
       assert.equal(JSON.stringify(tracking.data).includes('clerkUserId'),false);
     }
-    assert.equal((await api(`/orders/${order.id}/tracking`,ids.other)).status,403);
+    const trackingPath = `/orders/${order.id}/tracking`;
+    assert.equal((await api(trackingPath, ids.other)).status, 403);
+    const revoked = await api(`/admin/drivers/${drivers[0]}/approval`, ids.admin, "PATCH", { approved: false });
+    assert.equal(revoked.status, 200);
+    const denied = await api(trackingPath, drivers[0]);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.data.location, undefined);
+    const customerAfterRevocation = await api(trackingPath, ids.customer);
+    assert.equal(customerAfterRevocation.data.driverAssigned, true);
+    assert.equal(customerAfterRevocation.data.location, null);
+    assert.equal(customerAfterRevocation.data.locationStatus, "not_shared");
+
+    await db.update(profilesTable).set({ driverApproved: true }).where(eq(profilesTable.id, drivers[0]));
+    assert.equal((await goOnline(drivers[0])).status, 200);
+    const locationAfterReconnect = await api(`/driver/orders/${order.id}/location`, drivers[0], "POST", {
+      latitude: 35.88, longitude: -84.51, accuracyMeters: 8, observedAt: new Date(),
+    });
+    assert.equal(locationAfterReconnect.data.accepted, true);
     const [trackedDelivery]=await db.select().from(deliveriesTable).where(eq(deliveriesTable.orderId,order.id));
     await db.update(deliveryLocationsTable).set({observedAt:new Date(Date.now()-130000)}).where(eq(deliveryLocationsTable.deliveryId,trackedDelivery.id));
     const stale=await api(`/orders/${order.id}/tracking`,ids.restaurant);assert.equal(stale.data.locationStatus,'stale');assert.equal(stale.data.location,null);
@@ -5952,7 +6033,26 @@ test("checkout worker holds mismatched Stripe session receipts", async () => {
     await db.update(financialOperationsTable).set({ state: "succeeded", result: { id: valid.id, status: "open", url: valid.url } })
       .where(eq(financialOperationsTable.id, id));
     await db.update(ordersTable).set({ reservationExpiresAt: new Date(Date.now() + 60000) }).where(eq(ordersTable.id, order.id));
-    assert.equal((await api(path, ids.customer, "POST")).data.url, valid.url);
+    const operationsPath = `/orders/${order.id}/financial-operations`;
+    async function checkPublishedLink(expected: string | null) {
+      const replay = await api(path, ids.customer, "POST");
+      assert.equal(replay.status, 202);
+      assert.equal(replay.data.operationId, id);
+      const history = await api(operationsPath, ids.customer);
+      assert.equal(history.status, 200);
+      assert.equal(history.data[0].result.url, expected);
+      assert.equal(replay.data.url, expected);
+    }
+    await checkPublishedLink(valid.url);
+    for (const checkoutSessionId of [null, "cs_different_bound_fixture"]) {
+      await db.update(paymentsTable).set({ checkoutSessionId }).where(eq(paymentsTable.id, payment.id));
+      await checkPublishedLink(null);
+    }
+    await db.update(paymentsTable).set({ checkoutSessionId: valid.id }).where(eq(paymentsTable.id, payment.id));
+    await db.update(financialOperationsTable).set({ resourceId: randomUUID() }).where(eq(financialOperationsTable.id, id));
+    await checkPublishedLink(null);
+    await db.update(financialOperationsTable).set({ resourceId: payment.id }).where(eq(financialOperationsTable.id, id));
+    await checkPublishedLink(valid.url);
     await db.update(paymentsTable).set({ status: "failed" }).where(eq(paymentsTable.id, payment.id));
     const failedRetry = await api(path, ids.customer, "POST");
     assert.equal(failedRetry.status, 202);
