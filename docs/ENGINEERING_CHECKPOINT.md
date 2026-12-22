@@ -1,3 +1,32 @@
+# Recovered delivery custody and refund evidence stay consistent
+
+Driver delivery history puts current custody first before applying the history
+limit. An older reassigned order remains visible after reconnect or going
+offline, and the assigned driver can complete handoff without exposing
+historical delivery addresses. The regression fills the history limit, resumes
+a picked-up order and confirms that two completion responses yield one
+settlement allocation and a valid customer receipt.
+
+Stripe TEST refund execution and manual recovery now verify the provider
+payment, amount, currency, operation identity and any saved receipt ID before
+accepting evidence. A receipt for another payment leaves the operation held
+and the payment and ledger intact. Retrieving an already bound refund never
+creates a second provider refund.
+
+Refund journals classify restaurant and driver earnings using both the
+recipient and the payout kind. For a shared recipient, refund and reversal
+reduce each account independently. The regression verifies both possible
+transfer orders, all ending account balances and one immutable refund journal.
+
+Both Validate runs and both Android builds passed on
+`4802d3cb016f4044a9ab770a351311c1ea8544b6`. GitHub cancelled both iOS jobs
+before any steps ran. Its check annotations say neither job acquired a hosted
+runner and cite macOS arm64 capacity. The PR push queues a new compile run
+under the existing workflow.
+[Native build run](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/50989839282)
+Hosted staging, physical-device acceptance and the deferred supervised TEST
+delivery were untouched. Resume from the exact PR head and its CI results.
+
 # Dispatch and checkout recheck state before committing
 
 Administrator assignment evaluates the destination driver's heartbeat, accepted

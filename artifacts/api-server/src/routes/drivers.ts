@@ -197,6 +197,10 @@ router.get(
         "Driver approval is required before accessing deliveries",
       );
     res.setHeader("Cache-Control", "no-store");
+    const hasActiveCustody = sql<boolean>`
+      (${deliveriesTable.status} = 'assigned' and ${ordersTable.status} = 'ready_for_pickup')
+      or (${deliveriesTable.status} = 'picked_up' and ${ordersTable.status} = 'out_for_delivery')
+    `;
     const deliveries = await db
       .select({
         orderId: ordersTable.id,
@@ -209,9 +213,7 @@ router.get(
         pickupRegion: restaurantsTable.region,
         pickupPostalCode: restaurantsTable.postalCode,
         deliveryAddress: sql<(typeof ordersTable.$inferSelect)["addressSnapshot"] | null>`
-          case when (${deliveriesTable.status} = 'assigned' and ${ordersTable.status} = 'ready_for_pickup')
-                 or (${deliveriesTable.status} = 'picked_up' and ${ordersTable.status} = 'out_for_delivery')
-            then ${ordersTable.addressSnapshot}
+          case when (${hasActiveCustody}) then ${ordersTable.addressSnapshot}
             else null
           end`,
       })
@@ -222,7 +224,7 @@ router.get(
         eq(restaurantsTable.id, ordersTable.restaurantId),
       )
       .where(eq(deliveriesTable.driverProfileId, profile.id))
-      .orderBy(desc(deliveriesTable.createdAt))
+      .orderBy(desc(sql`(${hasActiveCustody})`), desc(deliveriesTable.createdAt), desc(deliveriesTable.id))
       .limit(100);
     res.json(deliveries);
   },

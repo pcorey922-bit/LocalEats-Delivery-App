@@ -66,7 +66,7 @@ import { fanOutPushNotifications, processPushDelivery, pushConfiguration } from 
 import { processWebhookInbox } from "../src/lib/webhook-worker";
 import { processPayoutProvisioning } from "../src/lib/payout-onboarding";
 import { executeStripeOperation, processFinancialOperation, reconcileFinancialOperation } from "../src/lib/financial-operations";
-import { postJournal, journalRefund, journalTransfer } from "../src/lib/ledger";
+import { postJournal, journalAllocation, journalRefund, journalReversal, journalTransfer } from "../src/lib/ledger";
 import { enqueueFinancialOperation } from "../src/lib/finance-queue";
 import { requireLockedDriverAccess } from "../src/lib/driver-access";
 import { databaseNow } from "../src/lib/database-clock";
@@ -6474,6 +6474,165 @@ test("refunded checkout events still require the recorded payment identity", asy
   } finally {
     if (paymentProvider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = paymentProvider;
     if (stripeKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = stripeKey;
+  }
+});
+
+test("reassigned custody remains visible after reconnect with a full delivery history", async () => {
+  const courier = randomUUID();
+  await db.insert(profilesTable).values({
+    id: courier, clerkUserId: courier, displayName: "Returning courier fixture", role: "driver", driverApproved: true,
+  });
+  const order = await create();
+  await ready(order.id);
+  const [template] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
+  const historyIds = Array.from({ length: 100 }, () => randomUUID());
+  try {
+    // A previous assignment left an older unassigned row for this ready order.
+    await db.insert(deliveriesTable).values({ orderId: order.id, createdAt: new Date(1) });
+    await db.insert(ordersTable).values(historyIds.map(id => ({
+      ...template, id, requestKey: null, requestHash: null, status: "delivered" as const,
+    })));
+    await db.insert(deliveriesTable).values(historyIds.map(orderId => ({
+      orderId, driverProfileId: courier, status: "delivered" as const,
+    })));
+    assert.equal((await goOnline(courier)).status, 200);
+    assert.equal((await api(`/driver/orders/${order.id}/claim`, courier, "POST")).status, 201);
+    assert.equal((await api(`/driver/orders/${order.id}/pickup`, courier, "POST")).status, 200);
+    await api("/driver/availability", courier, "PUT", { available: false });
+
+    const resumed = await api("/driver/deliveries", courier);
+    assert.equal(resumed.status, 200);
+    assert.equal(resumed.data.length, 100);
+    assert.equal(resumed.data[0].orderId, order.id, "Current custody must survive a bounded history read");
+    assert.equal(resumed.data[0].status, "picked_up");
+    assert.equal(resumed.data[0].deliveryAddress.street1, order.deliveryAddress.street1);
+    assert.ok(resumed.data.slice(1).every((entry: { deliveryAddress: unknown }) => entry.deliveryAddress === null));
+
+    const handoff = await api(`/orders/${order.id}/delivery-code`, ids.customer, "POST");
+    assert.equal(handoff.status, 200);
+    const attempts = await Promise.all(Array.from({ length: 2 }, () =>
+      api(`/driver/orders/${order.id}/deliver`, courier, "POST", { code: handoff.data.code }),
+    ));
+    assert.deepEqual(attempts.map(result => result.status), [200, 200]);
+    const journals = await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId, order.id));
+    assert.equal(journals.filter(journal => journal.kind === "allocation").length, 1);
+    const proof = await api(`/orders/${order.id}/delivery-proof`, ids.customer);
+    assert.equal(proof.data.method, "customer_code");
+    const tracked = await api(`/orders/${order.id}/tracking`, ids.customer);
+    assert.equal(tracked.data.location, null);
+    assert.equal(tracked.data.status, "delivered");
+  } finally {
+    await db.delete(deliveriesTable).where(inArray(deliveriesTable.orderId, historyIds));
+    await db.delete(ordersTable).where(inArray(ordersTable.id, historyIds));
+    await api(`/orders/${order.id}/cancel`, ids.admin, "POST", { reason: "Close isolated delivery-history fixture" });
+  }
+});
+
+test("refund allocation follows each transfer when both earnings share a recipient", async () => {
+  for (const settledKind of ["restaurant", "driver"] as const) {
+    const order = await create();
+    await pay(order.id);
+    const [savedOrder] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
+    const recipient = ids.restaurant;
+    const restaurantCents = 500;
+    const driverCents = 300;
+    await db.transaction(async tx => {
+      await journalAllocation(tx, savedOrder,
+        { id: recipient, amount: restaurantCents }, { id: recipient, amount: driverCents });
+      const payouts = await tx.insert(payoutsTable).values([
+        { orderId: order.id, kind: "restaurant", recipientProfileId: recipient, amountCents: restaurantCents },
+        { orderId: order.id, kind: "driver", recipientProfileId: recipient, amountCents: driverCents },
+      ]).returning();
+      const settled = payouts.find(payout => payout.kind === settledKind);
+      assert.ok(settled);
+      await journalTransfer(tx, settled);
+      await tx.update(payoutsTable).set({
+        providerTransferId: `tr_shared_recipient_${order.id}`, status: "paid",
+      }).where(eq(payoutsTable.id, settled.id));
+      await journalRefund(tx, order.id, order.totalCents);
+      const entries = await tx.select().from(ledgerLinesTable)
+        .where(eq(ledgerLinesTable.transactionId, `refund:${order.id}`));
+      const earnings = entries.filter(line => line.partyProfileId === recipient)
+        .map(({ account, amountCents }) => [account, amountCents]).sort();
+      assert.deepEqual(earnings, [
+        [settledKind === "driver" ? "driver_recovery" : "driver_payable", driverCents],
+        [settledKind === "restaurant" ? "restaurant_recovery" : "restaurant_payable", restaurantCents],
+      ]);
+      await journalReversal(tx, settled);
+      await tx.update(payoutsTable).set({
+        status: "reversed", providerReversalId: `trr_shared_recipient_${order.id}`,
+      }).where(eq(payoutsTable.id, settled.id));
+      await journalRefund(tx, order.id, order.totalCents);
+      await tx.update(paymentsTable).set({ status: "refunded" }).where(eq(paymentsTable.orderId, order.id));
+    });
+    const report = await api(`/admin/ledger?orderId=${order.id}`, ids.admin);
+    assert.equal(report.data.balanced, true);
+    assert.ok(report.data.balances.every((line: { balanceCents: string }) => line.balanceCents === "0"));
+    assert.equal(report.data.journals.filter((journal: { kind: string }) => journal.kind === "refund").length, 1);
+  }
+});
+
+test("refund recovery requires the saved provider payment, operation and receipt", async () => {
+  const order = await create();
+  await pay(order.id);
+  const paymentId = `pi_refund_binding_${order.id}`;
+  await db.update(paymentsTable).set({ provider: "stripe_test", providerPaymentId: paymentId })
+    .where(eq(paymentsTable.orderId, order.id));
+  const prior = { mode: process.env.PAYMENT_PROVIDER, key: process.env.STRIPE_SECRET_KEY };
+  process.env.PAYMENT_PROVIDER = "stripe_test";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").refunds);
+  const original = { retrieve: resource.retrieve, list: resource.list, create: resource.create };
+  try {
+    assert.equal((await api(`/orders/${order.id}/cancel`, ids.admin, "POST", {
+      reason: "Close order for isolated refund binding test",
+    })).status, 200);
+    const id = `refund:${order.id}`;
+    const [held] = await db.update(financialOperationsTable).set({ state: "reconciliation" })
+      .where(eq(financialOperationsTable.id, id)).returning();
+    const [actor] = await db.select().from(profilesTable).where(eq(profilesTable.id, ids.admin));
+    const valid = { id: `re_refund_binding_${order.id}`, payment_intent: paymentId,
+      currency: "usd", amount: order.totalCents, status: "succeeded", metadata: { operationId: id, orderId: order.id } };
+    const foreign = { ...valid, payment_intent: "pi_different_fixture" };
+    resource.list = () => ({ async *[Symbol.asyncIterator]() { yield foreign; } });
+    await assert.rejects(() => reconcileFinancialOperation(id, actor), /refund does not match/i);
+    const [payment] = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, order.id));
+    assert.equal(payment.status, "succeeded");
+    const [refund] = await db.select().from(refundsTable).where(eq(refundsTable.orderId, order.id));
+    assert.equal(refund.providerRefundId, null);
+    assert.equal((await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.id, id))).length, 0);
+    assert.deepEqual((await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, id)))[0], held);
+
+    let creates = 0;
+    resource.create = async () => { creates++; return valid; };
+    for (const changed of [
+      { ...valid, id: "re_wrong_fixture" },
+      { ...valid, metadata: { operationId: "refund:different" } },
+      { ...valid, metadata: { ...valid.metadata, orderId: randomUUID() } },
+      { ...valid, currency: "eur" },
+      foreign,
+    ]) {
+      resource.retrieve = async () => changed;
+      await assert.rejects(() => executeStripeOperation({
+        ...held, result: { id: valid.id, status: "pending" },
+      }), /refund does not match/i);
+    }
+    resource.retrieve = async () => valid;
+    assert.deepEqual(await executeStripeOperation({
+      ...held, result: { id: valid.id, status: "pending" },
+    }), { id: valid.id, status: "succeeded" });
+    resource.retrieve = async () => ({ ...valid, metadata: {} });
+    assert.deepEqual(await executeStripeOperation({
+      ...held, result: { id: valid.id, status: "pending" },
+    }), { id: valid.id, status: "succeeded" });
+    assert.equal(creates, 0, "Recovery of a known refund must never create a second provider refund");
+    resource.list = () => ({ async *[Symbol.asyncIterator]() { yield valid; } });
+    assert.equal((await reconcileFinancialOperation(id, actor)).state, "succeeded");
+    assert.equal((await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.id, id))).length, 1);
+  } finally {
+    Object.assign(resource, original);
+    if (prior.mode === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = prior.mode;
+    if (prior.key === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = prior.key;
   }
 });
 

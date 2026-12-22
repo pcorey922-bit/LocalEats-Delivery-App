@@ -231,8 +231,11 @@ export async function journalRefund(
     entries = allocationLines
       .filter((line) => line.account !== "customer_funds")
       .map((line) => {
-        const payout = payouts.find(
-          (p) => p.recipientProfileId === line.partyProfileId,
+        const kind =
+          line.account === "restaurant_payable" ? "restaurant" :
+          line.account === "driver_payable" ? "driver" : null;
+        const payout = kind && payouts.find(
+          p => p.kind === kind && p.recipientProfileId === line.partyProfileId,
         );
         const recovery = Boolean(
           payout?.providerTransferId && !payout.providerReversalId,

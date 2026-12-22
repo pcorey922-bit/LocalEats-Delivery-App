@@ -695,6 +695,27 @@ function verifiedCheckoutReceipt(
   return { id: session.id, status: session.status, url: session.status === "open" ? session.url : null };
 }
 
+function verifiedRefundReceipt(refund: Stripe.Refund, job: FinancialOperation): OperationResult {
+  const savedId = job.result?.id;
+  const paymentId = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  const operationId = refund.metadata?.operationId;
+  const orderId = refund.metadata?.orderId;
+  // Older receipts can lack metadata only when the exact refund ID is already bound.
+  if (
+    !refund.id ||
+    (savedId && refund.id !== savedId) ||
+    (operationId ? operationId !== job.id : !savedId) ||
+    (orderId && orderId !== job.orderId) ||
+    paymentId !== job.payload.paymentId ||
+    refund.amount !== Number(job.payload.amount) ||
+    refund.currency !== "usd"
+  )
+    throw new RefundReconciliationError("Provider refund does not match the committed request");
+  const status = refund.status ?? "pending";
+  requireKnownRefundStatus(status);
+  return { id: refund.id, status };
+}
+
 function verifiedCancellationReceipt(session: Stripe.Checkout.Session, payment: typeof paymentsTable.$inferSelect): OperationResult {
   verifiedCheckoutReceipt(session, { orderId: payment.orderId, amount: payment.amountCents, sessionId: payment.checkoutSessionId });
   if (session.payment_status === "paid" && session.status === "complete" &&
@@ -801,15 +822,7 @@ export async function executeStripeOperation(
           },
           { idempotencyKey: job.id },
         );
-    if (
-      result.payment_intent !== String(p.paymentId) ||
-      result.amount !== Number(p.amount) ||
-      result.currency !== "usd"
-    )
-      throw new RefundReconciliationError(
-        "Provider refund does not match the committed request",
-      );
-    return { id: result.id, status: result.status ?? "pending" };
+    return verifiedRefundReceipt(result, job);
   }
   if (job.kind === "reversal") {
     const expected = await expectedReversal(job);
@@ -1070,26 +1083,15 @@ async function readFinancialReceipt(
     if (matches.length === 1)
       result = { id: matches[0].id, status: "succeeded" };
   } else if (job.kind === "refund" || job.kind === "partial_refund") {
-    const matches = [];
     for await (const refund of stripe.refunds.list({
       payment_intent: String(job.payload.paymentId),
       limit: 100,
     })) {
-      if (refund.metadata?.operationId === job.id) {
-        if (
-          refund.amount !== Number(job.payload.amount) ||
-          refund.currency !== "usd"
-        )
-          throw new CommerceError(
-            409,
-            "Provider refund amount does not match the saved request",
-          );
-        matches.push(refund);
-        if (matches.length > 1) break;
+      if (refund.metadata?.operationId === job.id || refund.id === job.result?.id) {
+        if (result) return undefined;
+        result = verifiedRefundReceipt(refund, job);
       }
     }
-    if (matches.length === 1)
-      result = { id: matches[0].id, status: matches[0].status ?? "pending" };
   } else if (job.kind === "reversal") {
     const expected = await expectedReversal(job);
     const matches = [];
