@@ -1,3 +1,31 @@
+# December 23 — Bounded private TEST delivery preparation
+
+At 01:45 Eastern the read-only staging verifier passed all 23 checks on deployed
+`3d8f95fd5d22bc0ab21b2578324edf5fd171ee64`. Dependencies, workers and Stripe
+TEST configuration reported ready. Staging was private and both ordering
+gates, live charges, TEST payouts, retention and municipal enforcement were
+off. The protected provider push status and fixture settings require the
+authenticated workspaces. Both Validate runs and the Android and iOS builds
+passed for the prepared candidate `4fa992a7047df0beba7ae212a403d9b10ecc7a13`.
+The candidate awaits owner approval and deployment with both ordering gates off.
+
+The cutoff is December 23 at 03:45 Eastern (08:45 UTC). Before any activation,
+the supervising owner must have authenticated control of the existing Render
+service and a reliable way to close the running window by the cutoff if a
+settings apply stalls. Set a closure alarm with time for Render startup.
+Restore the private flag to false immediately on completion, failure, or loss
+of supervision. Verify closure on the expected SHA, stop driver sharing, take
+the driver offline, and restore the Wednesday hours and any other fixture
+settings to their recorded original values. Tuesday's saved hours are earlier
+evidence. Record the current Wednesday settings before any edit.
+
+Use one supervised Stripe TEST order and recover that same order if a response
+is lost. A stationary authorized driver may support the simulated fixture
+handoff without driving. Any accepted position must come from the device,
+and no physical trip or provider push receipt can be inferred. No hosted
+writes, payment, fixture changes or activation occurred during preflight.
+[Shutdown and acceptance procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
+
 # Recovered delivery custody and refund evidence stay consistent
 
 Driver delivery history puts current custody first before applying the history
