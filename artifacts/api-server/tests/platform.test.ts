@@ -5897,7 +5897,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       const [suspended]=await db.select().from(profilesTable).where(eq(profilesTable.id,inactiveId));assert.equal(suspended.role,'customer');assert.equal(suspended.isActive,false);
     }finally{if(previous===undefined)delete process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;else process.env.LOCALEATS_ADMIN_CLERK_USER_IDS=previous;}
   });
-  await t.test("a private Stripe TEST window admits a tester without opening public ordering", async () => {
+  await t.test("a private Stripe TEST window expires automatically and caps provider checkout", async () => {
     process.env.ROCOEATS_ORDERING_ENABLED = "false";
     process.env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED = "true";
     process.env.ROCOEATS_PRIVATE_STAGING = "true";
@@ -5905,6 +5905,11 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     process.env.PAYMENT_PROVIDER = "stripe_test";
     process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_fixture";
+    const realNow = Date.now;
+    const cutoff = Math.floor(realNow() / 1000 + 3600) * 1000;
+    process.env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT = new Date(cutoff).toISOString();
+    const resource = Object.getPrototypeOf(new Stripe("sk_test_fixture").checkout.sessions);
+    const realCreate = resource.create;
     try {
       const quote = await api("/orders/quote", ids.customer, "POST", input());
       assert.equal(quote.status, 200);
@@ -5914,18 +5919,58 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal(config.data.privateTestOrderingEnabled, true);
       assert.equal(config.data.mode, "stripe_test");
       assert.equal(config.data.liveChargesEnabled, false);
-
       for (const [actor, status] of [[null, 401], [ids.other, 403]] as const) {
         assert.equal((await api("/orders", actor, "POST", payload, randomUUID())).status, status);
       }
       const created = await api("/orders", ids.customer, "POST", payload, randomUUID());
       assert.equal(created.status, 201, JSON.stringify(created.data));
+      const orderPath = `/orders/${created.data.id}`;
+      process.env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT = new Date(realNow() + 30 * 60 * 1000).toISOString();
+      assert.equal((await api(`${orderPath}/checkout`, ids.customer, "POST")).status, 503);
+      process.env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT = new Date(cutoff).toISOString();
 
-      process.env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED = "false";
-      assert.equal((await api(`/orders/${created.data.id}/checkout`, ids.customer, "POST")).status, 503);
-      assert.equal((await api(`/orders/${created.data.id}/cancel`, ids.customer, "POST", { reason: "Close private staging fixture" })).status, 200);
+      const queued = await api(`${orderPath}/checkout`, ids.customer, "POST");
+      assert.equal(queued.status, 202);
+      const [job] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, queued.data.operationId));
+      assert.equal(job.payload.expiresAt, cutoff / 1000);
+      let requests = 0;
+      let returnedExpiry = cutoff / 1000 + 1;
+      resource.create = async (params: Stripe.Checkout.SessionCreateParams, options: Stripe.RequestOptions) => {
+        requests++;
+        assert.equal(params.expires_at, cutoff / 1000);
+        assert.deepEqual(params.payment_method_types, ["card"]);
+        assert.equal(options.idempotencyKey, job.id);
+        return {
+          id: `cs_private_deadline_${created.data.id}`, livemode: false, status: "open", mode: "payment",
+          client_reference_id: created.data.id, metadata: { operationId: job.id },
+          amount_total: quote.data.totalCents, currency: "usd", expires_at: returnedExpiry,
+          url: "https://checkout.stripe.com/test-window-fixture",
+        };
+      };
+      await assert.rejects(() => executeStripeOperation(job), /checkout does not match/i);
+      returnedExpiry--;
+      const receipt = await executeStripeOperation(job);
+      assert.equal(receipt.expiresAt, cutoff / 1000);
+      // Save the verified simulated receipt to exercise both read and replay.
+      await db.update(paymentsTable).set({ checkoutSessionId: receipt.id }).where(eq(paymentsTable.orderId, created.data.id));
+      await db.update(financialOperationsTable).set({ state: "succeeded", result: receipt }).where(eq(financialOperationsTable.id, job.id));
+      assert.equal((await api(`${orderPath}/financial-operations`, ids.customer)).data[0].result.url, receipt.url);
+      assert.equal((await api(`${orderPath}/checkout`, ids.customer, "POST")).data.url, receipt.url);
+
+      Date.now = () => cutoff;
+      assert.equal((await api("/commerce/config", ids.customer)).data.privateTestOrderingEnabled, false);
+      assert.equal((await api("/orders", ids.customer, "POST", payload, randomUUID())).status, 503);
+      assert.equal((await api(`${orderPath}/checkout`, ids.customer, "POST")).status, 503);
+      assert.equal((await api(`${orderPath}/financial-operations`, ids.customer)).data[0].result.url, null);
+      await assert.rejects(() => executeStripeOperation(job), /ordering is not open/i);
+      assert.equal(requests, 2, "No new provider request may start at the cutoff");
+      assert.equal((await api(`${orderPath}/cancel`, ids.customer, "POST", { reason: "Close private staging fixture" })).status, 200);
+      await db.delete(financialOperationsTable).where(eq(financialOperationsTable.orderId, created.data.id));
     } finally {
+      Date.now = realNow;
+      resource.create = realCreate;
       delete process.env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED;
+      delete process.env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT;
     }
   });
 

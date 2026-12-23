@@ -49,19 +49,26 @@ test("live and restricted secret keys cannot activate charges", () => {
   );
 });
 
-test("private test ordering fails closed unless public ordering is explicitly off and Stripe TEST is configured", () => {
+test("private test ordering fails closed unless public ordering is explicitly off and Stripe TEST and a future UTC deadline are configured", () => {
   const env = {
     ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED: "true",
+    ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT: "2026-12-23T08:45:00Z",
     ROCOEATS_PRIVATE_STAGING: "true",
     ROCOEATS_ORDERING_ENABLED: "false",
     PAYMENT_PROVIDER: "stripe_test",
     STRIPE_SECRET_KEY: "sk_test_fixture",
     STRIPE_WEBHOOK_SECRET: "whsec_fixture",
   };
-  assert.equal(privateTestOrderingEnabled(env), true);
-  assert.equal(orderingEnabled(env), true);
+  const cutoff = Date.parse(env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT);
+  assert.equal(privateTestOrderingEnabled(env, cutoff - 1), true);
+  assert.equal(orderingEnabled(env, cutoff - 1), true);
+  assert.equal(orderingEnabled(env, cutoff), false);
+  assert.equal(orderingEnabled(env, cutoff + 1), false);
   for (const patch of [
     { ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED: undefined },
+    { ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT: undefined },
+    { ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT: "2026-12-23T03:45:00" },
+    { ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT: "2027-02-30T03:45:00Z" },
     { ROCOEATS_PRIVATE_STAGING: "false" },
     { ROCOEATS_ORDERING_ENABLED: undefined },
     { ROCOEATS_ORDERING_ENABLED: "true" },
@@ -69,8 +76,8 @@ test("private test ordering fails closed unless public ordering is explicitly of
     { STRIPE_SECRET_KEY: "sk_live_fixture" },
     { STRIPE_WEBHOOK_SECRET: undefined },
   ]) {
-    assert.equal(privateTestOrderingEnabled({ ...env, ...patch }), false);
-    assert.equal(orderingEnabled({ ...env, ...patch }), false);
+    assert.equal(privateTestOrderingEnabled({ ...env, ...patch }, cutoff - 1), false);
+    assert.equal(orderingEnabled({ ...env, ...patch }, cutoff - 1), false);
   }
   assert.equal(orderingEnabled({ ROCOEATS_ORDERING_ENABLED: "true" }), true);
 });

@@ -7,9 +7,21 @@ export class CommerceError extends Error {
     super(message);
   }
 }
-export function privateTestOrderingEnabled(env = process.env) {
+export function privateTestOrderingDeadline(env = process.env): number | null {
+  const value = env.ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT;
+  if (env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED !== "true" ||
+      !value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value))
+    return null;
+  const deadline = Date.parse(value);
+  if (!Number.isFinite(deadline)) return null;
+  const canonical = value.length === 20 ? value.replace("Z", ".000Z") : value;
+  return new Date(deadline).toISOString() === canonical ? deadline : null;
+}
+
+export function privateTestOrderingEnabled(env = process.env, now = Date.now()) {
+  const deadline = privateTestOrderingDeadline(env);
   return (
-    env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED === "true" &&
+    deadline !== null && deadline > now &&
     env.ROCOEATS_ORDERING_ENABLED === "false" &&
     env.ROCOEATS_PRIVATE_STAGING === "true" &&
     env.PAYMENT_PROVIDER === "stripe_test" &&
@@ -19,9 +31,9 @@ export function privateTestOrderingEnabled(env = process.env) {
 }
 
 // The private path still passes through the existing tester admission middleware.
-export function orderingEnabled(env = process.env) {
+export function orderingEnabled(env = process.env, now = Date.now()) {
   if (env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED === "true")
-    return privateTestOrderingEnabled(env);
+    return privateTestOrderingEnabled(env, now);
   return env.ROCOEATS_ORDERING_ENABLED === "true";
 }
 export function requireOrderingEnabled() {

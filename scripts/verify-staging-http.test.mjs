@@ -166,7 +166,16 @@ test("unknown revisions, absent or unsafe gates and failed dependencies never pa
   assert.equal(JSON.stringify(broken).includes("DO_NOT_ECHO"), false);
 });
 test("private test-window verification requires a closed public gate and ready dependencies", async () => {
-  const gate = { orderingEnabled: true, privateTestOrderingEnabled: true };
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const gate = { orderingEnabled: true, privateTestOrderingEnabled: true, privateTestOrderingExpiresAt: expiresAt };
+  for (const deadline of [undefined, "2030-06-01T12:00:00", "2000-01-01T00:00:00.000Z"]) {
+    const report = await verifyStaging(
+      { origin, expectedRevision: expected, privateTestWindow: true },
+      fixture({ gate: { ...gate, privateTestOrderingExpiresAt: deadline } }).fetcher,
+    );
+    assert.ok(report.failures.includes("private_test_deadline"));
+    assert.equal(report.verificationPassed, false);
+  }
   assert.equal(
     (
       await verifyStaging(

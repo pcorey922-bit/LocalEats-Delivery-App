@@ -59,7 +59,7 @@ import {
   recordPayment,
   type Transaction,
 } from "./commerce";
-import { CommerceError, orderingEnabled, requireOrderingEnabled, testPayoutsEnabled, requireTestPayoutsEnabled } from "./commerce-policy";
+import { CommerceError, orderingEnabled, privateTestOrderingDeadline, requireOrderingEnabled, testPayoutsEnabled, requireTestPayoutsEnabled } from "./commerce-policy";
 import {
   enqueueFinancialOperation,
   queueSettlementRecovery,
@@ -72,12 +72,20 @@ export type OperationResult = {
   id?: string;
   status: string;
   url?: string | null;
+  expiresAt?: number;
   paymentId?: string;
   amount?: number;
   currency?: string;
 };
 const retryWindowMs = 23 * 60 * 60 * 1000;
 const leaseMs = 120000;
+// Stripe requires expires_at to be 30 minutes to 24 hours from creation.
+// Leave an extra minute for provider transport and clock differences.
+const minimumStripeCheckoutSeconds = 31 * 60;
+function requireCheckoutLeadTime(expiresAt: number, now: number) {
+  if (expiresAt - Math.floor(now / 1000) < minimumStripeCheckoutSeconds)
+    throw new CommerceError(503, "The private TEST window closes too soon to start Stripe checkout");
+}
 
 export async function requestProviderCheckout(orderId: string, actor: Profile) {
   requireTestWebhook();
@@ -135,7 +143,14 @@ export async function requestProviderCheckout(orderId: string, actor: Profile) {
       attempt++;
       existing = undefined as unknown as FinancialOperation;
     }
+    requireOrderingEnabled();
     if (!existing) {
+      const now = Date.now();
+      const deadline = privateTestOrderingDeadline();
+      const expiresAt = deadline === null ? undefined : Math.min(
+        Math.floor(deadline / 1000), Math.floor(now / 1000) + 23 * 60 * 60,
+      );
+      if (expiresAt !== undefined) requireCheckoutLeadTime(expiresAt, now);
       existing = await enqueueFinancialOperation(tx, {
         id: `checkout:${orderId}:${attempt}`,
         orderId,
@@ -146,6 +161,7 @@ export async function requestProviderCheckout(orderId: string, actor: Profile) {
           currency: "usd",
           origin: checkoutOrigin(),
           attempt,
+          ...(expiresAt !== undefined ? { expiresAt } : {}),
         },
       });
       await tx
@@ -682,7 +698,7 @@ function requireCurrentCheckoutAttempt(
 
 function verifiedCheckoutReceipt(
   session: Stripe.Checkout.Session,
-  expected: { orderId: string; amount: number; operationId?: string; sessionId?: string | null },
+  expected: { orderId: string; amount: number; operationId?: string; sessionId?: string | null; expiresAt?: number },
 ): OperationResult {
   if (
     session.livemode !== false || session.mode !== "payment" || !session.id ||
@@ -690,9 +706,16 @@ function verifiedCheckoutReceipt(
     (expected.operationId && session.metadata?.operationId !== expected.operationId) ||
     session.client_reference_id !== expected.orderId ||
     session.amount_total !== expected.amount || session.currency !== "usd" ||
-    (session.status !== "open" && session.status !== "complete" && session.status !== "expired")
+    (session.status !== "open" && session.status !== "complete" && session.status !== "expired") ||
+    (session.status === "open" && expected.expiresAt !== undefined &&
+      (!Number.isSafeInteger(session.expires_at) || session.expires_at <= 0 || session.expires_at > expected.expiresAt))
   ) throw new CheckoutReconciliationError();
-  return { id: session.id, status: session.status, url: session.status === "open" ? session.url : null };
+  return {
+    id: session.id,
+    status: session.status,
+    url: session.status === "open" ? session.url : null,
+    ...(expected.expiresAt !== undefined && session.status === "open" ? { expiresAt: session.expires_at } : {}),
+  };
 }
 
 function verifiedRefundReceipt(refund: Stripe.Refund, job: FinancialOperation): OperationResult {
@@ -754,11 +777,21 @@ export async function executeStripeOperation(
         throw new CheckoutReconciliationError("Checkout reservation is closed. Verify any prior provider attempt before proceeding.");
       }
     }
+    requireOrderingEnabled();
+    const deadline = privateTestOrderingDeadline();
+    const expiresAt = typeof p.expiresAt === "number" ? p.expiresAt : undefined;
+    if (deadline !== null &&
+        (expiresAt === undefined || !Number.isSafeInteger(expiresAt) || expiresAt <= 0 ||
+          expiresAt > Math.floor(deadline / 1000)))
+      throw new CheckoutReconciliationError("Checkout attempt has no valid private TEST expiration");
+    if (!payment.checkoutSessionId && expiresAt !== undefined)
+      requireCheckoutLeadTime(expiresAt, Date.now());
     const session = payment.checkoutSessionId
       ? await stripe.checkout.sessions.retrieve(payment.checkoutSessionId)
       : await stripe.checkout.sessions.create(
           {
             mode: "payment",
+            ...(expiresAt !== undefined ? { expires_at: expiresAt, payment_method_types: ["card"] } : {}),
             client_reference_id: job.orderId,
             ...(guest ? {customer_email:guest.email} : {}),
             line_items: [
@@ -781,7 +814,7 @@ export async function executeStripeOperation(
           },
           { idempotencyKey: job.id },
         );
-    return verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(p.amount), operationId: job.id, sessionId: payment.checkoutSessionId });
+    return verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(p.amount), operationId: job.id, sessionId: payment.checkoutSessionId, expiresAt });
   }
   if (job.kind === "transfer") {
     const account = await stripe.accounts.retrieve(String(p.accountId));
@@ -1113,7 +1146,9 @@ async function readFinancialReceipt(
       if (++seen > 1000) return undefined;
       if (session.metadata?.operationId === job.id) {
         if (result) return undefined;
-        result = verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(job.payload.amount), operationId: job.id });
+        result = verifiedCheckoutReceipt(session, { orderId: job.orderId, amount: Number(job.payload.amount), operationId: job.id,
+          expiresAt: typeof job.payload.expiresAt === "number" ? job.payload.expiresAt : undefined,
+        });
       }
     }
   } else if (job.kind === "expire_checkout") {

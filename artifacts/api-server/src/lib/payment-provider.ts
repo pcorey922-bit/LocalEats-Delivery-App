@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { db, guestSessionsTable, type financialOperationsTable, type paymentsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { CommerceError, checkoutOrigin, paymentMode, requireTestPayoutsEnabled } from "./commerce-policy";
+import { CommerceError, checkoutOrigin, paymentMode, privateTestOrderingDeadline, privateTestOrderingEnabled, requireTestPayoutsEnabled } from "./commerce-policy";
 
 export function stripeTest() {
   if (paymentMode() !== "stripe_test")
@@ -38,6 +38,15 @@ export function boundCheckoutUrl(
   payment: Pick<typeof paymentsTable.$inferSelect, "id" | "status" | "provider" | "checkoutSessionId"> | null,
 ) {
   const { result } = operation;
+  if (process.env.ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED === "true") {
+    const now = Date.now();
+    const deadline = privateTestOrderingDeadline();
+    const expiresAt = result?.expiresAt;
+    if (!privateTestOrderingEnabled(process.env, now) || deadline === null ||
+        typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) ||
+        expiresAt * 1000 <= now || expiresAt * 1000 > deadline)
+      return null;
+  }
   return (
     operation.state === "succeeded" &&
     operation.provider === "stripe_test" &&

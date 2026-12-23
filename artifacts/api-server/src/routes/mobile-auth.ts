@@ -1,5 +1,5 @@
 import { clientRateKey } from "../lib/client-address";
-import { orderingEnabled, privateTestOrderingEnabled } from "../lib/commerce-policy";
+import { orderingEnabled, privateTestOrderingDeadline, privateTestOrderingEnabled } from "../lib/commerce-policy";
 import { Router } from "express";
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
@@ -26,6 +26,8 @@ router.get("/mobile/readiness", (_req, res) => {
     process.env.PAYMENT_PROVIDER === "stripe_test" &&
     process.env.ROCOEATS_ORDERING_ENABLED !== "true" &&
     /^pk_test_/.test(process.env.CLERK_PUBLISHABLE_KEY || "");
+  const now = Date.now();
+  const deadline = privateTestOrderingDeadline();
   res
     .status(configured ? 200 : 503)
     .json({
@@ -33,9 +35,10 @@ router.get("/mobile/readiness", (_req, res) => {
       notificationDeviceStatusVersion: 1,
       nativeAppReturnSchemes: { customer: nativeApps.customer.scheme, driver: nativeApps.driver.scheme },
       privateTestStaging: configured,
-      orderingEnabled: orderingEnabled(),
+      orderingEnabled: orderingEnabled(process.env, now),
       publicOrderingEnabled: process.env.ROCOEATS_ORDERING_ENABLED === "true",
-      privateTestOrderingEnabled: privateTestOrderingEnabled(),
+      privateTestOrderingEnabled: privateTestOrderingEnabled(process.env, now),
+      privateTestOrderingExpiresAt: deadline === null ? null : new Date(deadline).toISOString(),
       liveChargesEnabled: false,
       clerkPublishableKey: configured
         ? process.env.CLERK_PUBLISHABLE_KEY

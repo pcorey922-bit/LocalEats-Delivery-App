@@ -113,6 +113,12 @@ export async function verifyStaging(
       "Private test ordering does not match the requested state",
     );
   });
+  const deadline = typeof mobile?.privateTestOrderingExpiresAt === "string"
+    ? Date.parse(mobile.privateTestOrderingExpiresAt) : NaN;
+  const privateTestOrderingExpiresAt =
+    Number.isFinite(deadline) && new Date(deadline).toISOString() === mobile?.privateTestOrderingExpiresAt
+      ? mobile.privateTestOrderingExpiresAt
+      : null;
   const nativeOrigins = ["https://localhost", "capacitor://localhost"];
   for (const nativeOrigin of [...nativeOrigins, "https://untrusted.example"]) {
     const allowed = nativeOrigins.includes(nativeOrigin);
@@ -202,6 +208,8 @@ export async function verifyStaging(
   if ((requireReady || privateTestWindow) && !dependenciesReady && !failures.includes("dependency_health")) {
     failures.push("dependency_health");
   }
+  if (privateTestWindow && (!privateTestOrderingExpiresAt || deadline <= Date.now()))
+    failures.push("private_test_deadline");
   return {
     origin,
     observedAt: new Date().toISOString(),
@@ -284,6 +292,7 @@ export async function verifyStaging(
     orderingEnabled: bool(mobile?.orderingEnabled),
     publicOrderingEnabled: bool(mobile?.publicOrderingEnabled),
     privateTestOrderingEnabled: bool(mobile?.privateTestOrderingEnabled),
+    privateTestOrderingExpiresAt,
     checks,
     failures,
     authenticatedOwnerTested: false,

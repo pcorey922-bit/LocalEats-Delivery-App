@@ -421,6 +421,7 @@ router.post(
 
       const timingPolicy = await readTimingPolicy(tx);
       const now = await databaseNow(tx);
+      requireOrderingEnabled();
       const [order] = await tx
         .insert(ordersTable)
         .values({
@@ -506,6 +507,7 @@ router.post(
         note: "Test order created; awaiting test payment confirmation.",
       });
       await audit(tx, profile.id, "order.created", order.id, price);
+      requireOrderingEnabled();
       return order.id;
     });
 

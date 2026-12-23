@@ -727,10 +727,10 @@ refunds, and Stripe connection diagnostics.
 ## Supervised single-delivery checklist
 
 Use an approved exact staging revision and one bounded private TEST window.
-The supervising owner sets an Eastern cutoff within the restaurant's saved
-hours, sets an alarm and keeps the existing Render service accessible before
-opening the window. Reuse the recorded invited-customer Operations denial and
-signed-driver acceptance when the relevant release and permissions are unchanged.
+The supervising owner keeps the existing Render service accessible. The server
+enforces the configured UTC deadline without a timer or manual alarm. Reuse
+the recorded invited-customer Operations denial and signed-driver acceptance
+when the relevant release and permissions are unchanged.
 [Current preflight evidence](ENGINEERING_CHECKPOINT.md#december-22--supervised-private-test-delivery-preflight)
 
 - **Preflight.** Verify all required CI for the approved SHA, then confirm it
@@ -740,11 +740,17 @@ signed-driver acceptance when the relevant release and permissions are unchanged
   have the expected roles.
   Review the existing Test Kitchen menu, stock, hours and approved service
   address. Use the existing Stripe TEST account and credentials.
-- **Open only for the authorized run.** The approved change is limited to
-  `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED` for that window. Run the staging
-  verifier with `--private-test-window` and confirm an uninvited identity is
-  denied. Keep public ordering, live charges, TEST payouts and push sending
-  disabled.
+- **Open only for the authorized run.** Apply
+  `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=true` and
+  `ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT` with the approved absolute UTC
+  deadline together on the verified revision. For the December 23 03:45
+  Eastern cutoff, use `2026-12-23T08:45:00Z`. Run the staging verifier with
+  `--private-test-window` and compare `privateTestOrderingExpiresAt` with that
+  exact cutoff. Confirm an uninvited identity is denied. Keep public ordering,
+  live charges, TEST payouts and push sending disabled. Start Stripe checkout
+  at least 31 minutes before the deadline. Stripe requires at least 30 minutes
+  of remaining session lifetime. A private checkout uses card only and expires
+  at Stripe no later than the configured deadline.
 - **Place and pay once.** Save the exact quote and order ID. Complete one
   Stripe TEST checkout using test payment details. Match the saved session,
   PaymentIntent, amount and currency to the processed signed webhook and
@@ -758,7 +764,11 @@ signed-driver acceptance when the relevant release and permissions are unchanged
   completion and verify
   the delivered receipt and expected restaurant and driver earnings.
 - **Close and check.** On completion, failure, loss of supervision or cutoff,
-  restore `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=false` immediately. Run the
+  restore `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=false` immediately and
+  restore the previous deadline setting. The server automatically closes at the
+  cutoff. A previously issued Stripe link can remain valid until its provider
+  expiration if the local gate closes early. Stop all checkout activity and
+  inspect the saved session before taking any recovery action. Run the
   strict verifier without `--private-test-window` and confirm the expected
   SHA and closed runtime safeguards. Stop sharing, take the driver offline
   and restore any approved temporary fixture settings. Preserve any saved
@@ -916,8 +926,9 @@ before public launch. Existing order/payment/receipt access remains unchanged.
    Historical accepted-event time does not verify a newly changed signing secret.
    Real payment evidence comes from the actual Checkout transaction below.
 7. Once the owner has authorized the test and verified the safeguards, set
-   `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=true` in the existing Render service
-   and deploy the revision that supports this flag. Keep
+   `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=true` and the approved future
+   `ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT` UTC deadline in the existing
+   Render service and deploy the revision that supports both settings. Keep
    `ROCOEATS_ORDERING_ENABLED=false`, `ROCOEATS_PRIVATE_STAGING=true` and
    `PAYMENT_PROVIDER=stripe_test`. Leave all credentials as configured. Before
    submitting, verify `/api/mobile/readiness` reports `privateTestStaging: true`,
