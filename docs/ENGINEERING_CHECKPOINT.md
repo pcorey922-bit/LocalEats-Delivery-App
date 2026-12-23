@@ -7,16 +7,29 @@ gates, live charges, TEST payouts, retention and municipal enforcement were
 off. The protected provider push status and fixture settings require the
 authenticated workspaces. Both Validate runs and the Android and iOS builds
 passed for the prepared candidate `4fa992a7047df0beba7ae212a403d9b10ecc7a13`.
-The candidate awaits owner approval and deployment with both ordering gates off.
+The owner deployed that exact commit. Render reported Live in 2 minutes
+10 seconds with HTTP 200 liveness. At 02:04 Eastern the strict verifier
+independently passed all 23 checks on that SHA. Dependencies were ready,
+private staging was on, and both ordering gates, live charges, TEST payouts,
+retention and municipal enforcement were off. The local strict verifier and
+container environment regression suites passed.
 
 The cutoff is December 23 at 03:45 Eastern (08:45 UTC). Before any activation,
 the supervising owner must have authenticated control of the existing Render
 service and a reliable way to close the running window by the cutoff if a
-settings apply stalls. Set a closure alarm with time for Render startup.
-Restore the private flag to false immediately on completion, failure, or loss
-of supervision. Verify closure on the expected SHA, stop driver sharing, take
-the driver offline, and restore the Wednesday hours and any other fixture
-settings to their recorded original values. Tuesday's saved hours are earlier
+settings apply stalls. No automatic cutoff exists in the deployed flag.
+Use a 03:30 Eastern closure alarm to allow time before the hard cutoff.
+Restore the private flag to false immediately on completion, failure, loss
+of supervision or the alarm, and apply it to the running exact revision.
+Run the strict verifier without the private window option. A saved setting
+or pending deploy alone leaves closure unconfirmed. If normal apply stalls,
+a separately authorized and accessible emergency suspension can stop access
+to the private service. Verify it is unreachable, restore the flag to false
+while suspended, and verify closed readiness after an authorized resume.
+The owner still needs to confirm access to that emergency control. No
+suspension or activation has been attempted. After closure, stop driver
+sharing, take the driver offline, and restore the Wednesday hours and any
+other fixture settings to their recorded original values. Tuesday's saved hours are earlier
 evidence. Record the current Wednesday settings before any edit.
 
 Use one supervised Stripe TEST order and recover that same order if a response
