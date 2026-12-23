@@ -3,8 +3,14 @@
 The owner confirmed **Suspend Web Service** is available in Render and left
 the service running. The owner requested automatic enforcement of the
 December 23 03:45 Eastern cutoff (`2026-12-23T08:45:00Z`) without a manual
-alarm. Staging remains closed on `4fa992a` pending approval and deployment
-of this safeguard with both ordering gates off.
+alarm. The owner deployed `89edcd95c3d0e41204788337e4d41250ea1dbba4` in
+1 minute 36 seconds with HTTP 200 liveness. At 02:32 Eastern the exact-revision
+read-only verifier passed all 23 checks. Dependencies and Stripe TEST were
+ready. Both ordering gates, live charges and TEST payouts were off. The
+mobile readiness endpoint exposes the deadline field and reports null while
+the gate is closed. Timed behavior passed the local and PostgreSQL regression
+suites. The live open-to-expired transition and actual Stripe session are
+still pending supervised execution.
 
 The private flag opens only with a valid future UTC deadline and all existing
 private Stripe TEST prerequisites. After the deadline, new orders and checkout
@@ -22,7 +28,11 @@ Use the exact approved commit, leave both gates closed during deployment, and
 verify the runtime. Before a separately approved activation, record Wednesday
 restaurant settings, protected push status and baseline checkout state. Set
 the private flag and exact cutoff together, then use the strict open-window
-verification. Restore the flag, deadline and any fixtures after the run.
+verification. The first outstanding private-workspace check is Wednesday
+Test Kitchen hours and available capacity. If needed, record and temporarily
+set Wednesday to 02:00–03:45 Eastern while the ordering gates are closed.
+Preserve the original row for restoration. No temporary settings have been
+changed. Restore the flag, deadline and any fixtures after the run.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # December 23 — Bounded private TEST delivery preparation
