@@ -1,3 +1,26 @@
+# December 24 — Stripe TEST compatibility release deployed
+
+The owner deployed `a9267d8354026254a5d56b15c1fb5fe898513365` to the existing
+Render staging service and reported Live in 1 minute 58 seconds with HTTP 200
+liveness. At 02:48:25 Eastern (07:48:25 UTC), the strict read-only verifier
+matched that exact running SHA and all 23 HTTP checks passed. Liveness,
+readiness and mobile readiness returned HTTP 200. The verifier confirmed
+database, Clerk, pricing, Stripe TEST and webhook configuration, background
+worker readiness, private staging, expected origin restrictions, and rejection
+of unsigned protected requests.
+
+Public and private TEST ordering were disabled and the active private TEST
+deadline was null. Live charges, TEST payouts, processed checkout payload
+retention and municipal enforcement were disabled. At 02:49:23 Eastern the
+owner confirmed in authenticated Operations that provider push sending,
+TEST payouts and processed checkout payload retention all showed Disabled.
+Both drivers were offline, with no active assignments or location sharing,
+and zero approved drivers were online. The owner left all controls untouched.
+
+The verification was read-only. The existing cancelled order was untouched.
+Hosted acceptance of the corrected Stripe request awaits a separately
+authorized TEST window. No new order or provider transaction was initiated.
+
 # December 24 — Supervised private TEST window preparation
 
 At 01:57 Eastern, all 23 read-only checks passed on the existing deployed
