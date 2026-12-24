@@ -39,12 +39,24 @@ the approved automatic cutoff. The reported provider push safeguard was
 carried forward from the protected 02:11:20 read because only the private
 ordering flag changed.
 
-The authorized next action is one invited customer checkout with the
-approved fixture, starting by 03:14 Eastern. No order or payment has been
-reported for this window. Recover the same order if a response is lost.
-Close private ordering on completion, failure or interruption. Verify
-closure, restore the prior deadline and Thursday hours, and take the
-stationary driver offline after handoff. Reconcile only the exact order.
+The owner reported one $19.19 TEST order created at 02:19 Eastern.
+The saved order was recovered through Orders after a refresh cleared the cart.
+At 02:22 the payment was pending and uncollected and the UI remained at
+“Preparing secure checkout.” Reservation expiry is 02:34:06 Eastern.
+The live API, worker readiness and Stripe TEST/webhook configuration still
+reported healthy at 02:23. The private gate remained open until the exact
+08:45 UTC cutoff. These aggregate checks do not establish the checkout
+operation's result. The queue requires an authenticated administrator.
+The requested evidence is the matching checkout's state, attempts and
+sanitized error code. The restaurant confirmation button's disabled state
+follows its 10-second read poll. The pending checkout label is driven by a
+queued, processing or pending financial operation.
+
+Recover only this order using verified provider evidence. Keep the order
+identifier private. No new checkout, payment or repair write was initiated
+during diagnosis. If the reservation expires, preserve the order, close
+private ordering and inspect the existing provider outcome before recovery.
+Restore Thursday hours and the previous Render deadline after closure.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # Private TEST ordering now expires server-side
