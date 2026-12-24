@@ -8,8 +8,9 @@ Readiness reported no active deadline. No deployment, fixture change,
 checkout or payment was made during this preflight.
 
 Carry forward the 03:45 Eastern cutoff on the new local date. Use
-`ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT=2026-12-24T08:45:00Z` only with
-a separately authorized activation on the existing release. The latest
+`ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT=2026-12-24T08:45:00Z` on the
+existing release. The owner authorized one supervised Stripe TEST delivery
+subject to the deadline and safeguard checks. The latest
 new Stripe checkout start is 03:14 Eastern. The configured expiration and
 an actual Stripe TEST checkout remain unverified for this window.
 
@@ -18,12 +19,15 @@ of 01:45–03:45 Eastern. Restore the original Thursday row, 09:00–24:00 Easte
 with Closed unchecked. The owner confirmed that test orders were accepted
 during opening hours and that zero of one order slots were occupied.
 
-Stage and read back the exact deadline in authenticated Render while the
-private flag stays false. Use Save only for this setting. Live readiness
-reports null until the private flag is enabled. After separately authorized
-activation, compare the live deadline with 08:45 UTC before starting
-checkout. The protected provider push status also needs current confirmation
-before activation. Keep one order for checkout, stationary handoff and
+The owner saved `2026-12-24T08:45:00Z` in Render using Save only.
+Private TEST ordering remained false. A read-only spot check confirmed
+HTTP 200 on liveness, readiness and mobile readiness, the same deployed
+revision, closed ordering, live charges and TEST payouts off, and Stripe
+TEST/webhook configuration ready. Runtime readiness correctly reports a
+null deadline while the flag is closed. Compare the live deadline with
+08:45 UTC after activation and before starting checkout. The remaining
+protected preflight is current confirmation that provider push sending is
+Disabled. Keep one order for checkout, stationary handoff and
 reconciliation, recovering the same order after any uncertain response.
 Restore the prior flag, deadline and hours, and take the driver offline
 after closure.
