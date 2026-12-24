@@ -79,6 +79,7 @@ export type OperationResult = {
 };
 const retryWindowMs = 23 * 60 * 60 * 1000;
 const leaseMs = 120000;
+const privateCheckoutRequestVersion = "card_allowlist_v1";
 // Stripe requires expires_at to be 30 minutes to 24 hours from creation.
 // Leave an extra minute for provider transport and clock differences.
 const minimumStripeCheckoutSeconds = 31 * 60;
@@ -161,7 +162,7 @@ export async function requestProviderCheckout(orderId: string, actor: Profile) {
           currency: "usd",
           origin: checkoutOrigin(),
           attempt,
-          ...(expiresAt !== undefined ? { expiresAt } : {}),
+          ...(expiresAt !== undefined ? { expiresAt, requestVersion: privateCheckoutRequestVersion } : {}),
         },
       });
       await tx
@@ -655,12 +656,18 @@ async function claimOperation(): Promise<FinancialOperation | null> {
       // Start a fresh lease only after the order lock and all claim checks.
       const claimTime = await databaseNow(tx);
       const leaseExpiry = new Date(claimTime.getTime() + leaseMs);
+      // Adopt the new request shape only before a legacy job's first claim.
+      // Stripe binds the original request body to the existing idempotency key.
+      const adoptCheckoutVersion = job.kind === "checkout" &&
+        typeof job.payload.expiresAt === "number" && job.payload.requestVersion === undefined &&
+        !job.firstAttemptAt && job.attempts === 0;
       const [updated] = await tx
         .update(operations)
         .set({
           state: "processing",
           attempts: job.attempts + 1,
           firstAttemptAt: job.firstAttemptAt ?? claimTime,
+          ...(adoptCheckoutVersion ? { payload: { ...job.payload, requestVersion: privateCheckoutRequestVersion } } : {}),
           leaseToken: randomUUID(),
           leaseExpiresAt: leaseExpiry,
           nextAttemptAt: leaseExpiry,
@@ -685,6 +692,8 @@ class CheckoutReconciliationError extends CommerceError {
     super(409, message);
   }
 }
+
+class CheckoutRequestVersionError extends CheckoutReconciliationError {}
 
 function requireCurrentCheckoutAttempt(
   payment: typeof paymentsTable.$inferSelect | undefined,
@@ -784,14 +793,17 @@ export async function executeStripeOperation(
         (expiresAt === undefined || !Number.isSafeInteger(expiresAt) || expiresAt <= 0 ||
           expiresAt > Math.floor(deadline / 1000)))
       throw new CheckoutReconciliationError("Checkout attempt has no valid private TEST expiration");
-    if (!payment.checkoutSessionId && expiresAt !== undefined)
+    if (!payment.checkoutSessionId && expiresAt !== undefined) {
+      if (p.requestVersion !== privateCheckoutRequestVersion)
+        throw new CheckoutRequestVersionError("Verify the original Stripe checkout request before changing its parameters");
       requireCheckoutLeadTime(expiresAt, Date.now());
+    }
     const session = payment.checkoutSessionId
       ? await stripe.checkout.sessions.retrieve(payment.checkoutSessionId)
       : await stripe.checkout.sessions.create(
           {
             mode: "payment",
-            ...(expiresAt !== undefined ? { expires_at: expiresAt, payment_method_types: ["card"] } : {}),
+            ...(expiresAt !== undefined ? { expires_at: expiresAt, allowed_payment_method_types: ["card"] } : {}),
             client_reference_id: job.orderId,
             ...(guest ? {customer_email:guest.email} : {}),
             line_items: [
@@ -1050,24 +1062,31 @@ export async function processFinancialOperation(
         .where(eq(operations.id, job.id));
     });
   } catch (error) {
+    const providerError = error as { type?: string; statusCode?: number } | undefined;
     const code =
       error instanceof CommerceError
         ? "CONFIGURATION_OR_STATE_ERROR"
-        : (error as { type?: string })?.type;
+        : providerError?.type;
+    const checkoutRequestError = error instanceof CheckoutRequestVersionError
+      ? "CHECKOUT_REQUEST_VERSION_UNKNOWN"
+      : job.kind === "checkout" && code === "StripeInvalidRequestError" && providerError?.statusCode === 400
+        ? "CHECKOUT_PROVIDER_REQUEST_REJECTED"
+        : null;
     const needsReconciliation =
+      checkoutRequestError !== null ||
       (error as { requiresReconciliation?: boolean })
         ?.requiresReconciliation === true ||
       code === "StripeIdempotencyError" ||
-      (error as { statusCode?: number })?.statusCode === 500;
+      providerError?.statusCode === 500;
     await db
       .update(operations)
       .set({
         state: needsReconciliation ? "reconciliation" : "queued",
-        errorCode: needsReconciliation
+        errorCode: checkoutRequestError ?? (needsReconciliation
           ? "PROVIDER_OUTCOME_UNKNOWN"
           : code === "CONFIGURATION_OR_STATE_ERROR"
             ? code
-            : "PROVIDER_TEMPORARILY_UNAVAILABLE",
+            : "PROVIDER_TEMPORARILY_UNAVAILABLE"),
         leaseToken: null,
         leaseExpiresAt: null,
         nextAttemptAt: new Date(

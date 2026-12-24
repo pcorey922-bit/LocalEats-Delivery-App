@@ -46,17 +46,40 @@ At 02:22 the payment was pending and uncollected and the UI remained at
 The live API, worker readiness and Stripe TEST/webhook configuration still
 reported healthy at 02:23. The private gate remained open until the exact
 08:45 UTC cutoff. These aggregate checks do not establish the checkout
-operation's result. The queue requires an authenticated administrator.
-The requested evidence is the matching checkout's state, attempts and
-sanitized error code. The restaurant confirmation button's disabled state
+operation's result. At approximately 02:26 Eastern the owner reported that
+the matching checkout was queued after eight attempts and showed
+`PROVIDER_TEMPORARILY_UNAVAILABLE`. The worker retried the saved operation
+with the same Stripe idempotency key. This application code covers multiple
+failure classes. In Stripe TEST Workbench, the owner confirmed eight
+HTTP 400 `invalid_request_error` responses for Checkout Session creation
+on API version `2026-10-28.endive`. Stripe rejected `payment_method_types`
+and directed integrations to use `allowed_payment_method_types`. The
+latest request replayed a stored rejection. No successful session or
+collected payment was reported. The restaurant confirmation button's disabled state
 follows its 10-second read poll. The pending checkout label is driven by a
 queued, processing or pending financial operation.
 
-Recover only this order using verified provider evidence. Keep the order
-identifier private. No new checkout, payment or repair write was initiated
-during diagnosis. If the reservation expires, preserve the order, close
-private ordering and inspect the existing provider outcome before recovery.
-Restore Thursday hours and the previous Render deadline after closure.
+The candidate uses `allowed_payment_method_types` with `card` for timed
+private TEST checkout. It persists the request version before the first
+provider call. Earlier attempted jobs without that version cannot send a
+changed create request under their original key or start a new payment attempt.
+They enter reconciliation when eligible for processing. Invalid Stripe
+400 checkout requests are held with a specific sanitized error code.
+The API suite passed locally with 332 passing tests and two PostgreSQL-only
+concurrency skips. The regression exercised the corrected card restriction,
+unchanged idempotency keys, no legacy provider call, and a held HTTP 400.
+The API typecheck and production build passed. Hosted Stripe validation
+of the corrected request is pending an approved deployment and TEST window.
+
+After the confirmed provider rejection, all 23 strict read-only HTTP checks
+passed at 02:31:40 Eastern on the existing `89edcd9` release. Both ordering
+gates were closed, the live private deadline was null, and live charges,
+TEST payouts, retention and municipal enforcement were off. The protected
+provider push setting was last checked by the owner at 02:11:20 Eastern.
+Preserve the original order for read-only provider inspection and restore
+Thursday hours and the previous Render deadline. No replacement order, payment or repair write
+was initiated during diagnosis. This exercise stops at checkout and does not
+cover payment, fulfillment or financial reconciliation. Keep identifiers private.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # Private TEST ordering now expires server-side

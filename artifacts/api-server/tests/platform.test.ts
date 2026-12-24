@@ -5933,12 +5933,53 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal(queued.status, 202);
       const [job] = await db.select().from(financialOperationsTable).where(eq(financialOperationsTable.id, queued.data.operationId));
       assert.equal(job.payload.expiresAt, cutoff / 1000);
+      const { requestVersion, ...legacyPayload } = job.payload;
+      assert.equal(requestVersion, "card_allowlist_v1");
+      const storedJob = () => db.select().from(financialOperationsTable)
+        .where(eq(financialOperationsTable.id, job.id)).then(([row]) => row);
+      const setJob = (values: Partial<typeof job>) => db.update(financialOperationsTable).set(values)
+        .where(eq(financialOperationsTable.id, job.id));
+      let legacyRequests = 0;
+      resource.create = async () => { legacyRequests++; throw new Error("Unsafe legacy request replay"); };
+      await setJob({ payload: legacyPayload, attempts: 8, firstAttemptAt: new Date(realNow()),
+        createdAt: new Date(0), nextAttemptAt: new Date(0) });
+      assert.equal(await processFinancialOperation(), true);
+      const legacy = await storedJob();
+      assert.equal(legacy.state, "reconciliation");
+      assert.equal(legacy.errorCode, "CHECKOUT_REQUEST_VERSION_UNKNOWN");
+      assert.deepEqual(legacy.payload, legacyPayload);
+      assert.equal(legacyRequests, 0);
+      const retry = await api(`${orderPath}/checkout`, ids.customer, "POST");
+      assert.equal(retry.status, 202);
+      assert.equal(retry.data.operationId, job.id);
+      assert.equal(retry.data.url, null);
+      assert.equal((await api(`${orderPath}/financial-operations`, ids.customer)).data.length, 1);
+
+      // Model a separate, never-claimed legacy job using the same isolated fixture.
+      await setJob({ state: "queued", attempts: 0, firstAttemptAt: null, nextAttemptAt: new Date(0) });
+      let rejectedRequests = 0;
+      resource.create = async (params: Stripe.Checkout.SessionCreateParams, options: Stripe.RequestOptions) => {
+        rejectedRequests++;
+        assert.deepEqual(params.allowed_payment_method_types, ["card"]);
+        assert.equal(params.payment_method_types, undefined);
+        assert.equal(options.idempotencyKey, job.id);
+        throw new Stripe.errors.StripeInvalidRequestError({ type: "invalid_request_error", statusCode: 400 });
+      };
+      assert.equal(await processFinancialOperation(), true);
+      const rejected = await storedJob();
+      assert.equal(rejected.state, "reconciliation");
+      assert.equal(rejected.errorCode, "CHECKOUT_PROVIDER_REQUEST_REJECTED");
+      assert.equal(rejected.payload.requestVersion, requestVersion);
+      assert.equal(rejected.attempts, 1);
+      assert.equal(rejectedRequests, 1);
+
       let requests = 0;
       let returnedExpiry = cutoff / 1000 + 1;
       resource.create = async (params: Stripe.Checkout.SessionCreateParams, options: Stripe.RequestOptions) => {
         requests++;
         assert.equal(params.expires_at, cutoff / 1000);
-        assert.deepEqual(params.payment_method_types, ["card"]);
+        assert.deepEqual(params.allowed_payment_method_types, ["card"]);
+        assert.equal(params.payment_method_types, undefined);
         assert.equal(options.idempotencyKey, job.id);
         return {
           id: `cs_private_deadline_${created.data.id}`, livemode: false, status: "open", mode: "payment",
