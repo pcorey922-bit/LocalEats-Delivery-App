@@ -28,15 +28,23 @@ null deadline while the flag is closed. Compare the live deadline with
 08:45 UTC after activation and before starting checkout. At 02:11:20 Eastern the owner confirmed provider push sending, TEST payouts
 and processed checkout payload retention were Disabled. Both drivers were
 offline, neither shared location, and zero approved drivers were online.
-No controls changed during that read. Preflight now awaits authenticated
-Render activation on `89edcd9` under the existing one-order authorization.
-Apply only the private flag with the previously saved deadline. After
-Render is Live, require the exact revision, all 23 open-window checks and
-`privateTestOrderingExpiresAt` equal to `2026-12-24T08:45:00.000Z`.
-Do not start a checkout until these live checks pass. Keep one order for checkout, stationary handoff and
-reconciliation, recovering the same order after any uncertain response.
-Restore the prior flag, deadline and hours, and take the driver offline
-after closure.
+No controls changed during that read. The owner enabled the private flag on
+the existing `89edcd9` build. Render reported Live and HTTP 200 in 25.5
+seconds. At 02:15:52 Eastern the strict open-window verifier passed all
+23 checks on the exact SHA. Private staging and private TEST ordering were
+on. Public ordering, live charges, TEST payouts, retention and municipal
+enforcement were off. Stripe TEST, webhook readiness and workers were
+ready. Live readiness reported `2026-12-24T08:45:00.000Z`, exactly matching
+the approved automatic cutoff. The reported provider push safeguard was
+carried forward from the protected 02:11:20 read because only the private
+ordering flag changed.
+
+The authorized next action is one invited customer checkout with the
+approved fixture, starting by 03:14 Eastern. No order or payment has been
+reported for this window. Recover the same order if a response is lost.
+Close private ordering on completion, failure or interruption. Verify
+closure, restore the prior deadline and Thursday hours, and take the
+stationary driver offline after handoff. Reconcile only the exact order.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # Private TEST ordering now expires server-side
