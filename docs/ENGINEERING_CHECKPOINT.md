@@ -1,3 +1,27 @@
+# December 24 — Supervised private TEST window preparation
+
+At 01:57 Eastern, all 23 read-only checks passed on the existing deployed
+`89edcd95c3d0e41204788337e4d41250ea1dbba4`. Private staging, dependencies
+and Stripe TEST configuration were ready. Public and private TEST ordering,
+live charges, TEST payouts, retention and municipal enforcement were off.
+Readiness reported no active deadline. No deployment, fixture change,
+checkout or payment was made during this preflight.
+
+Carry forward the 03:45 Eastern cutoff on the new local date. Use
+`ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT=2026-12-24T08:45:00Z` only with
+a separately authorized activation on the existing release. The latest
+new Stripe checkout start is 03:14 Eastern. The configured expiration and
+an actual Stripe TEST checkout remain unverified for this window.
+
+The next protected step is the Test Kitchen's Thursday schedule and
+available capacity. Record the original row before any change. If needed,
+temporarily use 01:45–03:45 Eastern with ordering still closed. Confirm the
+protected push status and clear checkout baseline before opening. Keep one
+order for checkout, stationary handoff and reconciliation, recovering the
+same order after any uncertain response. Restore the prior flag, deadline
+and fixture settings, and take the driver offline after closure.
+[Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
+
 # Private TEST ordering now expires server-side
 
 The owner confirmed **Suspend Web Service** is available in Render and left
