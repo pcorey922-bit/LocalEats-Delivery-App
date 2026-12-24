@@ -68,18 +68,27 @@ They enter reconciliation when eligible for processing. Invalid Stripe
 The API suite passed locally with 332 passing tests and two PostgreSQL-only
 concurrency skips. The regression exercised the corrected card restriction,
 unchanged idempotency keys, no legacy provider call, and a held HTTP 400.
-The API typecheck and production build passed. Hosted Stripe validation
+The API typecheck, production build and all 17 staging verifier tests passed.
+Hosted Stripe validation
 of the corrected request is pending an approved deployment and TEST window.
 
-After the confirmed provider rejection, all 23 strict read-only HTTP checks
-passed at 02:31:40 Eastern on the existing `89edcd9` release. Both ordering
+After the confirmed provider rejection, the owner closed private TEST ordering
+and reported the existing `89edcd9` release Live at 02:30 Eastern with HTTP
+200 health checks. All 23 strict read-only HTTP checks passed at 02:31:40. Both ordering
 gates were closed, the live private deadline was null, and live charges,
 TEST payouts, retention and municipal enforcement were off. The protected
 provider push setting was last checked by the owner at 02:11:20 Eastern.
-Preserve the original order for read-only provider inspection and restore
-Thursday hours and the previous Render deadline. No replacement order, payment or repair write
-was initiated during diagnosis. This exercise stops at checkout and does not
-cover payment, fulfillment or financial reconciliation. Keep identifiers private.
+At 02:34 Eastern the owner restored Thursday to 09:00–24:00, with Closed
+unchecked, accepting test orders enabled, and capacity still one. Open
+orders returned to zero. At 02:36 Eastern the owner verified the existing
+order showed **Cancelled** and **Payment pending – not collected** after
+the 02:34:06 reservation deadline. The order was left untouched for read-only
+provider inspection. The owner could not verify the previous saved Render
+deadline and left `2026-12-24T08:45:00Z` in place with the private flag false.
+Live readiness had already confirmed that the closed gate exposes no active
+deadline. Apply a fresh deadline only for a separately authorized window.
+No replacement order, payment, or repair write was initiated during diagnosis.
+Fulfillment and financial reconciliation were not exercised. Keep identifiers private.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # Private TEST ordering now expires server-side
