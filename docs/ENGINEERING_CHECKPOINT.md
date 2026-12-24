@@ -25,9 +25,15 @@ HTTP 200 on liveness, readiness and mobile readiness, the same deployed
 revision, closed ordering, live charges and TEST payouts off, and Stripe
 TEST/webhook configuration ready. Runtime readiness correctly reports a
 null deadline while the flag is closed. Compare the live deadline with
-08:45 UTC after activation and before starting checkout. The remaining
-protected preflight is current confirmation that provider push sending is
-Disabled. Keep one order for checkout, stationary handoff and
+08:45 UTC after activation and before starting checkout. At 02:11:20 Eastern the owner confirmed provider push sending, TEST payouts
+and processed checkout payload retention were Disabled. Both drivers were
+offline, neither shared location, and zero approved drivers were online.
+No controls changed during that read. Preflight now awaits authenticated
+Render activation on `89edcd9` under the existing one-order authorization.
+Apply only the private flag with the previously saved deadline. After
+Render is Live, require the exact revision, all 23 open-window checks and
+`privateTestOrderingExpiresAt` equal to `2026-12-24T08:45:00.000Z`.
+Do not start a checkout until these live checks pass. Keep one order for checkout, stationary handoff and
 reconciliation, recovering the same order after any uncertain response.
 Restore the prior flag, deadline and hours, and take the driver offline
 after closure.
