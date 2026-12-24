@@ -13,13 +13,20 @@ a separately authorized activation on the existing release. The latest
 new Stripe checkout start is 03:14 Eastern. The configured expiration and
 an actual Stripe TEST checkout remain unverified for this window.
 
-The next protected step is the Test Kitchen's Thursday schedule and
-available capacity. Record the original row before any change. If needed,
-temporarily use 01:45–03:45 Eastern with ordering still closed. Confirm the
-protected push status and clear checkout baseline before opening. Keep one
-order for checkout, stationary handoff and reconciliation, recovering the
-same order after any uncertain response. Restore the prior flag, deadline
-and fixture settings, and take the driver offline after closure.
+At 02:03 Eastern the owner saved Test Kitchen's temporary Thursday hours
+of 01:45–03:45 Eastern. Restore the original Thursday row, 09:00–24:00 Eastern,
+with Closed unchecked. The owner confirmed that test orders were accepted
+during opening hours and that zero of one order slots were occupied.
+
+Stage and read back the exact deadline in authenticated Render while the
+private flag stays false. Use Save only for this setting. Live readiness
+reports null until the private flag is enabled. After separately authorized
+activation, compare the live deadline with 08:45 UTC before starting
+checkout. The protected provider push status also needs current confirmation
+before activation. Keep one order for checkout, stationary handoff and
+reconciliation, recovering the same order after any uncertain response.
+Restore the prior flag, deadline and hours, and take the driver offline
+after closure.
 [Supervised procedure](PRIVATE_TEST_DELIVERY.md#supervised-single-delivery-checklist)
 
 # Private TEST ordering now expires server-side
