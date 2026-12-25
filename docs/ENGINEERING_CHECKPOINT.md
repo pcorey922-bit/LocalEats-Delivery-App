@@ -26,8 +26,8 @@ both Android build jobs. GitHub annotations say the two iOS jobs were never
 acquired by a hosted runner and note macOS arm64 capacity constraints. The
 failed jobs were rerun without workflow changes. The Driver iOS compile then
 passed. GitHub again cancelled Customer before assigning a hosted runner.
-A separate configured, signed-out iOS
-simulator smoke run used the accepted backend. Driver compiled and installed
+A separate configured, signed-out iOS simulator smoke run used the accepted
+backend. Driver compiled and installed
 on iOS 26.5. Its cold launch timed out after CoreSimulator reported Booted
 without completing bootstatus, and the built-in Settings launch timed out as
 well. That run supplies installation evidence and no signed-out launch pass.
@@ -37,6 +37,9 @@ Earlier signed Android and physical Driver v258 evidence still applies only
 to the versions and scopes originally tested.
 [Native rerun](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51539556843)
 · [Configured iOS smoke](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51744932023)
+Both Android and both iOS compile jobs later passed on `277ddba` once the
+hosted runners were allocated.
+[Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51746152591)
 
 Locally, the API suite passed 332 tests with two PostgreSQL-only skips. It
 verified the corrected Stripe card allowlist and the worker's hold after a
@@ -76,10 +79,21 @@ for the fictional staging Test Kitchen and verified all seven rows persisted
 after refresh. Closed is unchecked for every day. Accept test orders remains
 enabled, current open orders are zero, and capacity remains one. Preserve
 this permanent schedule after the exercise.
-The proposed December 25 02:30–04:00 Eastern window is 07:30–09:00 UTC. The
-latest new Checkout Session start for that cutoff is 03:29 Eastern. This
-proposal is not activation approval. Existing orders and recovery records
-are outside the fixture change.
+The invited customer confirmed all three intended items are available and
+the saved destination matches the approved TEST fixture. Checkout was untouched.
+At 02:24:46 Eastern the verifier again passed all 23 checks on `a9267d8`
+with both ordering gates closed.
+
+The owner explicitly authorized exactly one supervised private Stripe TEST
+delivery on December 25 from 02:30 to 04:00 Eastern (07:30–09:00 UTC). The
+server cutoff is `2026-12-25T09:00:00Z`; the latest new Checkout Session start
+is 03:29 Eastern. Save the deadline with both gates closed, and open only
+private TEST ordering at or after the agreed start. Verify the exact running
+SHA, cutoff and safeguards before any order. The historical cancelled order,
+its two recovery rows and other prior financial records remain untouched.
+Close the private gate immediately on completion, failure, loss of supervision
+or cutoff, verify closure, and restore the previous saved December 24 deadline
+(`2026-12-24T08:45:00Z`). Keep the new permanent Test Kitchen hours.
 
 # December 24 — Stripe TEST compatibility release deployed
 
