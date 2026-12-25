@@ -187,11 +187,13 @@ try {
   await owner.goBack();await owner.getByRole('heading',{name:'No restaurant profiles to review',exact:true}).waitFor();
   for(const width of [320,390,768,1440]) {
     await owner.setViewportSize({width,height:900});
-    await owner.waitForFunction(expectedWidth => innerWidth >= expectedWidth &&
-      (document.querySelector('.roco-owner-tabs .roco-button')?.getBoundingClientRect().height ?? 0) >= 44,
-    width, { timeout: 5000 });
+    // Check CSS layout size without including the animated hover transform.
+    await owner.waitForFunction(expectedWidth => {
+      const buttons = [...document.querySelectorAll('.roco-owner-tabs .roco-button')];
+      return innerWidth >= expectedWidth && buttons.length === 4 && buttons.every(button =>
+        button.offsetHeight >= 44 && parseFloat(getComputedStyle(button).minHeight) >= 44);
+    }, width, { timeout: 5000 });
     assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`Owner dashboard overflow at ${width}`);
-    assert.ok(await owner.locator('.roco-owner-tabs .roco-button').first().evaluate(el=>el.getBoundingClientRect().height>=44));
     await owner.screenshot({path:target+`/owner-dashboard-${width}.png`,fullPage:true});
   }
   assert.deepEqual(ownerErrors,[]);await owner.close();

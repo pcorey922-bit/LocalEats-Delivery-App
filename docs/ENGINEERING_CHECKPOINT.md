@@ -25,8 +25,14 @@ The December 24 documentation head `18dc3fc` passed both Validate runs and
 both Android build jobs. GitHub annotations say the two iOS jobs were never
 acquired by a hosted runner and note macOS arm64 capacity constraints. The
 failed jobs were rerun without workflow changes. The Driver iOS compile then
-passed; Customer iOS is still queued. A separate configured, signed-out iOS
-simulator smoke run was started for both audiences using the accepted backend.
+passed. GitHub again cancelled Customer before assigning a hosted runner.
+A separate configured, signed-out iOS
+simulator smoke run used the accepted backend. Driver compiled and installed
+on iOS 26.5. Its cold launch timed out after CoreSimulator reported Booted
+without completing bootstatus, and the built-in Settings launch timed out as
+well. That run supplies installation evidence and no signed-out launch pass.
+The Customer simulator job subsequently acquired a runner. GitHub will not
+rerun Driver while that workflow is in progress.
 Earlier signed Android and physical Driver v258 evidence still applies only
 to the versions and scopes originally tested.
 [Native rerun](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51539556843)
@@ -52,6 +58,12 @@ Chromium verified a single renewed GET with the same order scope after 401,
 and a 403 still hides the report without renewing the token. The typecheck
 and production web build passed.
 
+Validate on `277ddba` failed its mobile-width account fixture after a second
+44px geometry read. Owner button CSS already requires a 44px minimum. The
+fixture now verifies the computed minimum and layout height on all four tabs,
+while retaining viewport overflow checks at 320, 390, 768 and 1440 pixels.
+The local account browser suite passed.
+
 Hosted validation of the corrected create request still needs one supervised
 private Stripe TEST checkout. Agree on a fresh window within restaurant hours
 and verify current menu, stock and the approved destination before activation.
@@ -59,9 +71,11 @@ Prior authorization and deadlines do not carry forward. Keep both gates closed
 until the owner explicitly authorizes the new bounded window and its agreed
 start arrives.
 
-The owner authorized a permanent 00:00–24:00 Eastern schedule for all seven
-days for the fictional staging Test Kitchen. The authenticated restaurant must
-save and verify those rows with accepting test orders on and capacity one.
+The owner saved a permanent 00:00–24:00 Eastern schedule for all seven days
+for the fictional staging Test Kitchen and verified all seven rows persisted
+after refresh. Closed is unchecked for every day. Accept test orders remains
+enabled, current open orders are zero, and capacity remains one. Preserve
+this permanent schedule after the exercise.
 The proposed December 25 02:30–04:00 Eastern window is 07:30–09:00 UTC. The
 latest new Checkout Session start for that cutoff is 03:29 Eastern. This
 proposal is not activation approval. Existing orders and recovery records
