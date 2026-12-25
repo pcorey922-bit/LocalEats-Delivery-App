@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+
+async function verifyTelephoneQueue(page, origin, orderId) {
+  const path = `${origin}/api/admin/telephone-orders`;
+  const contactPath = `${origin}/api/orders/${orderId}/guest-contact`;
+  const refresh = page.getByRole('button', { name: 'Refresh telephone queue', exact: true });
+  const notes = page.getByLabel('Call notes / unavailable items / price discrepancies');
+  const save = page.getByRole('button', { name: 'Save telephone response' });
+  let status = 200;
+  let denyContact = false;
+  let reads = 0;
+  let heldRead;
+  const entry = {
+    order: { id: orderId, placedAt: new Date().toISOString(), reservationExpiresAt: new Date(Date.now() + 600000).toISOString(), subtotalCents: 500, totalCents: 600 },
+    restaurant: { name: 'Telephone polling fixture', phone: '5550100' },
+    confirmation: { status: 'pending', version: 1 },
+    items: [],
+    hours: [],
+  };
+  await page.route(path, async route => {
+    reads++;
+    await heldRead;
+    await route.fulfill({ status, json: status === 200 ? [entry] : { error: 'Injected telephone queue refresh failure' } });
+  });
+  await page.route(`${origin}/api/admin/telephone-restaurants`, route => route.fulfill({ json: [{
+    id: 'telephone-restaurant-fixture', name: 'Receipt mode fixture', phone: '5550100', receiptMode: 'telephone',
+  }] }));
+  await page.route(contactPath, route => denyContact
+    ? route.fulfill({ status: 403, json: { error: 'Contact access denied by fixture' } })
+    : route.fulfill({ json: { name: 'Guest contact fixture', phone: '5550101', email: 'guest@example.invalid' } }));
+  await page.reload();
+  await notes.fill('Keep this call draft through polling.');
+  await page.getByText('Configure restaurant receipt modes', { exact: true }).click();
+  const receiptMode = page.getByText('Receipt mode fixture', { exact: true });
+  await receiptMode.waitFor();
+  const contact = page.getByRole('button', { name: 'Guest delivery contact', exact: true });
+  const callGuest = page.getByRole('link', { name: 'Call guest', exact: true });
+  const contactEmail = page.getByText(/guest@example\.invalid/);
+  await contact.click();
+  await callGuest.waitFor();
+  await contactEmail.waitFor();
+  await contact.click();
+  denyContact = true;
+  await contact.click();
+  await page.getByRole('alert').filter({ hasText: 'Contact access denied by fixture' }).waitFor();
+  assert.equal(await callGuest.count(), 0, 'A denied contact refresh removes the cached phone number');
+  assert.equal(await contactEmail.count(), 0);
+  await contact.click();
+  denyContact = false;
+  await contact.click();
+  await callGuest.waitFor();
+
+  async function holdRead(start, verify) {
+    let release;
+    heldRead = new Promise(resolve => { release = resolve; });
+    const requested = page.waitForRequest(path);
+    const responded = page.waitForResponse(path);
+    try {
+      await start();
+      await requested;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      await verify();
+    } finally {
+      release();
+      heldRead = undefined;
+    }
+    assert.ok((await responded).ok());
+    await refresh.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('button')]
+      .some(button => button.textContent.trim() === 'Refresh telephone queue' && !button.disabled));
+  }
+  await holdRead(() => page.clock.fastForward(10001), async () => {
+    assert.equal(await refresh.isEnabled(), true, 'The automatic fetch must leave the button enabled');
+    assert.equal(await refresh.evaluate(button => getComputedStyle(button).opacity), '1');
+    const alreadyStarted = reads;
+    await refresh.click();
+    assert.equal(await refresh.isDisabled(), true, 'A manual refresh still shows its busy state');
+    assert.equal(reads, alreadyStarted, 'A manual click can join an automatic refresh without replaying it');
+  });
+  const beforeManual = reads;
+  await holdRead(() => refresh.click(), async () => {
+    assert.equal(await refresh.isDisabled(), true, 'A standalone manual refresh is busy until its response');
+  });
+  assert.equal(reads, beforeManual + 1);
+
+  for (const nextStatus of [503, 200, 403]) {
+    status = nextStatus;
+    const responded = page.waitForResponse(response => response.url() === path && response.status() === status);
+    await page.clock.fastForward(nextStatus === 503 ? 10001 : 13001);
+    await responded;
+    if (status === 403) {
+      await notes.waitFor({ state: 'detached' });
+      await receiptMode.waitFor({ state: 'detached' });
+    } else {
+      const stale = page.getByText(/The telephone queue could not refresh\. Drafts are retained/);
+      if (status === 503) {
+        // Let each normal retry settle before advancing to the next backoff.
+        for (const delay of [1000, 2000, 4000]) {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+          const retry = page.waitForResponse(response => response.url() === path && response.status() === 503);
+          await page.clock.fastForward(delay + 100);
+          await retry;
+        }
+        await stale.waitFor();
+      } else {
+        await stale.waitFor({ state: 'detached' });
+      }
+      assert.equal(await notes.inputValue(), 'Keep this call draft through polling.');
+      assert.equal(await save.isDisabled(), status === 503);
+    }
+  }
+}
+
+export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'ffffffff-ffff-4fff-afff-ffffffffffff' }) {
+  const config = await api('admin', '/commerce/config');
+  for (const [name, options] of [
+    ['phone', {}],
+    ['desktop', { viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false }],
+  ]) {
+    const page = await actor('admin', options);
+    try {
+      await page.addInitScript(() => {
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        window.qaOwnerAnchorScrolls = 0;
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'system') window.qaOwnerAnchorScrolls++;
+          return scrollIntoView.apply(this, args);
+        };
+      });
+      await page.clock.install();
+      let supportReads = 0;
+      let configReads = 0;
+      let supportStatus = 200;
+      const supportPath = `${origin}/api/admin/support/cases`;
+      await page.route(supportPath, route => supportStatus !== 200
+        ? route.fulfill({ status: supportStatus, json: { error: 'Injected queue refresh error' } })
+        : route.fulfill({ json: [{
+        id: 'browser-support-refresh', subject: `Support update ${++supportReads}`, message: 'Disposable support fixture',
+        status: 'open', version: supportReads, orderId: null, resolution: null,
+      }] }));
+      await page.route(`${origin}/api/commerce/config`, route => route.fulfill({ json: {
+        ...config, pricing: { ...config.pricing, deliveryFeeCents: config.pricing.deliveryFeeCents + 100 * configReads++ },
+      } }));
+      await page.goto(`${origin}/operations#system`);
+      await page.waitForFunction(() => window.qaOwnerAnchorScrolls === 1);
+      const open = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Pricing settings$/ }) });
+      const closed = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Payment setup, delivery-area checks and guest test access$/ }) });
+      await page.getByRole('heading', { name: /Support update 1/ }).waitFor();
+      await closed.locator(':scope > summary').click();
+      await closed.locator(':scope > summary').click();
+      const lookup = page.getByLabel('Payment verification order ID');
+      await lookup.fill(orderId);
+      await page.getByRole('button', { name: 'Inspect saved payment', exact: true }).click();
+      const inspection = page.getByRole('region', { name: 'Saved payment evidence' });
+      await inspection.waitFor();
+      const ledger = page.getByRole('heading', { name: 'Operational ledger' }).locator('..');
+      const appliedScope = ledger.getByText(`Showing journals for order ${orderId}.`, { exact: true });
+      const filter = ledger.getByLabel('Filter by order ID');
+      await filter.fill(orderId);
+      await ledger.getByRole('button', { name: 'Apply filter' }).click();
+      await appliedScope.waitFor();
+      await filter.fill('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa');
+      await open.locator(':scope > summary').click();
+      const fee = open.getByLabel('Delivery fee ($)', { exact: true });
+      await fee.fill('8.91');
+      await fee.evaluate(input => {
+        input.scrollIntoView({ block: 'center', behavior: 'instant' });
+        window.qaAdminDraftInput = input;
+      });
+      const initialTop = (await fee.boundingBox()).y;
+      const scrollBefore = await page.evaluate(() => scrollY);
+      assert.ok(scrollBefore > 0);
+
+      const poll = page.waitForResponse(supportPath);
+      await page.clock.fastForward(31000);
+      assert.ok((await poll).ok());
+      await page.getByRole('heading', { name: /Support update [2-9]/ }).first().waitFor();
+      const configurationRefresh = page.waitForResponse(`${origin}/api/commerce/config`);
+      await page.evaluate(() => {
+        window.qaAuthRevision = 1;
+        window.dispatchEvent(new Event('qa-auth-change'));
+        // Refocus refreshes stale configuration alongside the interval reads.
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+      assert.ok((await configurationRefresh).ok());
+      await open.getByText(/Saved pricing changed while you were editing/).waitFor();
+      assert.equal(await open.getAttribute('open'), '', `${name}: expanded section survives refresh`);
+      assert.equal(await closed.getAttribute('open'), null, `${name}: intentionally closed section stays closed`);
+      assert.equal(await fee.inputValue(), '8.91', `${name}: unsaved price survives refresh`);
+      assert.equal(await fee.evaluate(input => input === window.qaAdminDraftInput && document.activeElement === input), true);
+      assert.equal(await filter.inputValue(), 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa');
+      assert.ok(await appliedScope.isVisible());
+      assert.ok(await inspection.isVisible());
+      assert.equal(await page.evaluate(() => window.qaOwnerAnchorScrolls), 1, `${name}: polling never realigns the initial hash`);
+      const currentTop = (await fee.boundingBox()).y;
+      assert.ok(Math.abs(currentTop - initialTop) <= 3, `${name}: edited field moved from ${initialTop} to ${currentTop}`);
+      assert.equal(await open.getByRole('button', { name: 'Save pricing policy for provider testing' }).isDisabled(), true);
+      await open.getByRole('button', { name: 'Discard draft and load saved pricing' }).click();
+      assert.equal(await fee.inputValue(), String((config.pricing.deliveryFeeCents + 100 * (configReads - 1)) / 100));
+
+      const supportNote = page.getByRole('textbox', { name: 'Response to requester' });
+      const saveCase = page.getByRole('button', { name: 'Update case & notify requester' });
+      await supportNote.fill('Keep this unsent response through queue updates.');
+      for (const status of [503, 200, 403]) {
+        supportStatus = status;
+        const refreshed = page.waitForResponse(response => response.url() === supportPath && response.status() === status);
+        await page.clock.fastForward(31000);
+        await refreshed;
+        if (status === 503) await page.getByText(/Support queue could not refresh. Drafts are retained/).waitFor();
+        if (status === 200) await page.getByText(/Support queue could not refresh/).waitFor({ state: 'detached' });
+        if (status === 403) {
+          await supportNote.waitFor({ state: 'detached' });
+        } else {
+          assert.equal(await supportNote.inputValue(), 'Keep this unsent response through queue updates.');
+          assert.equal(await saveCase.isDisabled(), status === 503);
+        }
+      }
+
+      // A slow initial read must not realign the page after an owner starts work.
+      const health = await api('admin', '/admin/operational-health');
+      let releaseHealth;
+      const holdHealth = new Promise(resolve => { releaseHealth = resolve; });
+      await page.route(`${origin}/api/admin/operational-health`, async route => {
+        await holdHealth;
+        await route.fulfill({ json: health });
+      });
+      try {
+        await page.reload();
+        await open.locator(':scope > summary').click();
+      } finally {
+        releaseHealth();
+      }
+      await page.getByText(/Last updated:/).first().waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(() => window.qaOwnerAnchorScrolls), 0, `${name}: interaction cancels delayed shortcut alignment`);
+      assert.equal(await open.getAttribute('open'), '');
+      await verifyTelephoneQueue(page, origin, orderId);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log('PASS: administrator polling and same-account session updates preserve viewport, section state, drafts, ledger scope and inspection in phone and desktop Chromium.');
+  console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
+  console.log('PASS: guest contact denial clears cached contact details until a successful authorized read.');
+}
