@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 export type Confirmation = {
   mode: "electronic" | "telephone";
@@ -16,8 +17,17 @@ export function useRestaurantConfirmation(orderId: string) {
   });
 }
 export function RestaurantConfirmation({ orderId }: { orderId: string }) {
+  const [manualRefresh, setManualRefresh] = useState(false);
   const state = useRestaurantConfirmation(orderId),
     v = state.data;
+  async function refreshConfirmation() {
+    setManualRefresh(true);
+    try {
+      await state.refetch({ cancelRefetch: false });
+    } finally {
+      setManualRefresh(false);
+    }
+  }
   let message = "Order status is loading.";
   if (v) {
     if (v.orderStatus === "cancelled")
@@ -62,8 +72,8 @@ export function RestaurantConfirmation({ orderId }: { orderId: string }) {
         )}
       <button
         className="roco-button"
-        disabled={state.isFetching}
-        onClick={() => void state.refetch()}
+        disabled={state.isLoading || manualRefresh}
+        onClick={() => void refreshConfirmation()}
       >
         Refresh restaurant confirmation
       </button>

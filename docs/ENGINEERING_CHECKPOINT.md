@@ -1,3 +1,48 @@
+# December 25 — Closed-gate preflight and native validation recovery
+
+At 02:06:33 Eastern the strict read-only verifier passed all 23 hosted checks
+on `a9267d8354026254a5d56b15c1fb5fe898513365`. Both ordering gates, live
+charges, TEST payouts, processed checkout payload retention and municipal
+enforcement were off, and there was no active TEST deadline. The configured
+native staging contract passed for both app audiences on the same backend.
+
+The owner confirmed Test Kitchen's Friday hours of 09:00–23:00 Eastern,
+test order acceptance enabled, no open orders, and a maximum of one. Provider
+push sending, TEST payouts and checkout payload retention showed Disabled.
+Operations reported one queued, one in reconciliation and one succeeded finance
+operation, one processed webhook, zero webhooks requiring reconciliation and
+zero exhausted notification deliveries. The two open finance rows require
+order-scoped read-only identification before authorizing a new window.
+No settings, order, provider operation or financial record changed.
+
+The December 24 documentation head `18dc3fc` passed both Validate runs and
+both Android build jobs. GitHub annotations say the two iOS jobs were never
+acquired by a hosted runner and note macOS arm64 capacity constraints. The
+failed jobs were rerun without workflow changes. The Driver iOS compile then
+passed; Customer iOS is still queued. A separate configured, signed-out iOS
+simulator smoke run was started for both audiences using the accepted backend.
+Earlier signed Android and physical Driver v258 evidence still applies only
+to the versions and scopes originally tested.
+[Native rerun](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51539556843)
+· [Configured iOS smoke](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51744932023)
+
+Locally, the API suite passed 332 tests with two PostgreSQL-only skips. It
+verified the corrected Stripe card allowlist and the worker's hold after a
+permanent HTTP 400, plus isolation of a held checkout from a separate order.
+The web typecheck, production build, Chromium delivery workflow with simulated
+payment, and 38 native configuration and policy checks passed. The web change
+disables Prepare when a checkout is held, and manual restaurant confirmation
+refresh joins an in-flight background read without blinking. The phone-width
+browser regression verifies that behavior and suppresses older checkout links.
+The web change is local/PR scope and the accepted deployment remains `a9267d8`.
+
+Hosted validation of the corrected create request still needs one supervised
+private Stripe TEST checkout. Agree on a fresh window within restaurant hours
+and verify current menu, stock and the approved destination before activation.
+Prior authorization and deadlines do not carry forward. Keep both gates closed
+until the attached finance baseline is understood and the owner explicitly
+authorizes the new bounded window.
+
 # December 24 — Stripe TEST compatibility release deployed
 
 The owner deployed `a9267d8354026254a5d56b15c1fb5fe898513365` to the existing

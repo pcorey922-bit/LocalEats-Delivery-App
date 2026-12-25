@@ -147,6 +147,7 @@ export function CheckoutPanel({
     ? operations.data.find((op) => op.kind === "checkout") : undefined;
   const url = checkoutAvailable && operation?.state === "succeeded" ? operation.result?.url : null;
   const waiting = !!operation && checkoutIsPending(operation);
+  const reviewRequired = operation?.state === "failed" || operation?.state === "reconciliation";
   return (
     <section aria-label="Secure payment">
       {confirmation.data?.mode==="telephone"&&confirmation.data.status!=="accepted"&&<p>Waiting for genuine restaurant confirmation. No payment can be requested yet.</p>}
@@ -161,7 +162,7 @@ export function CheckoutPanel({
       <button
         className="roco-button primary"
         disabled={
-          !checkoutAvailable || !hasVerifiedOperations || checkout.isPending || waiting || !!url
+          !checkoutAvailable || !hasVerifiedOperations || checkout.isPending || waiting || reviewRequired || !!url
         }
         onClick={() => checkout.mutate()}
       >
@@ -189,7 +190,7 @@ export function CheckoutPanel({
           Open Stripe test checkout
         </button>
       )}
-      {operation && ["failed", "reconciliation"].includes(operation.state) && (
+      {operation && reviewRequired && (
         <p className="roco-alert" role="alert">
           Payment setup needs support review. Reference: {operation.id}. No
           payment confirmation has been received.

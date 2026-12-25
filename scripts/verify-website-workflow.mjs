@@ -211,7 +211,7 @@ try {
   let denyCheckoutRead = true;
   let savedCheckout = false;
   let checkoutWrites = 0;
-  let checkoutProcessing = false;
+  let checkoutState = 'succeeded';
   await customer.route(checkoutPath, async route => {
     checkoutWrites++;
     const upstream = await route.fetch({ headers: { ...route.request().headers(), 'x-test-user': ids.customer } });
@@ -221,7 +221,7 @@ try {
   await customer.route(operationPath, route => denyCheckoutRead
     ? route.fulfill({ status: 403, json: { error: 'Checkout access denied' } })
     : route.fulfill({ json: savedCheckout ? [
-      { id: operationId, kind: 'checkout', state: checkoutProcessing ? 'processing' : 'succeeded', result: checkoutProcessing ? null : { url: 'https://checkout.example.invalid/test' } },
+      { id: operationId, kind: 'checkout', state: checkoutState, result: checkoutState === 'succeeded' ? { url: 'https://checkout.example.invalid/test' } : null },
       { id: 'older-checkout-fixture', kind: 'checkout', state: 'succeeded', result: { url: 'https://checkout.example.invalid/older' } },
     ] : [] }));
   const orderHistoryPath = '**/api/orders/me';
@@ -255,11 +255,16 @@ try {
   assert.equal((await checkoutResult.json()).mode, 'sandbox');
   const openCheckout = customer.getByRole('button', { name: 'Open Stripe test checkout', exact: true });
   await openCheckout.waitFor();
-  checkoutProcessing = true;
+  checkoutState = 'processing';
   await customer.reload();
   await customer.getByRole('button', { name: 'Preparing secure checkout…', exact: true }).waitFor();
   assert.equal(await openCheckout.count(), 0, 'An older attempt cannot replace the current processing checkout');
-  checkoutProcessing = false;
+  checkoutState = 'reconciliation';
+  await customer.getByRole('alert').filter({ hasText: 'Payment setup needs support review' }).waitFor();
+  assert.equal(await prepareCheckout.isDisabled(), true, 'Held checkout cannot be resubmitted');
+  assert.equal(await openCheckout.count(), 0, 'Held checkout cannot expose an older link');
+  checkoutState = 'succeeded';
+  await customer.reload();
   await openCheckout.waitFor();
   assert.equal(checkoutWrites, 1, 'Reloading order history must recover checkout without a second POST');
   denyCheckoutRead = true;
@@ -267,6 +272,43 @@ try {
   assert.equal(await openCheckout.count(), 0);
   denyCheckoutRead = false;
   await openCheckout.waitFor();
+
+  const confirmationPath = `${origin}/api/orders/${order.id}/confirmation`;
+  const refreshConfirmation = customer.getByRole('button', { name: 'Refresh restaurant confirmation', exact: true });
+  let confirmationReads = 0;
+  let heldConfirmation;
+  await customer.route(confirmationPath, async route => {
+    confirmationReads++;
+    await heldConfirmation;
+    await route.fulfill({ json: { mode: 'electronic', status: null, orderStatus: 'placed', preparationMinutes: null } });
+  });
+  const viewport = customer.viewportSize();
+  await customer.setViewportSize({ width: 412, height: 915 });
+  await customer.clock.install();
+  const firstConfirmation = customer.waitForResponse(confirmationPath);
+  await customer.reload();
+  await firstConfirmation;
+  await refreshConfirmation.waitFor();
+  let releaseConfirmation;
+  heldConfirmation = new Promise(resolve => { releaseConfirmation = resolve; });
+  const pollRequest = customer.waitForRequest(confirmationPath);
+  const pollResponse = customer.waitForResponse(confirmationPath);
+  try {
+    await customer.clock.fastForward(10001);
+    await pollRequest;
+    await customer.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    assert.equal(await refreshConfirmation.isEnabled(), true, 'Automatic confirmation polling must leave the button enabled');
+    const started = confirmationReads;
+    await refreshConfirmation.click();
+    assert.equal(await refreshConfirmation.isDisabled(), true, 'Manual refresh is busy until the read completes');
+    assert.equal(confirmationReads, started, 'A manual click joins the in-flight read');
+  } finally {
+    releaseConfirmation();
+  }
+  assert.ok((await pollResponse).ok());
+  await refreshConfirmation.click({ trial: true });
+  await customer.unroute(confirmationPath);
+  if (viewport) await customer.setViewportSize(viewport);
   await customer.unroute(checkoutPath);
   await customer.unroute(operationPath);
   await customer.unroute(orderHistoryPath);

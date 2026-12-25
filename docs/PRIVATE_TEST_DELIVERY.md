@@ -731,7 +731,7 @@ The supervising owner keeps the existing Render service accessible. The server
 enforces the configured UTC deadline without a timer or manual alarm. Reuse
 the recorded invited-customer Operations denial and signed-driver acceptance
 when the relevant release and permissions are unchanged.
-[Current preflight evidence](ENGINEERING_CHECKPOINT.md#december-22--supervised-private-test-delivery-preflight)
+[Engineering checkpoint](ENGINEERING_CHECKPOINT.md)
 
 - **Preflight.** Verify all required CI for the approved SHA, then confirm it
   on `/livez` and run the existing read-only staging verifier with both
@@ -740,11 +740,14 @@ when the relevant release and permissions are unchanged.
   have the expected roles.
   Review the existing Test Kitchen menu, stock, hours and approved service
   address. Use the existing Stripe TEST account and credentials.
+  Record the existing order and recovery queue baseline by category. Preserve
+  any historical held item. A newly unresolved item prevents a clean result.
 - **Open only for the authorized run.** Apply
   `ROCOEATS_PRIVATE_TEST_ORDERING_ENABLED=true` and
   `ROCOEATS_PRIVATE_TEST_ORDERING_EXPIRES_AT` with the approved absolute UTC
-  deadline together on the verified revision. For the December 23 03:45
-  Eastern cutoff, use `2026-12-23T08:45:00Z`. Run the staging verifier with
+  deadline together on the verified revision. Confirm the local date, Eastern
+  time, and UTC conversion for this run. Use a fresh deadline approved for
+  this window. Run the staging verifier with
   `--private-test-window` and compare `privateTestOrderingExpiresAt` with that
   exact cutoff. Confirm an uninvited identity is denied. Keep public ordering,
   live charges, TEST payouts and push sending disabled. Start Stripe checkout
@@ -754,7 +757,10 @@ when the relevant release and permissions are unchanged.
 - **Place and pay once.** Save the exact quote and order ID. Complete one
   Stripe TEST checkout using test payment details. Match the saved session,
   PaymentIntent, amount and currency to the processed signed webhook and
-  collected payment in RoCoEats.
+  collected payment in RoCoEats. If preparation or payment is interrupted,
+  recover the same order through Orders and check its saved operation and
+  Stripe TEST evidence before taking another action. A held checkout needs
+  support review. An expired or cancelled order ends the run.
 - **Fulfill one order.** Restaurant accepts, prepares and marks ready.
   Dispatcher assigns one eligible online driver or confirms a single driver
   claim. In the assignment, open external navigation while stationary, verify
@@ -774,9 +780,13 @@ when the relevant release and permissions are unchanged.
   and restore any approved temporary fixture settings. Preserve any saved
   order, including one with an uncertain checkout response. Inspect it after
   closure. Reconcile only the authorized order against exact Stripe TEST
-  evidence and require a balanced ledger with zero missing baselines. Record
-  pending or mismatched evidence and avoid repeat checkout, refund, transfer
-  or provider sends.
+  evidence. Verify one RoCoEats order, one matching Stripe TEST Checkout
+  Session, one successful PaymentIntent and one charge for the amount and
+  currency saved on the order. Match the signed webhook and Stripe fee and net
+  to the posted entries. Require a balanced ledger with zero missing baselines
+  and compare the recovery queues against preflight. Record pending or
+  mismatched evidence and avoid repeat checkout, refund, transfer or provider
+  sends.
 
 ## Website release to the existing service (approval required)
 
