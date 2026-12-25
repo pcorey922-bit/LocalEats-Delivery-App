@@ -31,8 +31,8 @@ backend. Driver compiled and installed
 on iOS 26.5. Its cold launch timed out after CoreSimulator reported Booted
 without completing bootstatus, and the built-in Settings launch timed out as
 well. That run supplies installation evidence and no signed-out launch pass.
-The Customer simulator job subsequently acquired a runner. GitHub will not
-rerun Driver while that workflow is in progress.
+The Customer configured simulator smoke passed, including signed-out
+installation, launch and restart. Driver was rerun after Customer finished.
 Earlier signed Android and physical Driver v258 evidence still applies only
 to the versions and scopes originally tested.
 [Native rerun](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51539556843)
@@ -65,7 +65,8 @@ Validate on `277ddba` failed its mobile-width account fixture after a second
 44px geometry read. Owner button CSS already requires a 44px minimum. The
 fixture now verifies the computed minimum and layout height on all four tabs,
 while retaining viewport overflow checks at 320, 390, 768 and 1440 pixels.
-The local account browser suite passed.
+The full local account browser suite and both Validate runs passed on the
+correction commit `d33fcca`.
 
 Hosted validation of the corrected create request still needs one supervised
 private Stripe TEST checkout. Agree on a fresh window within restaurant hours
@@ -87,10 +88,27 @@ with both ordering gates closed.
 The owner explicitly authorized exactly one supervised private Stripe TEST
 delivery on December 25 from 02:30 to 04:00 Eastern (07:30–09:00 UTC). The
 server cutoff is `2026-12-25T09:00:00Z`; the latest new Checkout Session start
-is 03:29 Eastern. Save the deadline with both gates closed, and open only
-private TEST ordering at or after the agreed start. Verify the exact running
-SHA, cutoff and safeguards before any order. The historical cancelled order,
+is 03:29 Eastern. The owner saved the exact cutoff in Render using Save only,
+verified the previous value was `2026-12-24T08:45:00Z`, and left both gates
+closed. The owner applied only the private TEST flag after 02:30 Eastern.
+Render reported Live on the existing build in 30.6 seconds. At 02:33:39
+Eastern all 23 open-window checks passed on the exact approved SHA. The
+live cutoff matched `2026-12-25T09:00:00.000Z`. Public ordering, live
+charges, TEST payouts, payload retention and municipal enforcement remained
+off. The authenticated push safeguard was verified earlier this session and
+was outside the configuration change. The owner was asked to place the single
+order, preserve it on an ambiguous response and wait before payment.
+The historical cancelled order,
 its two recovery rows and other prior financial records remain untouched.
+At 02:35 Eastern the owner reported the new single order was saved for
+$19.19, with restaurant confirmation pending and payment unpaid. Reservation
+expires at 02:50:07 Eastern. No second order or payment was initiated. The
+owner prepared checkout once at 02:36 Eastern. The $19.19 order displayed
+**Open Stripe test checkout** without an error. This hosted evidence confirms
+the corrected create request returned a session accepted by the app. No
+payment had been entered at that point. The owner was asked to verify TEST
+mode and the exact $19.19 USD total at Stripe before submitting test payment
+once, and to stop on any ambiguous response.
 Close the private gate immediately on completion, failure, loss of supervision
 or cutoff, verify closure, and restore the previous saved December 24 deadline
 (`2026-12-24T08:45:00Z`). Keep the new permanent Test Kitchen hours.
