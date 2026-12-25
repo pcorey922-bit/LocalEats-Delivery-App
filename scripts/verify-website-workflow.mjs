@@ -669,17 +669,35 @@ try {
   assert.ok((await applyLedgerFilter(order.id)).ok());
   await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();
   const ledgerPath = '**/api/admin/ledger?*';
+  const refreshLedgerButton = ledgerPanel.getByRole('button', { name: 'Refresh', exact: true });
+  const renewalStart = await admin.evaluate(() => window.qaTokenRefreshes ?? 0);
+  const renewedReads = [];
+  await admin.route(ledgerPath, route => {
+    const request = route.request();
+    assert.equal(request.method(), 'GET');
+    assert.equal(new URL(request.url()).searchParams.get('orderId'), order.id);
+    const renewed = request.headers().authorization === 'Bearer qa-refreshed-token';
+    renewedReads.push(renewed);
+    return renewed ? route.fallback() : route.fulfill({ status: 401, json: { error: 'Ledger session expired' } });
+  });
+  const authorizedLedger = admin.waitForResponse(response => response.ok() &&
+    response.url().includes('/api/admin/ledger?') && response.request().headers().authorization === 'Bearer qa-refreshed-token');
+  await refreshLedgerButton.click();
+  await authorizedLedger;
+  assert.deepEqual(renewedReads, [false, true]);
+  assert.equal(await admin.evaluate(() => window.qaTokenRefreshes ?? 0), renewalStart + 1);
+  await admin.unroute(ledgerPath);
   let deniedLedgerReads = 0;
   await admin.route(ledgerPath, route => {
     deniedLedgerReads++;
     return route.fulfill({ status: 403, json: { error: 'Ledger access denied' } });
   });
-  const refreshLedgerButton = ledgerPanel.getByRole('button', { name: 'Refresh', exact: true });
   await refreshLedgerButton.click();
   await ledgerPanel.getByRole('alert').filter({ hasText: 'Ledger access denied' }).waitFor();
   assert.equal(await ledgerPanel.getByText(/Showing journals for order/).count(), 0);
   assert.equal(await ledgerPanel.getByRole('table').count(), 0);
   assert.equal(deniedLedgerReads, 1);
+  assert.equal(await admin.evaluate(() => window.qaTokenRefreshes ?? 0), renewalStart + 1, 'A forbidden ledger read must not renew the session');
   await admin.unroute(ledgerPath);
   await refreshLedgerButton.click();
   await ledgerPanel.getByText(`Showing journals for order ${order.id}.`, { exact: true }).waitFor();

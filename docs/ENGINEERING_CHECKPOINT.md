@@ -11,8 +11,14 @@ test order acceptance enabled, no open orders, and a maximum of one. Provider
 push sending, TEST payouts and checkout payload retention showed Disabled.
 Operations reported one queued, one in reconciliation and one succeeded finance
 operation, one processed webhook, zero webhooks requiring reconciliation and
-zero exhausted notification deliveries. The two open finance rows require
-order-scoped read-only identification before authorizing a new window.
+zero exhausted notification deliveries. The owner verified both open finance
+rows belong to the cancelled $19.19 order. Its `checkout` sits in
+`reconciliation` after nine worker claims with
+`CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME`. Its sibling `expire_checkout` is
+queued with zero attempts and is fenced by that reconciliation hold. The
+queue's eligibility check and order lock scope the hold to the original order.
+The API regression confirms another order can proceed while those rows remain
+held. Preserve the original rows. The baseline recovery queue is not empty.
 No settings, order, provider operation or financial record changed.
 
 The December 24 documentation head `18dc3fc` passed both Validate runs and
@@ -36,12 +42,30 @@ refresh joins an in-flight background read without blinking. The phone-width
 browser regression verifies that behavior and suppresses older checkout links.
 The web change is local/PR scope and the accepted deployment remains `a9267d8`.
 
+The owner also reported a hosted operational-ledger HTTP 401 while finance
+queue reads succeeded. A single manual ledger refresh restored access and
+confirmed a balanced trial balance with zero missing payment baselines. The
+deployed 401 source is the private staging middleware and does not establish
+an administrator role denial. The next web candidate uses the existing
+bounded session renewal for this read and keys the cached report by principal.
+Chromium verified a single renewed GET with the same order scope after 401,
+and a 403 still hides the report without renewing the token. The typecheck
+and production web build passed.
+
 Hosted validation of the corrected create request still needs one supervised
 private Stripe TEST checkout. Agree on a fresh window within restaurant hours
 and verify current menu, stock and the approved destination before activation.
 Prior authorization and deadlines do not carry forward. Keep both gates closed
-until the attached finance baseline is understood and the owner explicitly
-authorizes the new bounded window.
+until the owner explicitly authorizes the new bounded window and its agreed
+start arrives.
+
+The owner authorized a permanent 00:00–24:00 Eastern schedule for all seven
+days for the fictional staging Test Kitchen. The authenticated restaurant must
+save and verify those rows with accepting test orders on and capacity one.
+The proposed December 25 02:30–04:00 Eastern window is 07:30–09:00 UTC. The
+latest new Checkout Session start for that cutoff is 03:29 Eastern. This
+proposal is not activation approval. Existing orders and recovery records
+are outside the fixture change.
 
 # December 24 — Stripe TEST compatibility release deployed
 

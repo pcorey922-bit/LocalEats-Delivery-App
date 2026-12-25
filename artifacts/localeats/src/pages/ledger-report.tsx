@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
-import { retryAccountRead } from "../lib/account-read";
+import { retryAccountRead, sessionRead } from "../lib/account-read";
+import { useAuth } from "../lib/auth";
 type Report = {
   balanced: boolean;
   currency: string;
@@ -34,17 +35,18 @@ function amount(cents: string | number) {
   return `${n < 0n ? "-" : ""}$${(absolute / 100n).toLocaleString("en-US")}.${String(absolute % 100n).padStart(2, "0")}`;
 }
 export function LedgerReport() {
+  const { userId, getToken } = useAuth();
   const [filter, setFilter] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
   const query = useQuery<Report>({
-    queryKey: ["admin-ledger", filter, cursor],
+    queryKey: ["admin-ledger", userId, filter, cursor],
     retry: retryAccountRead,
     queryFn: async ({ signal }) => {
-      const report = await customFetch<Report>(
+      const report = await sessionRead((headers, requestSignal) => customFetch<Report>(
         `/api/admin/ledger?limit=20${filter ? `&orderId=${encodeURIComponent(filter)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-        { signal },
-      );
+        { headers, signal: requestSignal },
+      ), getToken, { signal });
       if (report.scope?.orderId !== (filter || null)) {
         throw new Error("The ledger response did not confirm the requested order filter.");
       }
