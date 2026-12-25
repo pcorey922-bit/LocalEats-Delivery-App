@@ -139,17 +139,18 @@ try {
   assert.ok(await noGps.evaluate(()=>window.dutyNativeRequests>=8),'Pulses use native JSON without a Fetch body promise');
   assert.equal(await noGps.evaluate(()=>window.bgUploads),0,'Native keepalive cannot fabricate GPS');
   assert.equal(await noGps.getByRole('button',{name:'Reconnect on this device',exact:true}).count(),0);
-  await noGps.getByText('Last server heartbeat acknowledgement:',{exact:false}).waitFor();
+  await noGps.getByText('Last background heartbeat acknowledgement:',{exact:false}).waitFor();
   await noGps.evaluate(()=>window.emitDutyError('DUTY_ACK_EXPIRED'));
   await noGps.getByText('Location session: DRIVER_DEVICE_RECONNECT_REQUIRED',{exact:true}).waitFor();
   await noGps.waitForFunction(()=>window.bgRemovals.includes('watch-1'));
   await noGps.getByText('Location recovery: DUTY_ACK_EXPIRED',{exact:true}).waitFor();
-  await noGps.getByText('Last server heartbeat acknowledgement:',{exact:false}).waitFor();await noGps.close();
+  await noGps.getByText('Last background heartbeat acknowledgement:',{exact:false}).waitFor();await noGps.close();
   console.log('PASS: native pulses maintain authenticated presence over 160 seconds with ZERO GPS uploads; native acknowledgement expiry removes watcher and requires explicit reconnect. Bridge/API simulated; actual Java lease policy tested separately.');
   // Reproduce the observed Go-online-only path without real GPS or hosted writes.
   const duty=await browser.newPage();await duty.clock.install();
   await duty.goto(`http://127.0.0.1:${server.address().port}`);
   await duty.getByText('Foreground-only location sharing',{exact:true}).waitFor({timeout:3000});
+  await duty.getByText(/Last background heartbeat acknowledgement: Not yet confirmed\. Last accepted background GPS upload: Not yet confirmed\./).waitFor();
   await duty.evaluate(()=>{window.dutyLease=true;window.dutyLastHeartbeat=Date.now();window.setAppActive(false);});
   await duty.waitForFunction(()=>window.foregroundRemovals>0);
   const beforeHidden=await duty.evaluate(()=>window.dutyHeartbeats);

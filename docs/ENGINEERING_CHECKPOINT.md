@@ -32,7 +32,9 @@ on iOS 26.5. Its cold launch timed out after CoreSimulator reported Booted
 without completing bootstatus, and the built-in Settings launch timed out as
 well. That run supplies installation evidence and no signed-out launch pass.
 The Customer configured simulator smoke passed, including signed-out
-installation, launch and restart. Driver was rerun after Customer finished.
+installation, launch and restart. The Driver rerun reached its preflight
+during the authorized open TEST window and correctly stopped on its closed-
+gate requirement. Retry after staging closure is independently verified.
 Earlier signed Android and physical Driver v258 evidence still applies only
 to the versions and scopes originally tested.
 [Native rerun](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/51539556843)
@@ -109,6 +111,49 @@ the corrected create request returned a session accepted by the app. No
 payment had been entered at that point. The owner was asked to verify TEST
 mode and the exact $19.19 USD total at Stripe before submitting test payment
 once, and to stop on any ambiguous response.
+At 02:39 Eastern the owner reported **Payment succeeded · collected** on the
+new $19.19 order. The order was still placed and restaurant confirmation
+pending. The historical order remained unchanged. The owner was asked to
+accept the paid order in the restaurant workspace. Exact Stripe and signed
+webhook evidence still needs order-scoped verification after fulfillment.
+At 02:42 Eastern the Test Kitchen owner selected **Mark accepted** once and
+the new paid order showed **Accepted**. The **Mark preparing** action was
+available. Both historical orders remained unchanged.
+While switching between Codex and Chrome, the owner returned to customer
+order history instead of the restaurant workspace. The new order was still
+**Accepted** with payment collected. The historical delivery receipt showed
+**Unable to load delivery receipt**. Preparing did not have a verified
+acknowledgement. Resume with a read-only check in the intended restaurant
+session. The source routes provide no evidence that the restaurant page
+automatically navigated to Orders. The Chrome transition and hosted receipt
+error cause remain unverified. Leave the historical receipt untouched.
+At 02:46 Eastern the owner verified read-only that the restaurant session
+and Incoming orders were accessible again. The paid order was still
+**Accepted**, with **Mark preparing** available. No action replay was needed
+to establish the saved state.
+At 02:48 Eastern the owner selected **Mark preparing** once and verified
+**Preparing**. The **Mark ready for pickup** action was available.
+At 02:49 Eastern the owner selected it once and verified **Ready for pickup**.
+No driver was assigned yet. The next action was to bring up the approved
+driver with a fresh device position while stationary.
+At 02:53 Eastern the signed Driver app showed **Online — ready for offers**
+and `DRIVER_READY_NATIVE`, with heartbeat and GPS acknowledgement fields
+still unconfirmed and background sharing off. Source inspection confirmed
+those device diagnostics are populated only by the background-sharing path.
+Server offer eligibility separately requires fresh accepted GPS and a fresh
+heartbeat. The owner was asked to enable native background sharing for this
+session and confirm acknowledgements before assignment.
+At 02:55 Eastern the stationary signed Driver app showed a confirmed server
+heartbeat from 02:54:52 and an accepted GPS upload from 02:54:51 Eastern
+after enabling background sharing. The delivery remained unclaimed. Dispatch
+was asked to verify current fresh GPS and assign the new ready order once.
+
+The next web candidate adds a bounded session renewal and a read-only retry
+for signed-in delivery receipt reads. A denied refresh hides cached proof;
+guest proof access remains under its existing authorization. The Chromium
+delivery workflow passed with injected 401 renewal, forbidden read and recovery.
+The Driver diagnostics now label the two timestamps as background-only. The
+background browser suite, web typecheck and production build passed.
 Close the private gate immediately on completion, failure, loss of supervision
 or cutoff, verify closure, and restore the previous saved December 24 deadline
 (`2026-12-24T08:45:00Z`). Keep the new permanent Test Kitchen hours.

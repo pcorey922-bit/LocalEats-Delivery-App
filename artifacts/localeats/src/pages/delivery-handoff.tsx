@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
+import { retryAccountRead, sessionRead } from "../lib/account-read";
+import { useAuth } from "../lib/auth";
 export function CustomerHandoff({
   orderId,
   delivered = false,
@@ -8,6 +10,7 @@ export function CustomerHandoff({
   orderId: string;
   delivered?: boolean;
 }) {
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const code = useMutation({
     mutationFn: () =>
       customFetch<{ code: string; expiresAt: string }>(
@@ -33,24 +36,36 @@ export function CustomerHandoff({
     };
   }, [delivered, expiresAt, receipt]);
   const proof = useQuery({
-    queryKey: ["delivery-proof", orderId],
-    queryFn: () =>
-      customFetch<{ method: string; confirmedAt: string } | null>(
-        `/api/orders/${orderId}/delivery-proof`,
-      ),
-    enabled: delivered,
+    queryKey: ["delivery-proof", orderId, userId],
+    queryFn: ({ signal }) => {
+      const read = (headers?: HeadersInit, requestSignal?: AbortSignal) =>
+        customFetch<{ method: string; confirmedAt: string } | null>(
+          `/api/orders/${orderId}/delivery-proof`, { headers, signal: requestSignal },
+        );
+      return isSignedIn ? sessionRead(read, getToken, { signal }) : read(undefined, signal);
+    },
+    enabled: delivered && isLoaded,
+    retry: retryAccountRead,
   });
   return (
     <section className="roco-card">
       <h3>{delivered ? "Delivery receipt" : "Your secure handoff"}</h3>
       {delivered ? (
-        <p>
-          {proof.data
-            ? `Delivery confirmed by customer code at ${new Date(proof.data.confirmedAt).toLocaleString()}`
-            : proof.isError
-              ? "Unable to load delivery receipt."
-              : proof.isLoading ? "Loading delivery receipt…" : "No handoff-code receipt is recorded for this delivery."}
-        </p>
+        proof.isError ? (
+          <>
+            <p role="alert">Unable to load delivery receipt.</p>
+            <button type="button" className="roco-button" disabled={proof.isFetching}
+              onClick={() => void proof.refetch()}>
+              Retry delivery receipt
+            </button>
+          </>
+        ) : (
+          <p>
+            {!isLoaded || proof.isPending ? "Loading delivery receipt…" : proof.data
+              ? `Delivery confirmed by customer code at ${new Date(proof.data.confirmedAt).toLocaleString()}`
+              : "No handoff-code receipt is recorded for this delivery."}
+          </p>
+        )
       ) : (
         <>
           <p>

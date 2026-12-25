@@ -96,7 +96,12 @@ export function DriverAvailability() {
     <section className="roco-card">
       <h2>Your availability</h2>
       <NativeDutyDiagnostics/>
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <><p role="status">Location session: {locationStatus}</p><p>Last server heartbeat acknowledgement: {evidence.heartbeatAt ? new Date(evidence.heartbeatAt).toLocaleTimeString() : 'Not yet confirmed'}. Last accepted GPS upload: {evidence.locationAt ? new Date(evidence.locationAt).toLocaleTimeString() : 'Not yet confirmed'}.</p>{evidence.failure && <p role="status">Location recovery: {evidence.failure}</p>}{evidence.locationFailure && <p role="status">GPS upload recovery: {evidence.locationFailure}</p>}</>}
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <>
+        <p role="status">Location session: {locationStatus}</p>
+        <p>Last background heartbeat acknowledgement: {evidence.heartbeatAt ? new Date(evidence.heartbeatAt).toLocaleTimeString() : 'Not yet confirmed'}. Last accepted background GPS upload: {evidence.locationAt ? new Date(evidence.locationAt).toLocaleTimeString() : 'Not yet confirmed'}.</p>
+        {evidence.failure && <p role="status">Location recovery: {evidence.failure}</p>}
+        {evidence.locationFailure && <p role="status">GPS upload recovery: {evidence.locationFailure}</p>}
+      </>}
       <p>
         Going online shares your current location with authorized dispatch while
         the RoCoEats app is active and you choose to stay online. Going offline

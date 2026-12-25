@@ -549,9 +549,31 @@ try {
   console.log('PASS: a lost driver handoff response recovers the committed delivery with one submission.');
   assert.equal(await driver.getByRole('region', { name: 'Navigate to Customer', exact: true }).count(), 0);
   assert.equal(await driver.getByText(/200 Test Delivery/).count(), 0);
+  const proofPath = `${origin}/api/orders/${order.id}/delivery-proof`;
+  const proofReads = [];
+  let receiptReadStatus = 401;
+  await customer.route(proofPath, route => {
+    assert.equal(route.request().method(), 'GET');
+    const renewed = route.request().headers().authorization === 'Bearer qa-refreshed-token';
+    proofReads.push(renewed);
+    return receiptReadStatus === 403 || (receiptReadStatus === 401 && !renewed)
+      ? route.fulfill({ status: receiptReadStatus, json: { error: 'Receipt fixture access check' } })
+      : route.fallback();
+  });
   await customer.reload();
   await customer.getByRole('heading', { name: 'Delivery receipt', exact: true }).waitFor();
-  await customer.getByText(/Delivery confirmed by customer code at/).waitFor();
+  const receipt = customer.getByText(/Delivery confirmed by customer code at/);
+  await receipt.waitFor();
+  assert.deepEqual(proofReads, [false, true]);
+  receiptReadStatus = 403;
+  await customer.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await customer.getByRole('alert').filter({ hasText: 'Unable to load delivery receipt.' }).waitFor();
+  assert.equal(await receipt.count(), 0, 'A denied refresh must hide the cached receipt');
+  assert.equal(proofReads.at(-1), false, 'A forbidden receipt does not renew the session');
+  receiptReadStatus = 200;
+  await customer.getByRole('button', { name: 'Retry delivery receipt', exact: true }).click();
+  await receipt.waitFor();
+  await customer.unroute(proofPath);
   const delivered = await api('customer', `/orders/${order.id}`);
   assert.equal(delivered.status, 'delivered');
   assert.equal(delivered.paymentStatus, 'succeeded');
@@ -711,11 +733,13 @@ try {
     return route.abort('failed');
   };
   await admin.route(`**${reconciliationPath}`, simulateRecording);
-  const refreshLedger = waitForLedger(order.id);
+  await admin.bringToFront();
   const orderCard = admin.locator('#orders article').filter({ hasText: order.id });
   await orderCard.getByLabel('Review reason', { exact: true }).fill('Verify the fixture charge and fee');
-  await orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' }).click();
-  assert.ok((await refreshLedger).ok());
+  const reconcileCharge = orderCard.getByRole('button', { name: 'Reconcile Stripe test charge' });
+  await reconcileCharge.click({ trial: true });
+  const [refreshedLedger] = await Promise.all([waitForLedger(order.id), reconcileCharge.click()]);
+  assert.ok(refreshedLedger.ok());
   await orderCard.getByRole('alert').filter({ hasText: 'Review the saved payment evidence and ledger before retrying.' }).waitFor();
   await inspection.getByText('pi_browser_fixture', { exact: true }).waitFor();
   const recordedEvidence = inspection.getByText('Recorded gross, fee and net (USD)', { exact: true }).locator('..');
