@@ -489,6 +489,21 @@ try {
   assert.equal((await (await locationReceipt).json()).accepted, true);
   await driver.getByText(/Last sent/).waitFor();
   assert.equal(deliveryLocationWrites, 2);
+  const lastAcceptedPosition = await driver.getByText(/Last sent/).textContent();
+  await driver.route(malformedLocation, route => route.fulfill({ json: { accepted: false } }));
+  await driver.clock.fastForward(16000);
+  await emitDeliveryFix(true);
+  await driver.getByText('Waiting for a newer GPS fix.', { exact: true }).waitFor();
+  assert.equal(await driver.getByText(/Last sent/).textContent(), lastAcceptedPosition);
+  await driver.unroute(malformedLocation);
+  await driver.getByRole('button', { name: 'Stop location sharing', exact: true }).click();
+  assert.equal(await driver.getByText(/Last sent/).count(), 0);
+  await driver.clock.fastForward(16000);
+  await emitDeliveryFix(true);
+  assert.equal(deliveryLocationWrites, 3, 'Stopping consent also fences a late watcher callback');
+  const watches = await driver.evaluate(() => window.qaForegroundWatchStarts);
+  await driver.getByRole('button', { name: 'Share delivery location', exact: true }).click();
+  await driver.waitForFunction(previous => window.qaForegroundWatchStarts > previous, watches);
   await driver.route(malformedLocation, route => route.fulfill({ status: 403, json: { error: 'Assignment access changed' } }));
   await driver.clock.fastForward(16000);
   await emitDeliveryFix(true);
@@ -499,7 +514,7 @@ try {
   await driver.unroute(malformedLocation);
   await driver.clock.fastForward(16000);
   await emitDeliveryFix(true); // A queued callback from the old watch is ignored.
-  assert.equal(deliveryLocationWrites, 3);
+  assert.equal(deliveryLocationWrites, 4);
   await driver.clock.setSystemTime(Date.now());
   await customer.reload();
   const tracking = customer.getByRole('region', { name: 'Delivery tracking', exact: true });
@@ -515,6 +530,11 @@ try {
   await customer.unroute(trackingPath);
   await refreshTracking.click();
   await mapLink.waitFor();
+  // A cutoff closes order intake without trapping an already collected order.
+  process.env.ROCOEATS_ORDERING_ENABLED = 'false';
+  const closedCommerce = await api('customer', '/commerce/config');
+  assert.equal(closedCommerce.publicOrderingEnabled, false);
+  assert.equal(closedCommerce.privateTestOrderingEnabled, false);
   const generateCode = async () => {
     const response = customer.waitForResponse(r => r.url().endsWith('/delivery-code'));
     await customer.getByRole('button', { name: 'Generate handoff code', exact: true }).click();
@@ -545,8 +565,9 @@ try {
   await driver.getByRole('button', { name: 'Confirm delivery with code', exact: true }).click();
   await driver.getByText(`Order ${order.id} · delivered`, { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(handoffWrites, 1);
+  process.env.ROCOEATS_ORDERING_ENABLED = 'true';
   await driver.unroute(handoffPath);
-  console.log('PASS: a lost driver handoff response recovers the committed delivery with one submission.');
+  console.log('PASS: with both ordering gates closed, a lost handoff response recovers the committed delivery with one submission.');
   assert.equal(await driver.getByRole('region', { name: 'Navigate to Customer', exact: true }).count(), 0);
   assert.equal(await driver.getByText(/200 Test Delivery/).count(), 0);
   const proofPath = `${origin}/api/orders/${order.id}/delivery-proof`;

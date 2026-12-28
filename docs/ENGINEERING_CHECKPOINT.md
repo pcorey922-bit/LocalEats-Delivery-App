@@ -1,3 +1,49 @@
+# December 28 — Resume the picked-up TEST assignment
+
+**Question 24 — PASS, owner-confirmed on signed Android.** The owner tapped
+**Confirm pickup** exactly once. The Driver app showed **Picked up** and
+displayed the customer handoff form. The owner left the code untouched,
+did not complete delivery and retained screenshot evidence privately.
+This is the last owner-confirmed pickup state. Current protected order and
+assignment status require a fresh authenticated read before resuming.
+
+The recovered working tree exactly matched the reported 10 files,
+354 additions and 45 deletions relative to `18dc3fc`. Code and tests were
+already committed through `95206d3`. The 19 remaining lines were checkpoint
+evidence for assignment, location, navigation and arrival and were preserved.
+
+The December 25 authorization window ended at 04:00 Eastern. At 02:04:32
+Eastern on December 28, all 23 read-only checks passed on the exact deployed
+`a9267d8354026254a5d56b15c1fb5fe898513365`. Both ordering gates, live charges,
+TEST payouts, checkout payload retention and municipal enforcement were off.
+The old deadline still appeared in readiness as an expired configured value.
+The public read does not verify the saved Render flag, provider push, current
+assignment, or driver sharing. No hosted state changed. The prior approval
+did not extend past its cutoff. Resume only the existing paid assignment after
+fresh authorization, with both ordering gates closed. Preserve the prior orders
+and recovery rows. Do not repeat pickup, checkout, or any provider payment.
+
+At approximately 02:07 Eastern the owner confirmed in authenticated
+Operations that the new order is **Out for delivery**, with one collected
+$19.19 TEST payment and the original assignment still active. The saved
+arrival and pickup timestamps were 03:06:04 and 03:07:23 Eastern on December
+25. The driver was disconnected, location was not shared, GPS was unavailable
+or stale, and zero approved drivers were online. There were no active timeout
+incidents. Provider push and TEST payouts showed Disabled. The inspection was
+read-only. Handoff remains untouched and completion-only approval was requested.
+
+The deployed handoff code and completion endpoints allow a paid, picked-up
+assignment to finish while order intake and GPS sharing are off. Completion
+records proof, events and internal earnings without a provider transaction.
+The isolated browser delivery workflow verified closed-gate handoff with one
+submission and recovery from a lost response.
+
+Foreground duty tracking previously posted accepted Dispatch fixes to the
+active delivery even with its sharing control off. Dispatch-only uploads now
+stay in the duty stream. Order tracking uses its explicit sharing control,
+which clears the upload status on stop and fences late callbacks. Native
+background consent and server assignment checks are unchanged.
+
 # December 25 — Closed-gate preflight and native validation recovery
 
 At 02:06:33 Eastern the strict read-only verifier passed all 23 hosted checks
@@ -147,6 +193,25 @@ At 02:55 Eastern the stationary signed Driver app showed a confirmed server
 heartbeat from 02:54:52 and an accepted GPS upload from 02:54:51 Eastern
 after enabling background sharing. The delivery remained unclaimed. Dispatch
 was asked to verify current fresh GPS and assign the new ready order once.
+At 03:00 Eastern the owner verified the assignment succeeded. Dispatch
+showed the assigned driver with fresh GPS and 6-meter accuracy. The order
+remained **Ready for pickup**, with no pickup confirmation. Order-specific
+tracking still showed no fresh shared position. Native background duty GPS
+updates Dispatch separately. The driver was asked to enable foreground
+**Share delivery location** on this assignment and confirm its timestamp.
+The stationary driver enabled foreground delivery sharing on the assigned
+order in the signed Android app and saw **Last sent** at 03:02:09 Eastern.
+The app only advances that display after server acceptance. Pickup was still
+untouched. The next step was to open the external pickup destination while
+stationary and return to the same assignment.
+At 03:03 Eastern the owner verified external Google Maps opened the expected
+Test Kitchen pickup destination, displayed routing, and returned to the
+same assignment in the signed Android Driver app. The owner stayed stationary.
+Arrival and pickup were still untouched. This verifies navigation handoff,
+without verifying an actual trip or an embedded Google Maps configuration.
+The owner recorded the simulated TEST arrival once while stationary. The
+signed Driver app showed **Arrival reported at 03:06:04** for the assignment.
+Pickup was still untouched at that point.
 
 The next web candidate adds a bounded session renewal and a read-only retry
 for signed-in delivery receipt reads. A denied refresh hides cached proof;

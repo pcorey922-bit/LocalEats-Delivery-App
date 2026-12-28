@@ -13,12 +13,10 @@ import { InvalidLocationReceipt, deviceLocationFailure, foregroundLocationOption
 
 export function DutyLocation({
   available,
-  activeOrderId,
   sessionId,
   onAccessLost,
 }: {
   available: boolean;
-  activeOrderId: string | null;
   sessionId?: string;
   onAccessLost?: (message: string, permissionDenied: boolean) => void;
 }) {
@@ -57,14 +55,12 @@ export function DutyLocation({
       }).catch(() => {});
     }
 
-    async function upload(
-      path: string, body: string,
-    ) {
+    async function upload(body: string) {
       const request = new AbortController();
       try {
         const receipt = await nativeStep('NATIVE_LOCATION_REQUEST_TIMEOUT', () =>
           driverDutyRequest<{ accepted: boolean }>(customFetch,
-            () => renew.current({ skipCache: true }), path, {
+            () => renew.current({ skipCache: true }), "/api/driver/location", {
               method: 'POST', body, signal: request.signal,
             }), controller.signal);
         if (typeof receipt?.accepted !== 'boolean') throw new InvalidLocationReceipt();
@@ -85,7 +81,9 @@ export function DutyLocation({
       inFlight = true;
       try {
         const body = sessionId ? JSON.stringify({ ...JSON.parse(payload), dutySessionId: sessionId }) : payload;
-        const accepted = await upload("/api/driver/location", body);
+        // Duty positions feed Dispatch. The assigned delivery has its own
+        // foreground sharing control and must honor its independent consent.
+        const accepted = await upload(body);
         if (stopped()) return;
         if (!accepted) {
           setMessage("Waiting for a newer GPS fix; the last position was not replaced.");
@@ -97,21 +95,6 @@ export function DutyLocation({
         if (firstOrRecovered) {
           void client.invalidateQueries({ queryKey: ["driver-availability"] });
           void client.invalidateQueries({ queryKey: ["driver-offers"] });
-        }
-        if (activeOrderId) {
-          try {
-            const delivered = await upload(
-              `/api/driver/orders/${encodeURIComponent(activeOrderId)}/location`, payload,
-            );
-            if (stopped()) return;
-            if (!delivered) {
-              setMessage("Delivery tracking is waiting for a newer GPS fix.");
-              return;
-            }
-          } catch (error) {
-            if (!stopped()) setMessage(`Delivery GPS: ${locationUploadFailure(error)}`);
-            return;
-          }
         }
         setLastSent(now);
       } catch (error) {
@@ -147,7 +130,7 @@ export function DutyLocation({
       permission?.removeEventListener("change", permissionChanged);
       if (watch) void Geolocation.clearWatch({ id: watch }).catch(() => {});
     };
-  }, [available, foreground, activeOrderId, client, sessionId, onAccessLost]);
+  }, [available, foreground, client, sessionId, onAccessLost]);
 
   return (
     <div role="status">

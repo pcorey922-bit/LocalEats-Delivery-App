@@ -265,6 +265,7 @@ export function DriverLocationControl({ orderId, available }: { orderId: string;
         disabled={!available}
         onClick={() => {
           setError("");
+          if (sharing) setLastSent(null);
           setSharing(!sharing);
         }}
       >

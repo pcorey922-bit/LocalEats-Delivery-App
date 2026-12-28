@@ -198,7 +198,7 @@ try {
   }
   console.log('PASS: stalled native background permission/watcher setup reaches actionable recovery; late grants cannot start GPS and late watchers are removed. Native/API simulated.');
   const gps=await browser.newPage();
-  await gps.addInitScript(()=>{window.dutyOrderId='order-current';});await gps.clock.install();
+  await gps.addInitScript(()=>{window.dutyOrderId='order-current';window.dutyOrderUploads=0;});await gps.clock.install();
   await gps.goto(`http://127.0.0.1:${server.address().port}`);
   await gps.waitForFunction(()=>typeof window.emitForegroundFix==='function');
   await gps.evaluate(()=>window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:NaN}));
@@ -218,37 +218,23 @@ try {
   assert.equal(await gps.evaluate(()=>window.dutyPostAborted),true);
   await gps.evaluate(()=>{window.dutyPostDelay=false;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
   await gps.getByText('Last successful upload',{exact:false}).waitFor();
-  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1);
+  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),0,'An active assignment does not authorize duty GPS for customer tracking');
   await gps.evaluate(()=>window.finishDutyPost());await gps.waitForTimeout(30);
-  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Late abandoned GPS result must not be forwarded to an order');
+  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),0,'Late abandoned GPS result must not be forwarded to an order');
   await gps.clock.fastForward(16000);
   await gps.evaluate(()=>{window.dutyMalformed=true;window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});});
   await gps.getByText('The server returned an invalid acknowledgement for this location update.',{exact:true}).waitFor();
-  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),1,'Malformed acknowledgement cannot report success or forward a position');
+  assert.equal(await gps.evaluate(()=>window.dutyOrderUploads),0,'Malformed acknowledgement cannot forward a position');
 
   const lastUploadTime = /Last successful upload .+?\. /;
   const lastUpload = await gps.getByText(lastUploadTime).textContent();
-  const emitOrderFix = async (accepted) => {
-    await gps.clock.fastForward(16000);
-    await gps.evaluate((receipt) => {
-      window.dutyMalformed = false;
-      window.dutyOrderAccepted = receipt;
-      window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});
-    }, accepted);
-  };
-  for (const [accepted, message, count] of [
-    [false, 'Delivery tracking is waiting for a newer GPS fix.', 2],
-    ['true', 'Delivery GPS: The server returned an invalid acknowledgement for this location update.', 3],
-  ]) {
-    await emitOrderFix(accepted);
-    await gps.getByText(message, { exact: true }).waitFor({ timeout: 3000 });
-    assert.equal(await gps.evaluate(() => window.dutyOrderUploads), count);
-    assert.equal((await gps.getByText(lastUploadTime).textContent()).match(lastUploadTime)?.[0], lastUpload.match(lastUploadTime)?.[0]);
-  }
-  await emitOrderFix(true);
-  await gps.getByText(lastUploadTime).waitFor({ timeout: 3000 });
-  await gps.getByText('Delivery GPS: The server returned an invalid acknowledgement for this location update.', { exact: true }).waitFor({ state: 'hidden', timeout: 3000 });
-  assert.equal(await gps.evaluate(() => window.dutyOrderUploads), 4);
+  await gps.clock.fastForward(16000);
+  await gps.evaluate(() => {
+    window.dutyMalformed = false;
+    window.emitForegroundFix({coords:{latitude:35.8,longitude:-84.7,accuracy:5},timestamp:Date.now()});
+  });
+  await gps.getByText('The server returned an invalid acknowledgement for this location update.', { exact: true }).waitFor({ state: 'hidden', timeout: 3000 });
+  assert.equal(await gps.evaluate(() => window.dutyOrderUploads), 0);
   assert.notEqual((await gps.getByText(lastUploadTime).textContent()).match(lastUploadTime)?.[0], lastUpload.match(lastUploadTime)?.[0]);
   await gps.close();
   const heartbeat=await browser.newPage();
@@ -261,7 +247,7 @@ try {
   await heartbeat.waitForFunction(()=>window.dutyHeartbeats===2);
   await heartbeat.getByText('Dispatch connection interrupted.',{exact:false}).waitFor({state:'hidden'});
   await heartbeat.evaluate(()=>window.finishDutyHeartbeat());await heartbeat.close();
-  console.log('PASS: foreground GPS and heartbeats recover from hung transport and abort stale work. A rejected or malformed delivery receipt preserves the last confirmed upload, and a later accepted fix recovers. Native/API simulated.');
+  console.log('PASS: foreground GPS and heartbeats recover from hung transport and abort stale work. Duty GPS never posts to an assigned order. Native/API simulated.');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } }), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('rocoeats-background-watch:v1', 'orphaned-prior-watch'));

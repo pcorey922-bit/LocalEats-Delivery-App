@@ -788,6 +788,20 @@ when the relevant release and permissions are unchanged.
   mismatched evidence and avoid repeat checkout, refund, transfer or provider
   sends.
 
+### Resume a paid pickup after the cutoff
+
+Keep both ordering gates closed. In authenticated Operations, confirm that
+the same TEST order is paid, out for delivery and still assigned to the same
+driver, with pickup already recorded. Confirm the current driver sharing state.
+Get explicit approval for completion of that assignment before generating a
+handoff code. The customer generates the code in Orders and shares it only
+with the assigned driver through the supervised handoff. Keep the code out of
+the engineering record. The driver submits the code once. On an unclear
+response, read the saved order, driver status and receipt before another
+action. Verify that delivery completion removed customer location tracking
+and recorded both earnings. Any provider evidence recording still follows the
+separate reconciliation approval procedure above.
+
 ## Website release to the existing service (approval required)
 
 Do not create another service, deploy the paid root `render.yaml`, reset Neon,

@@ -124,7 +124,6 @@ export function DriverDutySession() {
         available={active || foregroundSession}
         sessionId={sessionId}
         onAccessLost={locationLost}
-        activeOrderId={state.data?.activeOrderId ?? null}
       />}
       {active && import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && (
         <section id="driver-background-sharing" aria-label="Background location permission">
