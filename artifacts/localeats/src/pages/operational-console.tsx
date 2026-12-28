@@ -101,11 +101,20 @@ export function OperationalConsole() {
   const client = useQueryClient();
   const [inboxState, setInboxState] = useState("reconciliation");
   const [pushState, setPushState] = useState("failed");
+  const [refreshingHealth, setRefreshingHealth] = useState(false);
   const health = useQuery({
     queryKey: ["operational-health"],
     queryFn: () => customFetch<Health>("/api/admin/operational-health"),
     refetchInterval: 15000,
   });
+  async function refreshHealth() {
+    setRefreshingHealth(true);
+    try {
+      await health.refetch({ cancelRefetch: false });
+    } finally {
+      setRefreshingHealth(false);
+    }
+  }
   const inbox = useQuery({
     queryKey: ["webhook-recovery", inboxState],
     queryFn: () =>
@@ -129,8 +138,8 @@ export function OperationalConsole() {
       <button
         type="button"
         className="roco-button secondary"
-        disabled={health.isFetching}
-        onClick={() => void health.refetch()}
+        disabled={health.isLoading || refreshingHealth}
+        onClick={() => void refreshHealth()}
       >
         Refresh service status
       </button>

@@ -31,6 +31,24 @@ arrival and pickup timestamps were 03:06:04 and 03:07:23 Eastern on December
 or stale, and zero approved drivers were online. There were no active timeout
 incidents. Provider push and TEST payouts showed Disabled. The inspection was
 read-only. Handoff remains untouched and completion-only approval was requested.
+The owner explicitly approved one customer handoff code and completion of
+only this existing assignment, with both ordering gates closed and the driver
+offline. No Stripe action, refund, payout or provider send is in scope.
+The owner generated one code for the same order. It appeared with a
+02:28:37 Eastern expiration and was kept private. The driver was asked to
+submit it once while offline and verify the saved delivery state.
+At approximately 02:17 Eastern the owner entered the code in the signed
+physical Android Driver app and selected **Confirm delivery with code** once.
+The same order showed **Delivered**. The handoff form, customer address,
+customer navigation and location-sharing controls disappeared. The owner
+stayed offline and retained screenshot evidence privately. Both ordering
+gates remained closed. This verifies the physical completion and driver UI
+privacy. Active Dispatch, internal earnings and the scoped ledger still need
+authenticated read-only acceptance.
+The strict post-completion read passed all 23 checks at 02:18:53 Eastern on
+`a9267d8`, confirming both ordering gates remained closed and the former
+deadline stayed expired. Live charges, TEST payouts, retention and municipal
+enforcement remained off.
 
 The deployed handoff code and completion endpoints allow a paid, picked-up
 assignment to finish while order intake and GPS sharing are off. Completion
@@ -43,6 +61,20 @@ active delivery even with its sharing control off. Dispatch-only uploads now
 stay in the duty stream. Order tracking uses its explicit sharing control,
 which clears the upload status on stop and fences late callbacks. Native
 background consent and server assignment checks are unchanged.
+
+The owner also reported recurring flicker in Operations at about 15 seconds.
+The service-health refresh button was bound to `isFetching`, so every
+automatic GET briefly disabled and dimmed it. The fix tracks manual refresh
+separately, joins an active poll without duplicating it, and leaves the
+15-second polling unchanged. The earlier per-order confirmation and telephone
+queue fixes remain part of the candidate. Phone and desktop Chromium exercise
+three held polls, fresh status, stable button identity and enabled state,
+focus, scroll, open sections and a preserved recovery draft. The full Chromium
+workflow and production web build passed. The API suite passed 332 tests with
+two PostgreSQL-only skips. The native background browser suite passed locally.
+CI Validate and both Android jobs passed on `33ec445`; the iOS queue remains
+pending for that commit. The configured Driver simulator rerun was queued
+after the staged gate closed. No code changes were deployed.
 
 # December 25 — Closed-gate preflight and native validation recovery
 

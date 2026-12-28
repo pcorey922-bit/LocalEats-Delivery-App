@@ -1,5 +1,99 @@
 import assert from 'node:assert/strict';
 
+async function verifyServiceHealthPolling(page, origin, health, name) {
+  const healthPath = `${origin}/api/admin/operational-health`;
+  const inboxPath = `${origin}/api/admin/webhook-inbox?state=reconciliation`;
+  let reads = 0;
+  let heldRead;
+  await page.route(healthPath, async route => {
+    const observedAt = new Date(Date.parse(health.observedAt) + ++reads * 60000).toISOString();
+    await heldRead;
+    await route.fulfill({ json: { ...health, observedAt } });
+  });
+  await page.route(inboxPath, route => route.fulfill({ json: [{
+    id: 'fixture-poll-event', eventType: 'checkout.session.completed',
+    state: 'reconciliation', attempts: 1, errorCode: null,
+  }] }));
+  await page.reload();
+  const serviceStatus = page.getByText(/Last updated:/).first();
+  await serviceStatus.waitFor();
+  const recovery = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Payment event recovery \(webhooks\)$/ }) });
+  await recovery.locator(':scope > summary').click();
+  const event = recovery.locator('details').filter({ hasText: 'fixture-poll-event' });
+  await event.locator('summary').click();
+  const draft = event.getByLabel('Recovery reason');
+  await draft.fill('Preserve this unsigned recovery draft.');
+  await draft.evaluate(input => input.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const refresh = page.getByRole('button', { name: 'Refresh service status', exact: true });
+  const retry = event.getByRole('button', { name: 'Queue audited retry', exact: true });
+  await page.evaluate(() => {
+    window.qaPolledButtons = [...document.querySelectorAll('button')].filter(button =>
+      ['Refresh service status', 'Queue audited retry', 'Apply filter', 'Refresh telephone queue', 'Refresh restaurant confirmation'].includes(button.textContent.trim()));
+    window.qaPolledDisables = 0;
+    window.qaPollObserver = new MutationObserver(records => {
+      window.qaPolledDisables += records.filter(record => window.qaPolledButtons.includes(record.target)).length;
+    });
+    window.qaPollObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  });
+
+  async function checkRead(start, during) {
+    let release;
+    heldRead = new Promise(resolve => { release = resolve; });
+    const requested = page.waitForRequest(healthPath);
+    const responded = page.waitForResponse(healthPath);
+    try {
+      await start();
+      await requested;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      await during();
+    } finally {
+      release();
+      heldRead = undefined;
+    }
+    assert.ok((await responded).ok());
+    await page.waitForFunction(previous => document.querySelector('#system .roco-observed')?.textContent !== previous, statusBefore);
+  }
+
+  let statusBefore;
+  const scrollBefore = await page.evaluate(() => scrollY);
+  for (let cycle = 0; cycle < 3; cycle++) {
+    statusBefore = await serviceStatus.textContent();
+    await checkRead(() => page.clock.fastForward(15001), async () => {
+      assert.equal(await refresh.isEnabled(), true, `${name}: automatic health polling leaves the refresh enabled`);
+      assert.equal(await refresh.evaluate(button => getComputedStyle(button).opacity), '1');
+      assert.equal(await retry.isEnabled(), true);
+    });
+    assert.equal(await recovery.getAttribute('open'), '');
+    assert.equal(await event.getAttribute('open'), '');
+    assert.equal(await draft.inputValue(), 'Preserve this unsigned recovery draft.');
+    assert.equal(await draft.evaluate(input => document.activeElement === input), true);
+    const scrollAfter = await page.evaluate(() => scrollY);
+    assert.ok(Math.abs(scrollAfter - scrollBefore) <= 3, `${name}: service refresh moved scroll from ${scrollBefore} to ${scrollAfter}`);
+  }
+  assert.deepEqual(await page.evaluate(() => {
+    window.qaPollObserver.disconnect();
+    return [window.qaPolledDisables, window.qaPolledButtons.every(button => button.isConnected)];
+  }), [0, true], `${name}: polled controls are neither disabled nor replaced`);
+
+  statusBefore = await serviceStatus.textContent();
+  await checkRead(() => page.clock.fastForward(15001), async () => {
+    const inFlight = reads;
+    await refresh.click();
+    await refresh.and(page.locator(':disabled')).waitFor();
+    assert.equal(reads, inFlight, 'Manual refresh joins the active health request');
+  });
+  await refresh.click({ trial: true });
+  statusBefore = await serviceStatus.textContent();
+  const beforeManual = reads;
+  await checkRead(() => refresh.click(), async () => {
+    await refresh.and(page.locator(':disabled')).waitFor();
+  });
+  assert.equal(reads, beforeManual + 1);
+  await page.unroute(healthPath);
+  await page.unroute(inboxPath);
+}
+
 async function verifyTelephoneQueue(page, origin, orderId) {
   const path = `${origin}/api/admin/telephone-orders`;
   const contactPath = `${origin}/api/orders/${orderId}/guest-contact`;
@@ -234,12 +328,15 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await page.evaluate(() => window.qaOwnerAnchorScrolls), 0, `${name}: interaction cancels delayed shortcut alignment`);
       assert.equal(await open.getAttribute('open'), '');
+      await page.unroute(`${origin}/api/admin/operational-health`);
+      await verifyServiceHealthPolling(page, origin, health, name);
       await verifyTelephoneQueue(page, origin, orderId);
     } finally {
       await page.close();
     }
   }
   console.log('PASS: administrator polling and same-account session updates preserve viewport, section state, drafts, ledger scope and inspection in phone and desktop Chromium.');
+  console.log('PASS: three 15-second service polls update status without disabling or replacing controls; manual refresh stays single-flight.');
   console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
   console.log('PASS: guest contact denial clears cached contact details until a successful authorized read.');
 }
