@@ -94,6 +94,94 @@ async function verifyServiceHealthPolling(page, origin, health, name) {
   await page.unroute(inboxPath);
 }
 
+async function verifyLedgerSelection(page, origin) {
+  const older = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  const newer = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+  const mismatched = 'cccccccc-cccc-4ccc-accc-cccccccccccc';
+  const ledger = page.getByRole('heading', { name: 'Operational ledger' }).locator('..');
+  const input = ledger.getByLabel('Filter by order ID');
+  const apply = ledger.getByRole('button', { name: 'Apply filter', exact: true });
+  const selected = id => ledger.getByText(`Showing journals for order ${id}.`, { exact: true });
+  const ledgerPath = url => url.origin === origin && url.pathname === '/api/admin/ledger';
+  let heldRead, startedOlder, finishedOlder;
+  await page.route(ledgerPath, async route => {
+    const id = new URL(route.request().url()).searchParams.get('orderId');
+    const delayed = id === older && !!heldRead;
+    if (delayed) { startedOlder(); await heldRead; }
+    const response = { json: {
+      balanced: true, currency: 'USD', notice: '', missingPaymentBaselines: '0',
+      scope: { orderId: id === mismatched ? older : id },
+      nextCursor: null, balances: [], journals: [],
+    } };
+    if (delayed) {
+      try {
+        await route.fulfill(response);
+      } catch (error) {
+        // Switching scope can abort the old transport before the fixture replies.
+        if (!route.request().failure()) throw error;
+      } finally {
+        finishedOlder();
+      }
+    } else await route.fulfill(response);
+  });
+  await input.fill(older);
+  await apply.click();
+  await selected(older).waitFor();
+  await input.fill(` ${newer.toUpperCase()} `);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const servicePoll = page.waitForResponse(`${origin}/api/admin/operational-health`);
+    await page.clock.fastForward(15001);
+    assert.ok((await servicePoll).ok());
+    assert.equal(await input.inputValue(), ` ${newer.toUpperCase()} `);
+    await selected(older).waitFor();
+  }
+  await page.evaluate(() => {
+    window.qaAuthReady = false;
+    window.dispatchEvent(new Event('qa-auth-change'));
+  });
+  await ledger.waitFor({ state: 'hidden' });
+  const resumedRead = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return ledgerPath(url) && url.searchParams.get('orderId') === older;
+  });
+  await page.evaluate(() => {
+    window.qaAuthReady = true;
+    window.dispatchEvent(new Event('qa-auth-change'));
+  });
+  assert.ok((await resumedRead).ok());
+  await input.waitFor();
+  assert.equal(await input.inputValue(), ` ${newer.toUpperCase()} `);
+  await selected(older).waitFor();
+
+  let releaseOlder;
+  heldRead = new Promise(resolve => { releaseOlder = resolve; });
+  const olderStarted = new Promise(resolve => { startedOlder = resolve; });
+  const olderFinished = new Promise(resolve => { finishedOlder = resolve; });
+  try {
+    await ledger.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await olderStarted;
+    await apply.click();
+    await selected(newer).waitFor();
+    assert.equal(await input.inputValue(), newer);
+  } finally {
+    releaseOlder();
+    heldRead = undefined;
+  }
+  await olderFinished;
+  await selected(newer).waitFor();
+  assert.equal(await selected(older).count(), 0);
+
+  await input.fill(mismatched);
+  await apply.click();
+  await ledger.getByRole('alert').filter({ hasText: 'did not confirm the requested order filter' }).waitFor();
+  assert.equal(await ledger.getByRole('table').count(), 0);
+  assert.equal(await input.inputValue(), mismatched);
+  await ledger.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  await ledger.getByText('Showing journals for all orders.', { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), '');
+  await page.unroute(ledgerPath);
+}
+
 async function verifyTelephoneQueue(page, origin, orderId) {
   const path = `${origin}/api/admin/telephone-orders`;
   const contactPath = `${origin}/api/orders/${orderId}/guest-contact`;
@@ -247,6 +335,8 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
       await page.getByRole('button', { name: 'Inspect saved payment', exact: true }).click();
       const inspection = page.getByRole('region', { name: 'Saved payment evidence' });
       await inspection.waitFor();
+      await inspection.getByText('No Stripe TEST payment is saved for this order.', { exact: true })
+        .or(inspection.getByRole('alert')).waitFor();
       const ledger = page.getByRole('heading', { name: 'Operational ledger' }).locator('..');
       const appliedScope = ledger.getByText(`Showing journals for order ${orderId}.`, { exact: true });
       const filter = ledger.getByLabel('Filter by order ID');
@@ -261,6 +351,7 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
         input.scrollIntoView({ block: 'center', behavior: 'instant' });
         window.qaAdminDraftInput = input;
       });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const initialTop = (await fee.boundingBox()).y;
       const scrollBefore = await page.evaluate(() => scrollY);
       assert.ok(scrollBefore > 0);
@@ -330,6 +421,7 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
       assert.equal(await open.getAttribute('open'), '');
       await page.unroute(`${origin}/api/admin/operational-health`);
       await verifyServiceHealthPolling(page, origin, health, name);
+      await verifyLedgerSelection(page, origin);
       await verifyTelephoneQueue(page, origin, orderId);
     } finally {
       await page.close();
@@ -337,6 +429,7 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
   }
   console.log('PASS: administrator polling and same-account session updates preserve viewport, section state, drafts, ledger scope and inspection in phone and desktop Chromium.');
   console.log('PASS: three 15-second service polls update status without disabling or replacing controls; manual refresh stays single-flight.');
+  console.log('PASS: ledger drafts and applied scopes survive polls and auth restoration, and late or mismatched responses cannot replace the selected scope.');
   console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
   console.log('PASS: guest contact denial clears cached contact details until a successful authorized read.');
 }

@@ -34,13 +34,19 @@ function amount(cents: string | number) {
     absolute = n < 0n ? -n : n;
   return `${n < 0n ? "-" : ""}$${(absolute / 100n).toLocaleString("en-US")}.${String(absolute % 100n).padStart(2, "0")}`;
 }
-export function LedgerReport() {
-  const { userId, getToken } = useAuth();
-  const [filter, setFilter] = useState("");
+export function LedgerReport({ draft, filter, onDraftChange, onApply }: {
+  draft: string;
+  filter: string;
+  onDraftChange: (value: string) => void;
+  onApply: (orderId: string) => void;
+}) {
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
+  const [refreshing, setRefreshing] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
   const query = useQuery<Report>({
     queryKey: ["admin-ledger", userId, filter, cursor],
+    enabled: !!isLoaded && !!isSignedIn,
     retry: retryAccountRead,
     queryFn: async ({ signal }) => {
       const report = await sessionRead((headers, requestSignal) => customFetch<Report>(
@@ -54,14 +60,23 @@ export function LedgerReport() {
     },
   });
   const applyFilter = (orderId: string) => {
-    setFilter(orderId);
+    onDraftChange(orderId);
+    onApply(orderId);
     setCursor(null);
     setHistory([]);
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    applyFilter(String(new FormData(event.currentTarget).get("orderId")).trim());
+    applyFilter(draft.trim().toLowerCase());
   };
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await query.refetch({ cancelRefetch: false });
+    } finally {
+      setRefreshing(false);
+    }
+  }
   return (
     <section className="roco-card">
       <h2>Operational ledger</h2>
@@ -69,22 +84,27 @@ export function LedgerReport() {
         Immutable journals for test payments, earnings, transfers, refunds and
         recoveries. Positive balances are debits; negative balances are credits.
       </p>
-      <form className="roco-row" onSubmit={submit} onReset={() => applyFilter("")}>
+      <form className="roco-row" autoComplete="off" onSubmit={submit}>
         <label className="roco-field">
           Filter by order ID
           <input
             className="roco-input"
-            name="orderId"
+            name="ledger-order-filter"
             placeholder="All orders"
+            value={draft}
+            onChange={event => onDraftChange(event.currentTarget.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
         </label>
         <button type="submit" className="roco-button">Apply filter</button>
-        {filter && <button type="reset" className="roco-button secondary">Clear filter</button>}
+        {filter && <button type="button" className="roco-button secondary" onClick={() => applyFilter("")}>Clear filter</button>}
         <button
           type="button"
           className="roco-button"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
+          disabled={query.isLoading || refreshing}
+          onClick={() => void refresh()}
         >
           Refresh
         </button>

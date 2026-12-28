@@ -327,6 +327,19 @@ function DriverRoute() {
   </>;
 }
 
+function OperationsRoute() {
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const [principal, setPrincipal] = useState(userId);
+  if (isLoaded && principal !== userId) setPrincipal(userId);
+  if (isLoaded && !isSignedIn) return <Redirect to="/sign-in" />;
+  return <>
+    {!isLoaded && <SessionLoading />}
+    {principal && <div hidden={!isLoaded}>
+      <OperationsCommerce key={principal} principal={principal} />
+    </div>}
+  </>;
+}
+
 function Router() {
   const [path] = useLocation();
   const { isLoaded, userId } = useAuth();
@@ -359,7 +372,7 @@ function Router() {
     <Route path="/account/access" component={AccountAccessPage} />
     <Route path="/notifications" component={() => <Protected><NotificationsPage /></Protected>} />
     <Route path="/earnings" component={() => <Protected><EarningsPage /></Protected>} />
-    <Route path="/operations"><Protected key={userId}><OperationsCommerce /></Protected></Route>
+    <Route path="/operations" component={OperationsRoute} />
     <Route path="/driver" component={DriverRoute} />
     <Route path="/admin"><Protected key={userId}><AdminPage /></Protected></Route>
     <Route path="/sign-in/*?" component={SignInPage} />

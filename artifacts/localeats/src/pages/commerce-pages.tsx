@@ -459,8 +459,8 @@ type Payout = {
   status: string;
   providerReversalId: string | null;
 };
-export function OperationsCommerce() {
-  const profile = useAccountProfile();
+export function OperationsCommerce({ principal }: { principal?: string | null }) {
+  const profile = useAccountProfile(principal ?? undefined);
   const client = useQueryClient();
   const enabled = profile.data?.role === "admin";
   useOwnerAnchor(enabled && !profile.isError);
@@ -474,6 +474,8 @@ export function OperationsCommerce() {
   const canVerifyPayment = !ownerAccess.isError && ownerAccess.data?.superAdministrator === true;
   const [paymentLookup, setPaymentLookup] = useState("");
   const [inspectionOrderId, setInspectionOrderId] = useState<string | null>(null);
+  const [ledgerDraft, setLedgerDraft] = useState("");
+  const [ledgerOrder, setLedgerOrder] = useState("");
   function inspectPayment(orderId: string) {
     setPaymentLookup(orderId);
     setInspectionOrderId(orderId);
@@ -595,7 +597,7 @@ export function OperationsCommerce() {
         </article>
       ))}
       </section>
-      <section className="roco-owner-section" id="payments" aria-labelledby="payments-heading"><h2 id="payments-heading">Payments and Earnings</h2><p>TEST funds only. Reviewing records does not initiate a refund, transfer or reconciliation.</p><LedgerReport /><FinancialOperations /><FinancialHoldConsole />
+      <section className="roco-owner-section" id="payments" aria-labelledby="payments-heading"><h2 id="payments-heading">Payments and Earnings</h2><p>TEST funds only. Reviewing records does not initiate a refund, transfer or reconciliation.</p><LedgerReport draft={ledgerDraft} filter={ledgerOrder} onDraftChange={setLedgerDraft} onApply={setLedgerOrder} /><FinancialOperations /><FinancialHoldConsole />
       <h3>Refund requests</h3>
       {refunds.data?.map((r) => (
         <article className="roco-card" key={r.id}>

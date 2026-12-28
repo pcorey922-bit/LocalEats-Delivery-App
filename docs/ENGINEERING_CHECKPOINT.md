@@ -43,12 +43,52 @@ The same order showed **Delivered**. The handoff form, customer address,
 customer navigation and location-sharing controls disappeared. The owner
 stayed offline and retained screenshot evidence privately. Both ordering
 gates remained closed. This verifies the physical completion and driver UI
-privacy. Active Dispatch, internal earnings and the scoped ledger still need
-authenticated read-only acceptance.
+privacy. In a separate authenticated read-only Dispatch review, the owner
+confirmed the delivered order was absent from active assignments, the driver
+was disconnected with no assignment, location sharing was off, and zero
+approved drivers were online. No controls were changed.
 The strict post-completion read passed all 23 checks at 02:18:53 Eastern on
 `a9267d8`, confirming both ordering gates remained closed and the former
 deadline stayed expired. Live charges, TEST payouts, retention and municipal
 enforcement remained off.
+
+The owner found that the hosted ledger filter reverted to the earlier order
+while editing or applying the new ID. The older ledger is excluded from this
+acceptance. The owner instead used the authenticated ledger GET and verified
+its returned order scope matched the newly delivered order. The trial balance
+was balanced with zero missing payment baselines. Two journals were returned,
+one payment and one allocation, with no additional page or fee journal. The
+driver payable was $2.99 credit, restaurant payable $13.03 credit, and platform
+revenue $3.17 credit. Those sum to the $19.19 platform cash debit. Customer
+funds netted to $0.00. No duplicate internal journals appeared. The read made
+no provider reconciliation, refund or transfer writes. Stripe-side fee and
+receipt matching remain separate from this internal acceptance.
+The owner separately inspected the signed-in driver's Test earnings page.
+Exactly one **$2.99 pending** Driver entry matched this completed order. A
+second displayed $2.99 belonged to a different historical order. Payout
+onboarding remained required, no controls were touched and the screenshot
+was retained privately.
+
+The ledger filter now keeps a controlled draft separate from the applied
+scope and disables browser autocomplete for the identifier field. The
+same-account Operations subtree is hidden during auth restoration so its
+drafts survive. Its principal key changes on account change. The applied
+scope is retained in the authorization page and every response must confirm
+the exact current scope. Phone and desktop Chromium covered two polling
+cycles while editing, same-account auth restoration, application of a newer
+scope, a delayed older response, rejection of a mismatched report, and
+explicit clearing. The reported physical Chrome reversion has not yet been
+accepted on the corrected build.
+
+The full isolated Chromium delivery workflow and owner account browser
+regression passed with the new Operations route. Web and API typechecks and
+production builds passed. Validate passed on push and PR for `314a497`, with
+both Android jobs and the iOS Driver compile also passing. The configured
+Driver simulator rerun was cancelled before acquiring a macOS arm64 runner.
+The next owner acceptance is a closed-gate mobile Operations check on a
+separately approved deployment: edit and apply the completed order's ledger
+filter, confirm the exact scope, and leave it open across repeated 15-second
+polls. No further order, payment, handoff, or payout is needed for that check.
 
 The deployed handoff code and completion endpoints allow a paid, picked-up
 assignment to finish while order intake and GPS sharing are off. Completion
