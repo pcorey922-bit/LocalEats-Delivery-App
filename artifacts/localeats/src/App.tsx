@@ -22,7 +22,7 @@ import { workspaceLinks } from "./lib/workspace-links";
 import { NotificationsPage, EarningsPage, OperationsCommerce, DeletionRequest } from './pages/commerce-pages';
 import { MobileLifecycle, unregisterPush } from './lib/mobile';
 import { useState } from 'react';
-import { ArrowRight, UserRound, MapPin, ShieldCheck, LogOut, CircleAlert, UtensilsCrossed, RefreshCw } from 'lucide-react';
+import { ArrowRight, UserRound, ShieldCheck, LogOut, CircleAlert, RefreshCw } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ClerkProvider, SignIn, SignUp } from '@clerk/react';
@@ -114,8 +114,8 @@ function PortalHeader({ active }: { active: 'dashboard' | 'account' }) {
   return <header className="portal-topbar">
     <BrandLink />
     <ResponsiveNavigation className="portal-nav" label="Account navigation">
-      <a className={active === 'dashboard' ? 'portal-nav-current' : ''} href={`${basePath}${import.meta.env.VITE_APP_AUDIENCE === 'driver' ? '/driver' : '/dashboard'}${entry.query}`} data-testid="link-dashboard">{import.meta.env.VITE_APP_AUDIENCE === 'driver' ? 'Driver workspace' : 'Dashboard'}</a>
-      <a className={active === 'account' ? 'portal-nav-current' : ''} href={`${basePath}/account${entry.query}`} data-testid="link-account">Account</a>
+      <a aria-current={active === 'dashboard' ? 'page' : undefined} className={active === 'dashboard' ? 'portal-nav-current' : ''} href={`${basePath}${import.meta.env.VITE_APP_AUDIENCE === 'driver' ? '/driver' : '/dashboard'}${entry.query}`} data-testid="link-dashboard">{import.meta.env.VITE_APP_AUDIENCE === 'driver' ? 'Driver workspace' : 'Dashboard'}</a>
+      <a aria-current={active === 'account' ? 'page' : undefined} className={active === 'account' ? 'portal-nav-current' : ''} href={`${basePath}/account${entry.query}`} data-testid="link-account">Account</a>
       <a href={`${basePath}${entry.access}`}>Access check</a>
       {profile.data?.role === 'admin' && <a href={`${basePath}/admin`}>Administrator</a>}
       {['admin','driver'].includes(profile.data?.role??'') && <a href={`${basePath}/driver`}>Driver</a>}
@@ -282,12 +282,21 @@ function DashboardPage() {
   if (profile.isLoading || !profile.data && profile.isError && isNotFound(profile.error)) return <LoadingView label="Loading your dashboard" />;
   return <Protected><main className="portal" data-testid="page-dashboard"><div className="portal-shell"><PortalHeader active="dashboard" /><section className="portal-main">
     {profile.isError && !isNotFound(profile.error) ? <><div className="portal-eyebrow">Your RoCoEats home</div><h1 className="portal-title">A place in the <em>community.</em></h1><div style={{ marginTop: 28 }}><QueryError retry={() => profile.refetch()} /></div></> : dashboard.isLoading ? <LoadingView label="Loading dashboard sections" /> : dashboard.isError ? <><div className="portal-eyebrow">Your RoCoEats home</div><h1 className="portal-title">A place in the <em>community.</em></h1><div style={{ marginTop: 28 }}><QueryError retry={() => dashboard.refetch()} /></div></> : dashboard.data && <>
-      <div className="portal-eyebrow">{dashboard.data.role} dashboard · Roane County</div><h1 className="portal-title">Welcome, <em>{dashboard.data.displayName}.</em></h1><p className="portal-lede">Your RoCoEats space is ready. Here’s what’s part of your {dashboard.data.role} experience.</p>
-      <div className="portal-grid"><section className="portal-panel" data-testid="panel-dashboard-sections"><h2>Your dashboard</h2><p className="portal-panel-intro">Open your workspace to manage actual records. Ordering remains controlled by the server’s staging settings.</p>
-        <div className="portal-section-list" data-testid="list-dashboard-sections">{workspaceLinks(dashboard.data.role).map((section, index) => <a href={`${basePath}${section.href}`} className="portal-section-item" key={section.href} data-testid={`item-dashboard-section-${index}`}><span className="portal-section-number">{String(index + 1).padStart(2, '0')}</span><div><strong>{section.title}</strong><p>{section.detail}</p></div><ArrowRight size={18}/></a>)}</div>
+      <div className="portal-eyebrow">{dashboard.data.role} dashboard</div>
+      <h1 className="portal-title">Welcome, <em>{dashboard.data.displayName}.</em></h1>
+      <section className="portal-panel portal-workspaces" data-testid="panel-dashboard-sections">
+        <h2>Your workspace</h2>
+        <div className="portal-section-list" data-testid="list-dashboard-sections">
+          {workspaceLinks(dashboard.data.role).map((section, index) => (
+            <a href={`${basePath}${section.href}`} className="portal-section-item" key={section.href} data-testid={`item-dashboard-section-${index}`}>
+              <div><strong>{section.title}</strong><p>{section.detail}</p></div>
+              <ArrowRight size={18} aria-hidden="true"/>
+            </a>
+          ))}
+        </div>
         {!dashboard.data.sections.length && <div className="portal-empty-error" data-testid="status-no-sections">No dashboard sections are available for this profile yet.</div>}
-        <div className="portal-status-note"><ShieldCheck size={16} /><span>Private staging · Stripe TEST only. Restaurant and driver approvals still apply. Check Account access if your owner controls are missing.</span></div>
-      </section><aside className="portal-aside"><div className="portal-aside-mark"><UtensilsCrossed size={18} /></div><h3>Built around here.</h3><p>Local food and local people come first. We’re building the pieces carefully before service begins.</p><div className="portal-aside-rule" /><div className="portal-aside-foot"><MapPin size={15} />Roane County, Tennessee</div></aside></div>
+        <div className="portal-status-note"><ShieldCheck size={16} aria-hidden="true"/><span>Private staging · Stripe TEST only. Restaurant and driver approvals still apply.</span></div>
+      </section>
     </>}
   </section></div></main></Protected>;
 }

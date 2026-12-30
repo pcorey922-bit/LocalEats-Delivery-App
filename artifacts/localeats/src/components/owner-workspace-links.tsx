@@ -41,16 +41,16 @@ const destinations = [
   ],
 ] as const;
 
-export function OwnerWorkspaceLinks() {
+export function OwnerWorkspaceLinks({ compact = false }: { compact?: boolean }) {
   return (
-    <nav className="roco-owner-links" aria-label="Business management">
+    <nav className={`roco-owner-links${compact ? ' roco-owner-links-compact' : ''}`} aria-label="Business management">
       {destinations.map(([label, href, description]) => (
         <a href={href} key={href}>
           <strong>
             {label}
             <span aria-hidden="true"> →</span>
           </strong>
-          <span>{description}</span>
+          {!compact && <span className="roco-owner-link-description">{description}</span>}
         </a>
       ))}
     </nav>

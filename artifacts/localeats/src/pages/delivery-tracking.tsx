@@ -93,22 +93,15 @@ export function DriverAvailability() {
     update.mutate({ available, request });
   }
   return (
-    <section className="roco-card">
-      <h2>Your availability</h2>
-      <NativeDutyDiagnostics/>
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <>
-        <p role="status">Location session: {locationStatus}</p>
-        <p>Last background heartbeat acknowledgement: {evidence.heartbeatAt ? new Date(evidence.heartbeatAt).toLocaleTimeString() : 'Not yet confirmed'}. Last accepted background GPS upload: {evidence.locationAt ? new Date(evidence.locationAt).toLocaleTimeString() : 'Not yet confirmed'}.</p>
-        {evidence.failure && <p role="status">Location recovery: {evidence.failure}</p>}
-        {evidence.locationFailure && <p role="status">GPS upload recovery: {evidence.locationFailure}</p>}
-      </>}
+    <section className="roco-card roco-duty-card" aria-labelledby="driver-availability">
+      <h2 id="driver-availability">Your availability</h2>
       <p>
         Going online shares your current location with authorized dispatch while
         the RoCoEats app is active and you choose to stay online. Going offline
         stops routine sharing and clears the dispatch position.
       </p>
 
-      <p>
+      <p className="roco-duty-status" role="status" data-ready={confirmed?.readyForOffers && intent ? 'true' : undefined}>
         {update.isPending && update.variables?.available ? "Requesting a fresh GPS position and connecting…"
           : state.isError ? "Availability could not be verified." : state.isPending ? "Checking availability…"
           : confirmed?.online && !intent ? "Reconnect on this device to start sharing GPS."
@@ -118,24 +111,8 @@ export function DriverAvailability() {
             : "Connected — waiting for a fresh GPS position accepted by dispatch.")
           : "Offline — new deliveries will not be assigned"}
       </p>
-      {confirmed?.available && !confirmed.online && (
-        <p role="status">{intent && dutyIntent.session(userId ?? null)
-          ? "Dispatch connection expired. RoCoEats will try to reconnect with fresh GPS while this screen is open."
-          : "Your dispatch connection expired. No new offers will be assigned until you reconnect on this device."}</p>
-      )}
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && confirmed?.approved && (
-        confirmed.online && intent
-          ? <p><a className="roco-button" href="#driver-background-sharing">Set up background sharing</a></p>
-          : <p>{confirmed.available ? "Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online below to show background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
-      )}
-      {!Capacitor.isNativePlatform() && <p>Keep this page open for dispatch GPS. Switching apps or locking the screen can pause updates. The installed Driver app supports separately enabled background sharing.</p>}
-      <p>
-        {confirmed?.activeOrderId
-          ? "You have an active delivery. Complete or release it before taking another."
-          : "One active delivery at a time."}
-      </p>
       <button
-        className="roco-button primary"
+        className="roco-button primary roco-duty-toggle"
         disabled={
           update.isPending || (!canStop && !confirmed?.approved)
         }
@@ -161,6 +138,29 @@ export function DriverAvailability() {
           {error}
         </p>
       )}
+      {confirmed?.available && !confirmed.online && (
+        <p role="status">{intent && dutyIntent.session(userId ?? null)
+          ? "Dispatch connection expired. RoCoEats will try to reconnect with fresh GPS while this screen is open."
+          : "Your dispatch connection expired. No new offers will be assigned until you reconnect on this device."}</p>
+      )}
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && Capacitor.isNativePlatform() && confirmed?.approved && (
+        confirmed.online && intent
+          ? <p><a className="roco-button" href="#driver-background-sharing">Set up background sharing</a></p>
+          : <p>{confirmed.available ? "Reconnect to view background-sharing controls. Background sharing is off until you explicitly enable it." : "Go online to view background-sharing controls. Background sharing is off until you explicitly enable it."}</p>
+      )}
+      {!Capacitor.isNativePlatform() && <p>Keep this page open for dispatch GPS. Switching apps or locking the screen can pause updates. The installed Driver app supports separately enabled background sharing.</p>}
+      <p>
+        {confirmed?.activeOrderId
+          ? "You have an active delivery. Complete or release it before taking another."
+          : "One active delivery at a time."}
+      </p>
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <>
+        <p role="status">Location session: {locationStatus}</p>
+        <p>Last background heartbeat acknowledgement: {evidence.heartbeatAt ? new Date(evidence.heartbeatAt).toLocaleTimeString() : 'Not yet confirmed'}. Last accepted background GPS upload: {evidence.locationAt ? new Date(evidence.locationAt).toLocaleTimeString() : 'Not yet confirmed'}.</p>
+        {evidence.failure && <p role="status">Location recovery: {evidence.failure}</p>}
+        {evidence.locationFailure && <p role="status">GPS upload recovery: {evidence.locationFailure}</p>}
+      </>}
+      <NativeDutyDiagnostics/>
       {state.error && (
         <div className="roco-alert">
           <p role="alert">{state.error.message}</p>

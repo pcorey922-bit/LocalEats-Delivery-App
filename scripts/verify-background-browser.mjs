@@ -69,7 +69,7 @@ try {
   console.log('PASS: native report survives expired duty, whitelists safe fields, reads/copies without API mutation, and a hung read is bounded/retryable with late results fenced. Native API simulated.');
   const reconnect=await browser.newPage({viewport:{width:393,height:851}});
   await reconnect.goto(`http://127.0.0.1:${server.address().port}/?reconnect=true&permissions=true`);
-  await reconnect.getByText('Reconnect below to show background-sharing controls. Background sharing is off until you explicitly enable it.',{exact:true}).waitFor({timeout:3000});
+  await reconnect.getByText('Reconnect to view background-sharing controls. Background sharing is off until you explicitly enable it.',{exact:true}).waitFor({timeout:3000});
   assert.equal(await reconnect.getByRole('checkbox').count(),0,'No tracking consent controls until explicit reconnect');
   assert.equal(await reconnect.evaluate(()=>window.pushPermissionRequests||0),0);
   await reconnect.evaluate(()=>{window.dutyReconnectFails=true;});

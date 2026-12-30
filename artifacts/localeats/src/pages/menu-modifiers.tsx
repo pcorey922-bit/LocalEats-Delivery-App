@@ -210,14 +210,14 @@ export function CustomizedAdd({
     error = e instanceof Error ? e.message : "Invalid selection";
   }
   return (
-    <div>
+    <div className="roco-menu-customization">
       {(item.modifierGroups ?? []).map((g) => (
         <fieldset key={g.id}>
           <legend>
             {g.name} ({g.minSelections}–{g.maxSelections})
           </legend>
           {g.options.map((o) => (
-            <label key={o.id} style={{ display: "block" }}>
+            <label key={o.id} className="roco-menu-option">
               <input
                 type="checkbox"
                 checked={(selected[g.id] ?? []).includes(o.id)}
@@ -235,7 +235,7 @@ export function CustomizedAdd({
           ))}
         </fieldset>
       ))}
-      <label>
+      <label className="roco-field">
         Preparation instructions (optional)
         <textarea
           className="roco-input"

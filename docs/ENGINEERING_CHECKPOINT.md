@@ -1,3 +1,26 @@
+# December 30 — Workspace interface and responsive accessibility
+
+The role dashboard, restaurant menu and checkout, restaurant order actions,
+Driver availability and delivery cards, and Operations shortcuts received a
+shared navy and gold visual pass. Mobile navigation closes after a selection
+and Escape returns focus to its button. The menu keeps the cart in view while
+scrolling and places customization on its own row so narrow phones can reach
+each ingredient, note field and Add to cart button. Shared controls have larger
+touch targets and readable feedback. The Operations changes are presentational.
+Existing refresh behavior, permissions, payment logic and safety controls
+remain in force.
+
+The website typecheck and production build passed. Local Chromium checked
+320px, 390px and 1280px layouts for the four roles, including document overflow
+and touch target sizes. The isolated delivery workflow passed with simulated
+services, including checkout touch interactions, restaurant status updates,
+authorization, driver handoff, and desktop and phone Operations polling.
+Public information and guest service browser checks also passed.
+Hosted and physical-device acceptance of this UI revision are
+pending. No hosted deployment, setting, or financial record was changed for
+this work. The prior Operations polling and order-filter acceptance remains a
+separate pending physical check.
+
 # December 28 — Resume the picked-up TEST assignment
 
 **Question 24 — PASS, owner-confirmed on signed Android.** The owner tapped

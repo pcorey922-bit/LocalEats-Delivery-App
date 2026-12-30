@@ -535,7 +535,7 @@ export function OperationsCommerce({ principal }: { principal?: string | null })
     <main className="roco-main roco-owner">
       <Link className="roco-button secondary" href="/admin">← Business dashboard</Link>
       <header className="roco-owner-intro"><p className="roco-kicker">Protected staging workspace</p><h1 className="roco-title">Manage your operations.</h1><p>Check deliveries, support and system readiness. TEST mode and all existing approval requirements still apply.</p></header>
-      <OwnerWorkspaceLinks />
+      <OwnerWorkspaceLinks compact />
       <CommerceBanner />
       {error && (
         <p role="alert" className="roco-alert">

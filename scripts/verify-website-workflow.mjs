@@ -27,6 +27,24 @@ await mkdir(apiTmp, { recursive: true });
 const backend = await mkdtemp(path.join(apiTmp, 'browser-'));
 let browser, server;
 const pages = [], browserErrors = [], unexpectedMapsRequests = [];
+
+async function checkWorkspaceLayout(page, controls, workspace) {
+  const original = page.viewportSize();
+  try {
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: original.height });
+      for (const control of controls) {
+        const box = await control.boundingBox();
+        assert.ok(box && box.height >= 44, `${workspace} action is too small at ${width}px`);
+        assert.ok(box.x >= -1 && box.x + box.width <= width + 1, `${workspace} action overflows at ${width}px`);
+      }
+      const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(documentWidth <= width + 1, `${workspace} causes horizontal page scrolling at ${width}px (${documentWidth}px content)`);
+    }
+  } finally {
+    await page.setViewportSize(original);
+  }
+}
 const mapsScriptFixture = `
     window.google = { maps: { importLibrary: async library => ({
       maps: { Map: class { constructor(element, options) {
@@ -178,14 +196,28 @@ try {
   if (process.env.ROCOEATS_CHECKOUT_ONLY !== 'true') {
   await verifyIndependentDriver();
   const customer = await actor('customer');
+  await customer.goto(origin + '/dashboard');
+  const customerWorkspace = customer.getByTestId('list-dashboard-sections');
+  const browseFood = customerWorkspace.getByRole('link', { name: /^Find food/ });
+  const myOrders = customerWorkspace.getByRole('link', { name: /^My orders/ });
+  await browseFood.waitFor();
+  await checkWorkspaceLayout(customer, [browseFood, myOrders], 'Customer dashboard');
   await customer.goto(origin);
   await customer.getByRole('link', { name: 'Browse Restaurants & Menus', exact: true }).click();
   await customer.getByLabel('Search approved restaurants').fill('Browser Test');
   await customer.getByRole('link', { name: 'View menu' }).click();
   await customer.getByRole('heading', { name: 'Browser Test Kitchen', exact: true }).waitFor();
-  await customer.getByRole('button', { name: 'Menu', exact: true }).click();
+  const cartLink = customer.getByRole('link', { name: 'Cart (0)', exact: true });
+  await cartLink.waitFor();
+  await checkWorkspaceLayout(customer, [cartLink, customer.getByRole('button', { name: 'Add to cart', exact: true }).first()], 'Customer menu');
+  assert.equal(await customer.locator('.roco-menu-toolbar').evaluate(el => getComputedStyle(el).position), 'sticky');
+  const menuToggle = customer.getByRole('button', { name: 'Menu', exact: true });
+  await menuToggle.click();
   const customerNav = customer.getByRole('navigation', { name: 'Main navigation', exact: true });
   for (const name of ['Administrator', 'Dispatch & orders', 'Driver', 'Restaurant']) assert.equal(await customerNav.getByRole('link', { name, exact: true }).count(), 0);
+  await customerNav.getByRole('link', { name: 'Find food', exact: true }).press('Escape');
+  assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await menuToggle.evaluate(el => el === document.activeElement), true);
   await customer.getByLabel('Green beans (+$1.50)', { exact: true }).check();
   await customer.locator('.roco-menu-item').filter({ has: customer.locator('strong', { hasText: /^Local supper$/ }) }).getByLabel('Preparation instructions (optional)').fill('No onions');
   await customer.locator('.roco-menu-item').filter({ has: customer.locator('strong', { hasText: /^Local supper$/ }) }).getByRole('button', { name: 'Add to cart', exact: true }).click();
@@ -322,6 +354,7 @@ try {
   await restaurant.getByRole('button', { name: 'Menu', exact: true }).click();
   const restaurantNav = restaurant.getByRole('navigation', { name: 'Main navigation', exact: true });
   await restaurantNav.getByRole('link', { name: 'Restaurant', exact: true }).waitFor();
+  assert.equal(await restaurantNav.getByRole('link', { name: 'Restaurant', exact: true }).getAttribute('aria-current'), 'page');
   assert.equal(await restaurantNav.getByRole('link', { name: 'Driver', exact: true }).count(), 0);
   await restaurant.getByRole('tab', { name: 'Incoming orders', exact: true }).click();
   const restaurantOrder = restaurant.locator('article.roco-card').filter({ has: restaurant.getByRole('heading', { name: `Order ${order.id.slice(0, 8)}`, exact: true }) });
@@ -338,6 +371,8 @@ try {
     await route.abort('failed');
   });
   const acceptOrder = restaurantOrder.getByRole('button', { name: 'Mark accepted', exact: true });
+  await acceptOrder.waitFor();
+  await checkWorkspaceLayout(restaurant, [restaurant.getByRole('tab', { name: 'Incoming orders', exact: true }), acceptOrder], 'Restaurant workspace');
   try {
     await acceptOrder.click();
     await restaurantOrder.getByText('Updating this order…', { exact: true }).waitFor();
@@ -356,10 +391,19 @@ try {
   }
   const driver = await actor('driver', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148' });
   await driver.goto(origin + '/driver');
-  await driver.getByRole('button', { name: 'Go online', exact: true }).click();
+  const goOnline = driver.getByRole('region', { name: 'Your availability' }).getByRole('button', { name: 'Go online', exact: true });
+  await goOnline.waitFor();
+  await checkWorkspaceLayout(driver, [goOnline], 'Driver workspace');
+  assert.ok(await goOnline.evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight),
+    'The availability action fits in the initial phone viewport');
+  await goOnline.click();
   assert.equal(await driver.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Administrator', exact: true }).count(), 0);
   const admin = await actor('admin');
   await admin.goto(origin + '/operations#dispatch');
+  const operationsLinks = admin.getByRole('navigation', { name: 'Business management' });
+  await operationsLinks.getByRole('link').first().waitFor();
+  await checkWorkspaceLayout(admin, await operationsLinks.getByRole('link').all(), 'Administrator Operations');
+  console.log('PASS: customer, restaurant, driver and administrator actions fit 320, 390 and 1280px layouts with accessible touch targets.');
   const dispatch = admin.locator('#dispatch article').filter({ has: admin.getByRole('combobox', { name: `Driver for order ${order.id}`, exact: true }) });
   const assignedDriver = dispatch.getByRole('combobox');
   await assignedDriver.waitFor();

@@ -59,19 +59,52 @@ const statusText = (s: string) => s.replaceAll('_', ' ');
 function Logo() { return <Link className="roco-logo" href="/"><img src={`${import.meta.env.BASE_URL}logo.svg`} width="42" height="42" alt=""/><span>{import.meta.env.VITE_APP_AUDIENCE === 'driver' ? 'RoCoEats Driver' : 'RoCoEats'}</span></Link>; }
 function Shell({ children }: { children: React.ReactNode }) {
   const { isSignedIn, userId } = useAuth(); const { signOut } = useClerk();
+  const [location] = useLocation();
   const profile = useMyProfile();
   const role = profile.data?.role;
   const driverApp = import.meta.env.VITE_APP_AUDIENCE === 'driver';
+  const navLink = (href: string, label: string) => (
+    <Link href={href} aria-current={location === href ? 'page' : undefined}>{label}</Link>
+  );
+  async function leaveWorkspace() {
+    if (userId) dutyIntent.set(userId, false);
+    await customFetch('/api/driver/availability', { method: 'PUT', body: JSON.stringify({ available: false }) }).catch(() => {});
+    await unregisterPush().catch(() => {});
+    await signOut({ redirectUrl: '/' });
+  }
   return <div className="roco-page"><header className="roco-header roco-wrap"><Logo/><ResponsiveNavigation className="roco-nav" label="Main navigation">
-    <>{!driverApp && <Link href="/restaurants">Find food</Link>}</>{isSignedIn && <>{!driverApp && <><Link href="/dashboard">Dashboard</Link><Link href="/orders">Orders</Link></>}{driverApp && <Link href="/earnings">Earnings</Link>}{role === 'restaurant' && <Link href="/restaurant">Restaurant</Link>}{['admin','driver'].includes(role??'') && <Link href="/driver">Driver</Link>}<Link href="/notifications">Notifications</Link><Link href="/account">Account</Link>{role === 'admin' && <><Link href="/admin">Administrator</Link><Link href="/operations">Dispatch &amp; orders</Link></>}<button onClick={async () => { if(userId)dutyIntent.set(userId,false); await customFetch('/api/driver/availability',{method:'PUT',body:JSON.stringify({available:false})}).catch(()=>{}); await unregisterPush().catch(()=>{}); await signOut({ redirectUrl: '/' }); }}>Sign out</button></>}
-    {!isSignedIn && <><Link href="/cart">Continue as Guest</Link><Link href="/guest/order">Guest order</Link><Link href="/sign-in">Sign in</Link><Link href="/sign-up">Create account</Link><Link href="/sign-up?join=restaurant">Partner With RoCoEats</Link><Link href="/sign-up?join=driver">Drive With RoCoEats</Link></>}
+    {isSignedIn ? <>
+      {!driverApp && navLink('/dashboard', 'Dashboard')}
+      {role === 'admin' && <>{navLink('/admin', 'Administrator')}{navLink('/operations', 'Dispatch & orders')}</>}
+      {role === 'restaurant' && navLink('/restaurant', 'Restaurant')}
+      {['admin', 'driver'].includes(role ?? '') && navLink('/driver', 'Driver')}
+      {driverApp ? navLink('/earnings', 'Earnings') : <>{navLink('/restaurants', 'Find food')}{navLink('/orders', 'Orders')}</>}
+      {navLink('/notifications', 'Notifications')}
+      {navLink('/account', 'Account')}
+      <button type="button" onClick={() => void leaveWorkspace()}>Sign out</button>
+    </> : <>
+      {!driverApp && navLink('/restaurants', 'Find food')}
+      {navLink('/sign-in', 'Sign in')}
+      {navLink('/sign-up', 'Create account')}
+      {navLink('/cart', 'Continue as Guest')}
+      {navLink('/guest/order', 'Guest order')}
+      {navLink('/sign-up?join=restaurant', 'Partner With RoCoEats')}
+      {navLink('/sign-up?join=driver', 'Drive With RoCoEats')}
+    </>}
   </ResponsiveNavigation></header><CommerceBanner/>{children}<footer className="roco-wrap"><InformationLinks/></footer></div>;
 }
 function PageIntro({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
   return <><div className="roco-kicker">{eyebrow}</div><h1 className="roco-title">{title}</h1>{children && <p className="roco-subtitle">{children}</p>}</>;
 }
-function Loading({ label = 'Loading records' }: { label?: string }) { return <div className="roco-main" role="status" aria-label={label}><div className="portal-skeleton portal-loading-block" style={{ width: 170 }}/><div className="portal-skeleton portal-loading-block" style={{ width: 'min(520px,90%)', height: 52 }}/><div className="roco-grid">{[1,2,3].map(i => <div className="roco-card" key={i}><div className="portal-skeleton portal-loading-block"/><div className="portal-skeleton portal-loading-block" style={{ height: 90 }}/></div>)}</div></div>; }
-function LoadError({ retry, message = 'We could not load this information.' }: { retry: () => void; message?: string }) { return <div className="roco-alert" role="alert">{message}<button className="roco-button" style={{ marginLeft: 12 }} onClick={retry}><RefreshCw size={14}/> Retry</button></div>; }
+function Loading({ label = 'Loading records' }: { label?: string }) {
+  return <div className="roco-loading" role="status" aria-label={label}><RefreshCw size={19} aria-hidden="true" />{label}…</div>;
+}
+function LoadError({ retry, message = 'We could not load this information.' }: { retry: () => void; message?: string }) {
+  return <div className="roco-alert roco-feedback">
+    <span role="alert">{message}</span>
+    <button type="button" className="roco-button" onClick={retry}><RefreshCw size={16} aria-hidden="true" /> Retry</button>
+  </div>;
+}
 const useMyProfile = useAccountProfile;
 
 function RoleGate({ allowed }: { allowed: string[] }) {
@@ -105,10 +138,36 @@ export function RestaurantMenuPage() {
   };
   if (menu.isLoading) return <Shell><Loading label="Loading restaurant menu"/></Shell>;
   if (menu.isError || !menu.data) return <Shell><main className="roco-main"><RestaurantAccessState error={menu.error} retry={() => void menu.refetch()}/></main></Shell>;
-  return <Shell><main className="roco-main"><PageIntro eyebrow={`${menu.data.city}, ${menu.data.region} · approved restaurant`} title={menu.data.name}>{menu.data.description || 'Browse the current menu from this Roane County restaurant.'}</PageIntro>
-    <div className="roco-toolbar">{cartWarning&&<p role="alert">{cartWarning}</p>}<div className="roco-meta">{menu.data.street1} · {menu.data.city}, {menu.data.region} {menu.data.postalCode}</div><Link className="roco-button primary" href="/cart"><ShoppingBag size={15}/> Cart ({cart.reduce((n, i) => n + i.quantity, 0)})</Link></div>
+  const { categories, name, city, region, description, street1, postalCode } = menu.data;
+  const itemCount = cart.reduce((count, item) => count + item.quantity, 0);
+  return <Shell><main className="roco-main roco-customer-menu">
+    <Link className="roco-back-link" href="/restaurants">← All restaurants</Link>
+    <PageIntro eyebrow={`${city}, ${region}`} title={name}>{description}</PageIntro>
+    <p className="roco-location-line"><MapPin size={16} aria-hidden="true" />{street1}, {city}, {region} {postalCode}</p>
     <RestaurantStatus restaurantId={restaurantId}/>
-    {menu.data.categories.length ? <div className="roco-two-col"><section className="roco-list">{menu.data.categories.map(cat => <div className="roco-card" key={cat.id}><div className="roco-row"><h2>{cat.name}</h2><span className="roco-meta">Menu section</span></div>{cat.items.length ? cat.items.map(item => <div className="roco-menu-item" key={item.id}><div><strong>{item.name}</strong><p style={{ margin: '5px 0 0' }}>{item.description}</p>{!item.isAvailable && <span className="roco-meta">Currently unavailable</span>}</div><div style={{ display: 'grid', gap: 10, justifyItems: 'end' }}><span className="roco-price">{money(item.priceCents)}</span>{item.isAvailable && <CustomizedAdd key={`${item.id}:${userId}`} item={item} disabled={!isLoaded} quantityInCart={cart.filter(line => line.menuItemId === item.id).reduce((count, line) => count + line.quantity, 0)} onAdd={(selected,extra,label,instructions)=>add(item,selected,extra,label,instructions)}/>}</div></div>) : <p>No menu items listed in this section.</p>}</div>)}</section><aside className="roco-card"><div className="roco-kicker">Ordering status</div><h2 style={{ marginTop: 13 }}>Development checkout</h2><p>Submitting an order saves an order record using server-verified totals. It does not charge money. Payments and delivery are not active services.</p><div className="roco-rule"/><Link className="roco-button primary" href="/cart">Review your cart <ArrowRight size={14}/></Link></aside></div> : <div className="roco-empty"><h2>Menu not published yet</h2><p>This approved restaurant has not added menu categories yet.</p></div>}
+    {cartWarning && <p className="roco-alert" role="alert">{cartWarning}</p>}
+    <div className="roco-menu-toolbar">
+      {categories.length > 1 && <nav className="roco-menu-categories" aria-label="Menu categories">
+        {categories.map(category => <a key={category.id} href={`#menu-category-${category.id}`}>{category.name}</a>)}
+      </nav>}
+      <Link className="roco-button primary" href="/cart"><ShoppingBag size={18} aria-hidden="true" /> Cart ({itemCount})</Link>
+    </div>
+    {categories.length ? <div className="roco-list roco-menu-sections">
+      {categories.map(category => <section className="roco-card" id={`menu-category-${category.id}`} key={category.id} aria-labelledby={`menu-heading-${category.id}`}>
+        <h2 id={`menu-heading-${category.id}`}>{category.name}</h2>
+        {category.items.length ? category.items.map(item => <div className="roco-menu-item" key={item.id}>
+          <div>
+            <strong>{item.name}</strong>
+            {item.description && <p>{item.description}</p>}
+            {!item.isAvailable && <span className="roco-badge">Currently unavailable</span>}
+          </div>
+          <span className="roco-price">{money(item.priceCents)}</span>
+          {item.isAvailable && <CustomizedAdd key={`${item.id}:${userId}`} item={item} disabled={!isLoaded}
+            quantityInCart={cart.filter(line => line.menuItemId === item.id).reduce((count, line) => count + line.quantity, 0)}
+            onAdd={(selected, extra, label, instructions) => add(item, selected, extra, label, instructions)} />}
+        </div>) : <p>No menu items listed in this section.</p>}
+      </section>)}
+    </div> : <div className="roco-empty"><h2>Menu not published yet</h2><p>This approved restaurant has not added menu categories yet.</p></div>}
   </main></Shell>;
 }
 
@@ -177,13 +236,18 @@ export function CartPage() {
     const quantity = line.quantity + change;
     return quantity > 0 ? [{ ...line, quantity }] : [];
   }));
-  const totals=(q:Quote)=><dl>{([['Food',q.subtotalCents],['Delivery',q.deliveryFeeCents],['Service',q.serviceFeeCents],['Illustrative test tax',q.taxCents],['Tip',q.tipCents],['Total',q.totalCents]] as const).map(([label,value])=><div className="roco-row" key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>;
+  const totals=(q:Quote)=><dl className="roco-cart-totals">{([['Food',q.subtotalCents],['Delivery',q.deliveryFeeCents],['Service',q.serviceFeeCents],['Illustrative test tax',q.taxCents],['Tip',q.tipCents],['Total',q.totalCents]] as const).map(([label,value])=><div className="roco-row" key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>;
   return <Shell><main className="roco-main roco-checkout"><PageIntro eyebrow="Customer · test checkout" title={placed?'Order saved. Complete test payment.':'Review your delivery.'}>All checkout and settlement activity is test mode. Live charges are disabled.</PageIntro>
     {!commerce.data?.orderingEnabled&&<p className="roco-notice">Ordering is not open yet. You can browse menus and review a quote.</p>}{cartWarning&&<p role="alert">{cartWarning}</p>}{placed?<section className="roco-card">{totals(placed)}<RestaurantConfirmation orderId={placed.id}/><CheckoutPanel orderId={placed.id}/><Link href={!isSignedIn&&readGuestToken()?"/guest/order":"/orders"} className="roco-button">Track order</Link></section>:<div className="roco-two-col"><section className="roco-card"><h2>Your items</h2><ConnectionNotice /><p role="status" aria-label="Cart food subtotal">Estimated food subtotal: {money(cart.reduce((sum, item) => sum + item.priceCents * item.quantity, 0))} · before fees and tax</p>{cart.length?cart.map(i=><div className="roco-menu-item roco-cart-item" data-cart-line-id={i.lineId} key={i.lineId}><div><strong>{i.name}</strong><p>{i.customization}</p><p>{i.specialInstructions}</p><p>{i.restaurantName} · {money(i.priceCents*i.quantity)}</p></div><div><button className="roco-button" aria-label={`Remove one ${i.name}`} onClick={()=>changeQuantity(i.lineId!, -1)}>−</button> <span aria-label={`${i.name} quantity`}>{i.quantity}</span> <button className="roco-button" aria-label={`Add one ${i.name}`} disabled={i.quantity >= 50} onClick={()=>changeQuantity(i.lineId!, 1)}>+</button></div></div>):<p>Your cart is empty. <Link href="/restaurants">Find food</Link></p>}</section>
       <section className="roco-card"><h2>Delivery address</h2><CheckoutAddresses key={principal} addresses={addresses.data} pending={addresses.isPending} error={addresses.error} retry={()=>void addresses.refetch()} selectedId={selectedAddressId} onSelect={setAddressId} queryKey={addressKey} guest={!isSignedIn}/>
+      <div className="roco-checkout-review">
+      <h3>Order total</h3>
       <label className="roco-field">Driver tip (dollars)<input className="roco-input" type="number" min="0" max="1000" step="0.01" value={(tipCents/100).toString()} onChange={e=>setTipCents(Math.round(Number(e.target.value)*100))}/></label>
-      <button className="roco-button" disabled={!cart.length||!selectedAddressId||quote.isPending||order.isPending} onClick={()=>quote.mutate({ snapshot: input, previous: review })}>Calculate test total</button>
+      <button className={`roco-button${review ? '' : ' primary'}`} disabled={!cart.length||!selectedAddressId||quote.isPending||order.isPending} onClick={()=>quote.mutate({ snapshot: input, previous: review })}>Calculate test total</button>
       {review&&<>{totals(review.quote)}<button className="roco-button primary" disabled={!commerce.data?.orderingEnabled||order.isPending||quote.isPending} onClick={()=>order.mutate(review)}>Create order · {money(review.quote.totalCents)}</button></>}
+      {quote.isPending && <p role="status">Calculating the test total…</p>}
+      {order.isPending && <p role="status">Saving your order…</p>}
+      </div>
       {quote.isError&&<p role="alert" className="roco-alert">{quote.error.message}</p>}{order.isError&&<p role="alert" className="roco-alert">{order.error.message}</p>}</section></div>}
   </main></Shell>;
 }
@@ -217,8 +281,8 @@ export function RestaurantPage() {
   const restaurant = mine.data;
   if (!restaurant) return <Shell><Loading label="Loading your restaurant profile"/></Shell>;
 
-  return <Shell><main className="roco-main"><PageIntro eyebrow="Restaurant workspace" title={restaurant.name}>Manage your submitted business profile, menu, and incoming orders. Review status is controlled by operations.</PageIntro><div className="roco-row" style={{ marginTop: 20 }}><span className={`roco-badge ${restaurant.status}`}>{restaurant.status} review status</span><span className="roco-meta">Owner-only workspace</span></div>
-    <div className="roco-tabs" role="tablist">{(['profile','menu','incoming'] as const).map(s => <button key={s} role="tab" aria-selected={section===s} onClick={() => setSection(s)}>{s === 'incoming' ? 'Incoming orders' : s === 'menu' ? 'Menu management' : 'Business profile'}</button>)}</div>
+  return <Shell><main className="roco-main roco-restaurant-workspace"><PageIntro eyebrow="Restaurant workspace" title={restaurant.name}>Manage hours, menus, and incoming orders.</PageIntro><p className="roco-workspace-status"><span className={`roco-badge ${restaurant.status}`}>{restaurant.status} review status</span></p>
+    <div className="roco-tabs" role="tablist" aria-label="Restaurant workspace">{(['profile','menu','incoming'] as const).map(s => <button type="button" key={s} role="tab" aria-selected={section===s} onClick={() => setSection(s)}>{s === 'incoming' ? 'Incoming orders' : s === 'menu' ? 'Menu management' : 'Business profile'}</button>)}</div>
     {section === 'profile' && <RestaurantAvailability/>}
     {section === 'profile' && <section className="roco-card"><h2>Business profile</h2><p>Updates are saved to your owner profile. Address and contact details are managed through the existing profile endpoint.</p><form className="roco-form-grid" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); update.mutate({ data: { name: String(f.get('name')), description: String(f.get('description')), phone: String(f.get('phone')), street1: String(f.get('street1')), street2: String(f.get('street2')), city: String(f.get('city')), region: String(f.get('region')), postalCode: String(f.get('postalCode')) } }, { onSuccess: reload }); }}><label className="roco-field">Name<input name="name" defaultValue={restaurant.name} className="roco-input"/></label><label className="roco-field">Phone<input name="phone" defaultValue={restaurant.phone || ''} className="roco-input"/></label><label className="roco-field full">Description<textarea name="description" defaultValue={restaurant.description || ''} className="roco-textarea"/></label><label className="roco-field full">Street<input name="street1" defaultValue={restaurant.street1} className="roco-input"/></label><label className="roco-field">Street 2<input name="street2" defaultValue={restaurant.street2 || ''} className="roco-input"/></label><label className="roco-field">City<input name="city" defaultValue={restaurant.city} className="roco-input"/></label><label className="roco-field">Region<input name="region" defaultValue={restaurant.region} className="roco-input"/></label><label className="roco-field">Postal code<input name="postalCode" defaultValue={restaurant.postalCode} className="roco-input"/></label><button className="roco-button primary" disabled={update.isPending}>Save profile</button></form>{update.isError && <p className="roco-alert">Profile update was not accepted.</p>}</section>}
     {section === 'menu' && <RestaurantInventory/>}
@@ -253,10 +317,10 @@ function OrderControls({ order }: { order: Order }) {
     change.mutate({ orderId: order.id, data: { status } });
   }
   return <article className="roco-card"><SupportDesk orderId={order.id}/><div className="roco-row"><div><div className="roco-meta">{new Date(order.placedAt).toLocaleString()} · {order.customerName}</div><h2 style={{ marginTop: 7 }}>Order {order.id.slice(0, 8)}</h2></div><span className="roco-badge">{statusText(order.status)}</span></div>{order.items.map(i => <p key={i.id}>{i.quantity} × {i.itemName}{i.specialInstructions&&<em> · {i.specialInstructions}</em>}{i.modifierSnapshot?.map((m,index)=><span key={index}> · {m.group}: {m.option}</span>)}</p>)}
-    <div className="roco-row">
+    <div className="roco-action-row">
       <span>{money(order.totalCents)} · test payment {statusText(order.paymentStatus)}</span>
-      {!['cancelled','out_for_delivery','delivered'].includes(order.status) && <button className="roco-button danger" disabled={change.isPending} onClick={() => { if(window.confirm('Cancel this test order and refund its payment?')) submit('cancelled'); }}>Cancel / refund</button>}
       {order.paymentCollected && nextStatus && <button className="roco-button primary" disabled={change.isPending} onClick={() => submit(nextStatus)}>Mark {statusText(nextStatus)}</button>}
+      {!['cancelled','out_for_delivery','delivered'].includes(order.status) && <button className="roco-button danger" disabled={change.isPending} onClick={() => { if(window.confirm('Cancel this test order and refund its payment?')) submit('cancelled'); }}>Cancel / refund</button>}
     </div>
     {change.isPending && <p role="status">Updating this order…</p>}
     {change.isError && <p className="roco-alert" role="alert">Order update could not be confirmed. Check the current status before retrying. {change.error.message}</p>}
@@ -328,28 +392,31 @@ export function DriverPage({ principal }: { principal: string }) {
     const active = (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup') ||
       (d.status === 'picked_up' && d.orderStatus === 'out_for_delivery');
     const destination = !offer && active ? d.deliveryAddress : null;
-    return <article className="roco-card" key={d.orderId}>
+    return <article className="roco-card roco-delivery-card" key={d.orderId}>
+    <header><h3>{d.restaurantName}</h3><p className="roco-order-reference">Order {d.orderId} · {statusText(d.status)}</p></header>
+    <p><strong>Pickup:</strong> {d.pickupStreet}, {d.pickupCity}</p>
+    {destination && <><p><strong>Deliver to:</strong> {destination.street1} {destination.street2}, {destination.city}, {destination.region} {destination.postalCode}</p>{destination.deliveryInstructions && <p>{destination.deliveryInstructions}</p>}</>}
     {d.status==='picked_up'&&d.orderStatus==='out_for_delivery'&&<DriverHandoff orderId={d.orderId} refreshDelivery={refreshDelivery}/>}
-    {!offer&&<SupportDesk orderId={d.orderId}/>}<h3>{d.restaurantName}</h3><p>Pickup: {d.pickupStreet}, {d.pickupCity}</p><p className="roco-meta">Order {d.orderId} · {statusText(d.status)}</p>
-    {destination && <><p>Deliver to: {destination.street1} {destination.street2}, {destination.city}, {destination.region} {destination.postalCode}</p><p>{destination.deliveryInstructions}</p></>}
     <NavigationActions label="Navigate to Restaurant" address={{street1:d.pickupStreet,city:d.pickupCity,region:d.pickupRegion,postalCode:d.pickupPostalCode}}/>
     {destination && <NavigationActions label="Navigate to Customer" address={destination} />}
     {!offer&&!["delivered","cancelled"].includes(d.status)&&<GuestDeliveryContact orderId={d.orderId}/>}
 
+    <div className="roco-action-row">
     {d.status==='assigned'&&(d.arrivedAt?<p role="status">Arrival reported at {new Date(d.arrivedAt).toLocaleTimeString()}</p>:<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'arrive'})}>I’m at the restaurant</button>)}
-    {d.status==='assigned'&&<button className="roco-button" disabled={update.isPending} onClick={()=>{if(window.confirm('Release this delivery before pickup?'))update.mutate({orderId:d.orderId,action:'release'});}}>Release delivery</button>}
-    {!offer&&['assigned','picked_up'].includes(d.status)&&<DriverLocationControl orderId={d.orderId} available={access.data?.available === true}/>}
-    {offer&&<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'decline-offer'})}>Decline for 15 min</button>}
     {(offer || (d.status === 'assigned' && d.orderStatus === 'ready_for_pickup')) && <button className="roco-button primary" disabled={update.isPending} onClick={() => update.mutate({ orderId: d.orderId, action: offer ? 'claim' : d.status === 'assigned' ? 'pickup' : 'deliver' })}>{offer ? 'Claim delivery' : d.status === 'assigned' ? 'Confirm pickup' : 'Confirm delivered'}</button>}
+    {d.status==='assigned'&&<button className="roco-button" disabled={update.isPending} onClick={()=>{if(window.confirm('Release this delivery before pickup?'))update.mutate({orderId:d.orderId,action:'release'});}}>Release delivery</button>}
+    {offer&&<button className="roco-button" disabled={update.isPending} onClick={()=>update.mutate({orderId:d.orderId,action:'decline-offer'})}>Decline for 15 min</button>}
+    </div>
+    {!offer&&['assigned','picked_up'].includes(d.status)&&<DriverLocationControl orderId={d.orderId} available={access.data?.available === true}/>}
+    {!offer&&<SupportDesk orderId={d.orderId}/>}
     </article>;
   };
-  return <Shell><main className="roco-main"><PageIntro eyebrow="Driver" title="Local deliveries.">Paid orders ready for pickup appear here. Customer addresses are shown during active deliveries.</PageIntro>
+  return <Shell><main className="roco-main roco-driver-workspace"><PageIntro eyebrow="Driver" title="Local deliveries.">Manage your availability and active deliveries.</PageIntro>
     {update.isError && <p className="roco-alert" role="alert">{update.error.message}</p>}
     {profile.data?.role === 'admin' && !profile.isError && <p className="roco-notice">Administrator delivery workspace · Your administrator access stays active. Delivery eligibility is verified by the server. <Link href="/admin">Return to owner dashboard</Link></p>}
+    {!profile.isError && <DriverAvailability/>}
     <DriverApplication principal={principal} ownerDriverAccess={access.data?.ownerDriverAccess === true}/>
     {profile.isError ? <LoadError retry={() => void profile.refetch()} message={accountReadMessage(profile.error)}/> : <>
-      <SupportDesk/><DriverAvailability/>
-      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}
       {access.isPending ? <Loading label="Checking delivery eligibility"/> : (access.isSuccess || approved) && (approved ? <>
         <h2>My deliveries</h2>
         {deliveries.isPending ? <Loading/> : deliveries.isError ? <LoadError retry={() => void deliveries.refetch()} message={accountReadMessage(deliveries.error)}/> : <div className="roco-list">{deliveries.data?.length ? deliveries.data.map(d => card(d, false)) : <p>No assigned deliveries.</p>}</div>}
@@ -363,6 +430,8 @@ export function DriverPage({ principal }: { principal: string }) {
             : <div className="roco-list">{offers.data?.length ? offers.data.map(d => card(d, true)) : <p>No paid deliveries available right now.</p>}</div>}
         {access.data?.readyForOffers === true && <DeclinedOffers/>}
       </> : <p className="roco-notice" role="status">Deliveries and offers become available after your driver application is approved and your license is current.</p>)}
+      <SupportDesk/>
+      {import.meta.env.VITE_APP_AUDIENCE === 'driver' && <PushPreferences/>}
     </>}
   </main></Shell>;
 }
