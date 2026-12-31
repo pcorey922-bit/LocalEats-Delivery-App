@@ -1,5 +1,22 @@
 # December 31 — Launch regression and closed-gate acceptance preparation
 
+**Closed-gate staging deploy — live and independently verified.** The owner
+manually deployed `31110efc84ffe790732b62c4670f52fcd4738829` from Android
+Chrome and reported a 1 minute 42 second deployment with HTTP 200 health
+checks. Before deploying, the owner confirmed `c384895` was Live, the existing
+Render service settings matched the runbook, and provider push sending, TEST
+payouts and processed checkout retention displayed Disabled.
+
+At 07:46:56 UTC on December 31, the strict verifier matched the full approved
+SHA and passed all 23 HTTP checks. The Customer and Driver native backend
+contracts passed separately on that exact revision. Private staging, Stripe
+TEST readiness, the closed public and private TEST ordering gates, disabled
+live charges and TEST payouts, disabled processed checkout retention and
+aggregate worker readiness passed. The effective private TEST deadline was
+unset. No rollback was needed. Keep `c384895` as the designated fallback.
+Post-deploy authenticated per-worker progress and provider push status still
+need an owner read. No settings, orders or financial records were changed.
+
 **Hosted Operations acceptance — PASS, owner-confirmed.** The Galaxy S22
 Ultra Chrome check for stable dashboard controls and the completed TEST
 order's ledger filter across polling has passed on the live Operations fix
@@ -7,16 +24,14 @@ order's ledger filter across polling has passed on the live Operations fix
 not establish hosted rejection of unauthorized writes or verify new
 provider evidence.
 
-**Next closed-gate staging candidate.**
+**Deployed revision's build evidence.**
 `31110efc84ffe790732b62c4670f52fcd4738829` passed both Validate workflows and
 all four native compile jobs. The serial local API rerun passed 333 tests,
 with two PostgreSQL-only cases covered by CI. The four-role Chromium
 workflow and the production build passed. The diff from the live revision
 contains no migration, dependency, or deployment configuration changes.
-Retain the currently healthy `c384895` release as the planned rollback
-target and confirm it is available in Render before changing releases.
-Deployment requires exact-SHA approval and the existing manual Render
-procedure. The 23 read-only checks passed again against the live baseline.
+The pre-deploy verifier passed 23/23 on the previous live `c384895`
+baseline.
 [Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919851762)
 · [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919858366)
 · [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919858359)

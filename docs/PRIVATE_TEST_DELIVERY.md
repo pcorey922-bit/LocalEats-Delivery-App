@@ -460,17 +460,15 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Current closed-gate acceptance
 
-Render reported `c384895ee6b44abc231289db9a9b051c00f378a4` live on December
-31. All 23 public readiness checks and both native backend contract checks
-passed with both ordering gates closed. Use the existing owner session
-for the next steps. A new order or payment is unnecessary.
+Render deployed `31110efc84ffe790732b62c4670f52fcd4738829` on December 31
+after the owner approved the exact release. All 23 public readiness checks
+and both native backend contract checks passed with both ordering gates
+closed. Use the existing owner session for protected acceptance. A new order
+or payment is unnecessary.
 
 1. Reuse the owner-confirmed Galaxy S22 Ultra Chrome pass for Operations
    polling stability and the completed TEST order's ledger filter on
-   `c384895`. After approval and deployment of
-   `31110efc84ffe790732b62c4670f52fcd4738829`, verify the exact release and
-   closed gates with the [website procedure](#website-release-to-the-existing-service-approval-required).
-   In the authenticated owner session, read provider push sending status
+   `c384895`. In the authenticated owner session, read provider push sending status
    and recent progress for every required worker. Focus UI acceptance on
    the changed Restaurant workspace. Preserve the saved schedule and keep
    all money and ordering controls untouched.
