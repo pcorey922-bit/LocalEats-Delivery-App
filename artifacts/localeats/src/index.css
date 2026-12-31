@@ -621,7 +621,7 @@ body { background:var(--roco-bg); color:var(--roco-ink); }
 .roco-cart-totals dd { margin:0; }
 .roco-cart-totals > div:last-child { margin-top:6px;padding:10px 0 2px;border-top:1px solid var(--roco-line);color:var(--roco-ink);font-size:17px;font-weight:700; }
 .roco-workspace-status { margin:12px 0; }
-.roco-restaurant-workspace > section + section,.roco-driver-workspace > section + section { margin-top:16px; }
+.roco-restaurant-workspace [role="tabpanel"] > section + section,.roco-driver-workspace > section + section { margin-top:16px; }
 .roco-action-row { display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0; }
 .roco-action-row:empty { display:none; }
 .roco-action-row > span { margin-right:auto; }

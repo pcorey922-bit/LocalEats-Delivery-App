@@ -1,6 +1,8 @@
 import { OwnerWorkspaceLinks, useOwnerAnchor } from '../components/owner-workspace-links';
 import { PushPreferences } from './push-preferences';
 import { useAccountProfile } from '../hooks/use-account-profile';
+import { accountStatus } from "../lib/account-entry";
+import { accountReadOptions, accountReadMessage, sessionRead } from "../lib/account-read";
 import { TelephoneDispatch } from "./telephone-dispatch";
 import { RestaurantConfirmation, useRestaurantConfirmation } from "./restaurant-confirmation";
 import { GuestTestInvitation } from "./guest-test-invitation";
@@ -652,21 +654,31 @@ export function OperationsCommerce({ principal }: { principal?: string | null })
 }
 export function RestaurantAvailability() {
   const client = useQueryClient();
+  const { userId, getToken } = useAuth();
+  const settingsKey = ["restaurant-availability", userId];
+  const submitting = useRef(false);
+  const endpoint = "/api/restaurants/me/availability/settings";
   type Hour = {
     weekday: number;
     isClosed: boolean;
     openTime: string;
     closeTime: string;
   };
+  type Settings = {
+    acceptingOrders: boolean;
+    maxOpenOrders: number | null;
+    openOrders: number;
+    hours: Hour[];
+  };
   const settings = useQuery({
-    queryKey: ["restaurant-availability"],
-    queryFn: () =>
-      customFetch<{
-        acceptingOrders: boolean;
-        maxOpenOrders: number | null;
-        openOrders: number;
-        hours: Hour[];
-      }>("/api/restaurants/me/availability/settings"),
+    ...accountReadOptions,
+    queryKey: settingsKey,
+    enabled: !!userId,
+    queryFn: ({ signal }) => sessionRead(
+      (headers, requestSignal) => customFetch<Settings>(endpoint, { headers, signal: requestSignal }),
+      getToken,
+      { signal },
+    ),
   });
   const save = useMutation({
     mutationFn: (value: {
@@ -674,16 +686,23 @@ export function RestaurantAvailability() {
       maxOpenOrders: number | null;
       hours: Hour[];
     }) =>
-      customFetch("/api/restaurants/me/availability/settings", {
+      customFetch(endpoint, {
         method: "PUT",
         body: JSON.stringify(value),
       }),
-    onSuccess: () =>
-      void client.invalidateQueries({ queryKey: ["restaurant-availability"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: settingsKey }),
+    onError: error => {
+      const status = accountStatus(error);
+      if (status === 401 || status === 403) void settings.refetch();
+    },
+    onSettled: () => { submitting.current = false; },
   });
+  const denied = [401, 403, 404].includes(accountStatus(settings.error) ?? 0);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!settings.data || settings.isError || submitting.current) return;
     const form = new FormData(e.currentTarget);
+    submitting.current = true;
     save.mutate({
       acceptingOrders: form.get("accepting") === "on",
       maxOpenOrders: String(form.get("capacity")).trim()
@@ -705,9 +724,15 @@ export function RestaurantAvailability() {
         shifts must be split across days. Unconfigured and paused restaurants
         cannot receive new checkouts.
       </p>
-      <ErrorText error={settings.error} />
-      {settings.data && (
-        <form onSubmit={submit}>
+      {settings.isLoading && <p role="status">Loading opening hours…</p>}
+      {settings.isError && <>
+        <p role="alert" className="roco-alert">{accountReadMessage(settings.error)}</p>
+        <button type="button" className="roco-button" disabled={settings.isFetching} onClick={() => void settings.refetch()}>
+          Retry opening hours
+        </button>
+      </>}
+      {settings.data && !denied && (
+        <form onSubmit={submit} onChange={() => { if (save.isSuccess || save.isError) save.reset(); }}>
           <label>
             <input
               type="checkbox"
@@ -777,10 +802,11 @@ export function RestaurantAvailability() {
               </div>
             );
           })}
-          <button className="roco-button primary" disabled={save.isPending}>
+          <button className="roco-button primary" disabled={save.isPending || settings.isError}>
             Save opening hours
           </button>
-          {save.isSuccess && <p>Opening hours saved.</p>}
+          {save.isPending && <p role="status">Saving opening hours…</p>}
+          {save.isSuccess && <p role="status">Opening hours saved.</p>}
         </form>
       )}
       <ErrorText error={save.error} />

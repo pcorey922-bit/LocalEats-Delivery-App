@@ -30,7 +30,7 @@ import { CustomerHandoff, DriverHandoff } from "./delivery-handoff";
 import { DriverApplication } from "./driver-onboarding";
 import { CustomizedAdd, ModifierEditor } from "./menu-modifiers";
 import { DriverAvailability, DriverLocationControl, OrderTracking } from './delivery-tracking';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { unregisterPush } from '../lib/mobile';
 import { useCommerce, CommerceBanner, OrderActions, CheckoutPanel, RestaurantAvailability } from './commerce-pages';
 import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter';
@@ -264,9 +264,30 @@ function RestaurantOnboarding() {
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); const data: RestaurantInput = { name: String(f.get('name')), description: String(f.get('description') || ''), phone: String(f.get('phone') || ''), street1: String(f.get('street1')), street2: String(f.get('street2') || ''), city: String(f.get('city')), region: String(f.get('region') || 'TN'), postalCode: String(f.get('postalCode')) }; create.mutate({ data }, { onSuccess: () => invalidate(client, getGetMyRestaurantQueryKey()) }); };
   return <section className="roco-card"><div className="roco-kicker">Restaurant partner</div><h2 style={{ marginTop: 12 }}>Submit your business for review</h2><p>Submitting a profile does not publish a listing. An administrator must approve it before it appears in discovery.</p><form className="roco-form-grid" onSubmit={submit}><label className="roco-field">Business name<input required minLength={2} name="name" className="roco-input"/></label><label className="roco-field">Phone<input name="phone" className="roco-input"/></label><label className="roco-field full">Description<textarea name="description" className="roco-textarea"/></label><label className="roco-field full">Street address<input required name="street1" className="roco-input"/></label><label className="roco-field">Address line 2<input name="street2" className="roco-input"/></label><label className="roco-field">City<input required name="city" className="roco-input"/></label><label className="roco-field">State<input name="region" defaultValue="TN" className="roco-input"/></label><label className="roco-field">ZIP code<input required name="postalCode" className="roco-input"/></label><button disabled={create.isPending} className="roco-button primary">{create.isPending ? 'Submitting…' : 'Submit for review'}</button></form>{create.isError && <div className="roco-alert" style={{ marginTop: 12 }}>Business profile submission failed. Check required details and account permissions.</div>}</section>;
 }
+const restaurantTabs = [
+  ['profile', 'Business profile'],
+  ['menu', 'Menu management'],
+  ['incoming', 'Incoming orders'],
+] as const;
+
+function moveRestaurantTabFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  const last = restaurantTabs.length - 1;
+  let next: number;
+  switch (event.key) {
+    case 'ArrowLeft': next = index === 0 ? last : index - 1; break;
+    case 'ArrowRight': next = index === last ? 0 : index + 1; break;
+    case 'Home': next = 0; break;
+    case 'End': next = last; break;
+    default: return;
+  }
+  event.preventDefault();
+  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+}
+
 export function RestaurantPage() {
   const profile = useMyProfile(); const client = useQueryClient(); const mine = useGetMyRestaurant({ query: { queryKey: getGetMyRestaurantQueryKey(), networkMode: 'always', enabled: profile.data?.role === 'restaurant', retry: false, refetchOnMount: 'always' } });
   const [section, setSection] = useState<'profile'|'menu'|'incoming'>('profile');
+  const tabId = useId();
   const [categoryEditor, setCategoryEditor] = useState<{ id?: string; name?: string } | null>(null);
   const [menuEditor, setMenuEditor] = useState<{ categoryId: string; item?: { id: string; name: string; description: string | null; priceCents: number } } | null>(null);
   const update = useUpdateMyRestaurant(); const newCat = useCreateMyRestaurantCategory(); const editCat = useUpdateMyRestaurantCategory(); const removeCat = useDeleteMyRestaurantCategory(); const newItem = useCreateMyRestaurantMenuItem(); const editItem = useUpdateMyRestaurantMenuItem(); const removeItem = useDeleteMyRestaurantMenuItem();
@@ -282,9 +303,19 @@ export function RestaurantPage() {
   if (!restaurant) return <Shell><Loading label="Loading your restaurant profile"/></Shell>;
 
   return <Shell><main className="roco-main roco-restaurant-workspace"><PageIntro eyebrow="Restaurant workspace" title={restaurant.name}>Manage hours, menus, and incoming orders.</PageIntro><p className="roco-workspace-status"><span className={`roco-badge ${restaurant.status}`}>{restaurant.status} review status</span></p>
-    <div className="roco-tabs" role="tablist" aria-label="Restaurant workspace">{(['profile','menu','incoming'] as const).map(s => <button type="button" key={s} role="tab" aria-selected={section===s} onClick={() => setSection(s)}>{s === 'incoming' ? 'Incoming orders' : s === 'menu' ? 'Menu management' : 'Business profile'}</button>)}</div>
+    <div className="roco-tabs" role="tablist" aria-label="Restaurant workspace">
+      {restaurantTabs.map(([value, label], index) => <button
+        type="button" key={value} id={`${tabId}-tab-${value}`} role="tab"
+        aria-selected={section === value} aria-controls={`${tabId}-panel-${value}`}
+        tabIndex={section === value ? 0 : -1}
+        onKeyDown={event => moveRestaurantTabFocus(event, index)}
+        onClick={() => setSection(value)}>{label}</button>)}
+    </div>
+    <div role="tabpanel" id={`${tabId}-panel-profile`} aria-labelledby={`${tabId}-tab-profile`} tabIndex={0} hidden={section !== 'profile'}>
     {section === 'profile' && <RestaurantAvailability/>}
     {section === 'profile' && <section className="roco-card"><h2>Business profile</h2><p>Updates are saved to your owner profile. Address and contact details are managed through the existing profile endpoint.</p><form className="roco-form-grid" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); update.mutate({ data: { name: String(f.get('name')), description: String(f.get('description')), phone: String(f.get('phone')), street1: String(f.get('street1')), street2: String(f.get('street2')), city: String(f.get('city')), region: String(f.get('region')), postalCode: String(f.get('postalCode')) } }, { onSuccess: reload }); }}><label className="roco-field">Name<input name="name" defaultValue={restaurant.name} className="roco-input"/></label><label className="roco-field">Phone<input name="phone" defaultValue={restaurant.phone || ''} className="roco-input"/></label><label className="roco-field full">Description<textarea name="description" defaultValue={restaurant.description || ''} className="roco-textarea"/></label><label className="roco-field full">Street<input name="street1" defaultValue={restaurant.street1} className="roco-input"/></label><label className="roco-field">Street 2<input name="street2" defaultValue={restaurant.street2 || ''} className="roco-input"/></label><label className="roco-field">City<input name="city" defaultValue={restaurant.city} className="roco-input"/></label><label className="roco-field">Region<input name="region" defaultValue={restaurant.region} className="roco-input"/></label><label className="roco-field">Postal code<input name="postalCode" defaultValue={restaurant.postalCode} className="roco-input"/></label><button className="roco-button primary" disabled={update.isPending}>Save profile</button></form>{update.isError && <p className="roco-alert">Profile update was not accepted.</p>}</section>}
+    </div>
+    <div role="tabpanel" id={`${tabId}-panel-menu`} aria-labelledby={`${tabId}-tab-menu`} tabIndex={0} hidden={section !== 'menu'}>
     {section === 'menu' && <RestaurantInventory/>}
     {section === 'menu' && categoryEditor && <MenuCategoryEditor key={categoryEditor.id ?? 'new-category'} name={categoryEditor.name} onCancel={() => setCategoryEditor(null)} onSave={async name => {
       if (categoryEditor.id) await editCat.mutateAsync({ categoryId: categoryEditor.id, data: { name } });
@@ -300,7 +331,10 @@ export function RestaurantPage() {
       setMenuEditor(null);
     }}/>}
     {section === 'menu' && <div className="roco-list"><div className="roco-row"><h2>Menu categories</h2><button className="roco-button primary" disabled={!!menuEditor || !!categoryEditor} onClick={() => setCategoryEditor({})}><Plus size={14}/> Add category</button></div>{restaurant.categories.length ? restaurant.categories.map(cat => <section className="roco-card" key={cat.id}><div className="roco-row"><h2>{cat.name}</h2><div className="roco-row"><button className="roco-button" disabled={!!menuEditor || !!categoryEditor} onClick={() => setCategoryEditor({ id: cat.id, name: cat.name })}>Rename</button><button className="roco-button danger" disabled={!!menuEditor || !!categoryEditor || removeCat.isPending} onClick={() => { if (cat.items.length) { window.alert('Remove its menu items before deleting this category.'); return; } if (window.confirm(`Delete ${cat.name}?`)) removeCat.mutate({ categoryId: cat.id }, { onSuccess: reload }); }}>Delete</button><button className="roco-button primary" disabled={!!menuEditor || !!categoryEditor} onClick={() => setMenuEditor({ categoryId: cat.id })}><Plus size={13}/> Add item</button></div></div>{cat.items.map(it => <div className="roco-menu-item" key={it.id}><div><strong>{it.name}</strong><ModifierEditor itemId={it.id} groups={it.modifierGroups} reload={reload}/><p>{it.description || 'No description'}</p><span className="roco-price">{money(it.priceCents)}</span></div><div className="roco-row"><button className="roco-button" disabled={!!menuEditor || !!categoryEditor || editItem.isPending} onClick={() => editItem.mutate({ menuItemId: it.id, data: { isAvailable: !it.isAvailable } }, { onSuccess: reload })}>{it.isAvailable ? 'Hide' : 'Show'}</button><button className="roco-button" disabled={!!menuEditor || !!categoryEditor} onClick={() => setMenuEditor({ categoryId: cat.id, item: it })}>Edit</button><button className="roco-button danger" disabled={!!menuEditor || !!categoryEditor || removeItem.isPending} onClick={() => { if (window.confirm(`Remove ${it.name} from this menu?`)) removeItem.mutate({ menuItemId: it.id }, { onSuccess: reload }); }}>Remove</button></div></div>)}</section>) : <div className="roco-empty"><h2>No menu categories</h2><p>Add a category before listing menu items.</p></div>}</div>}
+    </div>
+    <div role="tabpanel" id={`${tabId}-panel-incoming`} aria-labelledby={`${tabId}-tab-incoming`} tabIndex={0} hidden={section !== 'incoming'}>
     {section === 'incoming' && (orders.isLoading ? <Loading/> : orders.isError ? <LoadError retry={() => void orders.refetch()} message="Incoming orders are unavailable for this account."/> : orders.data?.length ? <div className="roco-list">{orders.data.filter(o => o.restaurantId === restaurant.id).map(o => <OrderControls key={o.id} order={o}/>)}</div> : <div className="roco-empty"><h2>No incoming orders</h2><p>There are no server-visible order records for this restaurant.</p></div>)}
+    </div>
   </main></Shell>;
 }
 function OrderControls({ order }: { order: Order }) {

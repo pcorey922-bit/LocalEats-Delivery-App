@@ -1,3 +1,54 @@
+# December 31 — Launch regression and closed-gate acceptance preparation
+
+Both Validate workflows passed on `f6b1e52`. The initial iOS Customer job
+was cancelled before a hosted runner acquired it. GitHub reported macOS
+arm64 capacity constraints. A failed-job rerun passed, leaving both Android
+and both iOS compile jobs green on that SHA. The signing and device jobs
+were skipped. [Native workflow](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52740047149)
+
+Read-only Render preflight found `c384895ee6b44abc231289db9a9b051c00f378a4`
+live and passed all 23 strict HTTP checks against that exact revision.
+Aggregate worker readiness, both closed ordering gates, Stripe TEST
+configuration, disabled live charges and disabled TEST payouts passed.
+The native backend contract passed for both app audiences. The public API
+does not report per-worker progress or provider push sending. Fresh
+authenticated evidence for those controls is still needed. No deployment,
+hosted setting, provider operation or financial record changed.
+
+For device preparation, GitHub lists the previously tested signed Customer
+APK through January 5. The original Driver v258 artifact no longer resolves
+by its recorded artifact ID. Keep any installed v258 as prior evidence.
+The replacement Driver packaging run uses the CI-green app source
+`f6b1e52` and the live closed-gate backend `c384895`, with the existing
+signing setup. A configured signed-out iOS simulator run uses the same
+source and backend. These requests do not sign an iOS build or provide
+physical-device evidence. [Customer APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378/artifacts/15975460817)
+· [Driver packaging](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919551119)
+· [iOS simulator](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919595756)
+
+This pass adds keyboard-operable Restaurant workspace tabs, session-aware
+opening-hours reads and transaction-bound authorization for schedule and
+capacity writes. A temporary read failure keeps the draft and blocks
+submission. A confirmed access denial takes the editor out of view. On the
+API, revoked role or ownership prevents the settings and audit writes.
+The read-only Stripe TEST reconciliation preview now rejects changed
+immutable balance evidence using the same identity and amounts check as
+recording. The existing hosted payment and fee records remain untouched.
+
+The production build and typechecks passed. Phone and desktop Chromium
+covered all four workspaces, including restaurant keyboard navigation and
+failed settings reads, the simulator checkout and handoff, stable Operations
+polling and the ledger filter. The two API regressions passed. A combined
+local validation run under parallel load reached the platform test runner's
+existing 120-second limit, so the aggregate API result requires the serial
+rerun or the new revision's Validate result.
+
+Reuse the completed Android delivery, assignment closure, driver earnings
+and order-scoped ledger evidence below. The next authenticated hosted
+check on the currently live build is Operations button stability and the
+completed order's ledger scope across three consecutive 15-second polls.
+Use the current [owner acceptance steps](PRIVATE_TEST_DELIVERY.md#current-closed-gate-acceptance).
+
 # December 30 — Workspace interface and responsive accessibility
 
 The role dashboard, restaurant menu and checkout, restaurant order actions,

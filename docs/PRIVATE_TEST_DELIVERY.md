@@ -458,6 +458,36 @@ Use https://localeats-delivery-app.onrender.com/ with real Clerk sessions and th
 persistent staging database. This procedure must not be replaced with the old demo
 or the component fixtures. Keep live keys, real bank details and paid services out.
 
+## Current closed-gate acceptance
+
+Render reported `c384895ee6b44abc231289db9a9b051c00f378a4` live on December
+31. All 23 public readiness checks and both native backend contract checks
+passed with both ordering gates closed. Use the existing owner session
+for the next steps. A new order or payment is unnecessary.
+
+1. On Android Chrome, open Operations and apply the already delivered
+   December 28 TEST order in Operational ledger. Match the report scope
+   to the intended order privately. Open a section and leave the applied
+   filter visible across three consecutive 15-second polls. Watch the
+   controls for flicker and verify the scope, scroll position, focus and
+   expanded state persist. Report the result without the order ID. In the
+   same read-only session, record provider push sending status and whether
+   each required worker shows recent progress. Keep all controls and gates
+   as they are.
+2. Reuse the recorded physical Android pickup, handoff, tracking and
+   assignment closure evidence for its original versions. For a new
+   signed build, match the source SHA, audience, signing certificate and
+   approved backend revision before installation. Follow the
+   [phone installation procedure](ANDROID_STAGING_TEST.md#download-and-installation-on-samsung-galaxy-s22-ultra).
+   Signed iOS installation, provisioning and actual-device verification
+   remain open. Simulators cover only the documented smoke checks.
+3. Use separate invited role sessions for any outstanding access review.
+   Keep hosted denied-write testing, provider push delivery and any
+   financial evidence write separate from this read-only session. The
+   completed order's internal ledger and pending driver earnings have
+   already passed. Any further fee recording requires approval after
+   the owner previews the exact Stripe TEST charge and balance evidence.
+
 ## Consolidated owner acceptance
 
 The December 21 signed Driver v258 acceptance on the Galaxy S22 Ultra covered

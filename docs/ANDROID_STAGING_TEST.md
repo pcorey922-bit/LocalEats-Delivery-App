@@ -300,10 +300,11 @@ These are TEST signing keys, not production app-store release keys.
 
 ## Build and deployment
 
-Deploy the latest branch in Render before device testing: select the web service,
-**Manual Deploy → Deploy latest commit**. Native-origin CORS is enabled only for
-private Stripe TEST staging and does not grant any role or bypass authentication.
-No protected environment values are overwritten. Public/native configuration is
+Use the existing live staging backend if it passes the native preflight for
+the intended app. When the app requires a backend change, follow the
+[approved exact-revision procedure](PRIVATE_TEST_DELIVERY.md#website-release-to-the-existing-service-approval-required).
+Native-origin CORS is enabled only for private Stripe TEST staging and does
+not grant any role or bypass authentication. Public/native configuration is
 versioned in `config/native-staging.json`: HTTPS Render origin and public `pk_test_`
 Clerk key only. No Clerk/Stripe secret, database credential or signing password is
 allowed there. Production origin/live Clerk keys are rejected by the build preflight.
