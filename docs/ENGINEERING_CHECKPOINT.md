@@ -14,8 +14,24 @@ TEST readiness, the closed public and private TEST ordering gates, disabled
 live charges and TEST payouts, disabled processed checkout retention and
 aggregate worker readiness passed. The effective private TEST deadline was
 unset. No rollback was needed. Keep `c384895` as the designated fallback.
-Post-deploy authenticated per-worker progress and provider push status still
-need an owner read. No settings, orders or financial records were changed.
+
+The owner completed the post-deploy Operations review on `31110ef`.
+Provider push sending, TEST payouts, and processed checkout payload
+retention showed Disabled. All seven required worker types showed recent
+progress. Older stale rows were also visible. Workers record progress
+under a new process ID at startup, so restarts and deploys can leave rows
+for earlier instances. The maintenance worker prunes heartbeats more than
+one day old, and readiness requires a recent heartbeat per component.
+The owner left all controls untouched.
+
+The follow-up Operations change uses the same database-clock freshness
+check for readiness and dashboard status. Stale rows for a component with
+another recent instance appear under historical worker instances. Stale
+components without recent progress and future timestamps remain visible
+as issues to investigate. Heartbeat retention and readiness thresholds are
+unchanged. Local verification passed 333 API tests with two PostgreSQL-only
+skips, both app typechecks, and phone and desktop Operations browser checks.
+The change was not deployed.
 
 **Hosted Operations acceptance — PASS, owner-confirmed.** The Galaxy S22
 Ultra Chrome check for stable dashboard controls and the completed TEST

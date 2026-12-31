@@ -468,10 +468,11 @@ or payment is unnecessary.
 
 1. Reuse the owner-confirmed Galaxy S22 Ultra Chrome pass for Operations
    polling stability and the completed TEST order's ledger filter on
-   `c384895`. In the authenticated owner session, read provider push sending status
-   and recent progress for every required worker. Focus UI acceptance on
-   the changed Restaurant workspace. Preserve the saved schedule and keep
-   all money and ordering controls untouched.
+   `c384895`. On `31110ef` the owner confirmed provider push sending,
+   TEST payouts and processed checkout retention were disabled and all
+   seven worker types reported recent progress. Reuse those checks. Focus
+   new UI acceptance on the changed Restaurant workspace. Preserve the
+   saved schedule and keep money and ordering controls untouched.
 2. Reuse the recorded physical Android pickup, handoff, tracking and
    assignment closure evidence for its original versions. For a new
    signed build, match the source SHA, audience, signing certificate and

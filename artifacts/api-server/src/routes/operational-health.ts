@@ -4,7 +4,7 @@ import { testPayoutsEnabled } from "../lib/commerce-policy";
 import { databaseNow } from '../lib/database-clock';
 import { notificationPushDeadline, pushLifetime } from '../lib/push-expiry';
 import { geographicReadiness } from "../lib/municipal-delivery";
-import { and, count, desc, eq, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type IRouter, type RequestHandler } from "express";
 import { z } from "zod";
 import {
@@ -23,7 +23,7 @@ import { requireLockedAdministrator } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 import { readPricing, audit } from "../lib/commerce";
 import { CommerceError, paymentMode } from "../lib/commerce-policy";
-import { maintenanceWorkerComponent, orderWorkerComponents } from "../lib/worker-heartbeat";
+import { maintenanceWorkerComponent, orderWorkerComponents, workerHeartbeatIsRecent } from "../lib/worker-heartbeat";
 export const readiness: RequestHandler = async (_req, res) => {
   try {
     await db.execute(sql`select 1`);
@@ -36,18 +36,7 @@ export const readiness: RequestHandler = async (_req, res) => {
     const workers = await db
       .select()
       .from(workerHeartbeatsTable)
-      .where(
-        and(
-          // Maintenance runs every minute. Allow one missed tick before its
-          // expired-data cleanup is considered unhealthy.
-          lt(
-            sql`now() - case when ${workerHeartbeatsTable.component} = ${maintenanceWorkerComponent}
-              then interval '150 seconds' else interval '90 seconds' end`,
-            workerHeartbeatsTable.lastSuccessAt,
-          ),
-          lte(workerHeartbeatsTable.lastSuccessAt, sql`now()`),
-        ),
-      );
+      .where(workerHeartbeatIsRecent());
     const workerReady = [
       "finance",
       "webhooks",
@@ -288,7 +277,15 @@ router.get("/admin/operational-health", requireAuth, async (req, res) => {
         .from(notificationsTable)
         .groupBy(notificationsTable.pushState),
       db
-        .select()
+        .select({
+          workerId: workerHeartbeatsTable.workerId,
+          component: workerHeartbeatsTable.component,
+          lastSuccessAt: workerHeartbeatsTable.lastSuccessAt,
+          progress: sql<"recent" | "stale" | "future">`case
+            when ${workerHeartbeatsTable.lastSuccessAt} > now() then 'future'
+            when ${workerHeartbeatIsRecent()} then 'recent'
+            else 'stale' end`,
+        })
         .from(workerHeartbeatsTable)
         .orderBy(desc(workerHeartbeatsTable.lastSuccessAt))
         .limit(100),

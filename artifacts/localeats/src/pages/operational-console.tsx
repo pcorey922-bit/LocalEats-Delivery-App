@@ -13,6 +13,7 @@ type Health = {
     workerId: string;
     component: string;
     lastSuccessAt: string;
+    progress?: "recent" | "stale" | "future";
   }>;
   pushConfiguration: {
     android: boolean;
@@ -25,6 +26,40 @@ type Health = {
   webhookRetentionEnabled?: boolean;
   observedAt: string;
 };
+
+function WorkerProgress({ workers }: { workers: Health["workers"] }) {
+  const healthyComponents = new Set(workers.filter(worker => worker.progress === "recent").map(worker => worker.component));
+  const history = workers.filter(worker => worker.progress === "stale" && healthyComponents.has(worker.component));
+  const historicalIds = new Set(history.map(worker => worker.workerId));
+  const current = workers.filter(worker => !historicalIds.has(worker.workerId));
+  return (
+    <details>
+      <summary>Worker progress</summary>
+      {!workers.length && <p>No worker progress has been recorded.</p>}
+      <ul>
+        {current.map(worker => {
+          const status = worker.progress === "recent" ? "recent progress"
+            : worker.progress === "future" ? "heartbeat timestamp ahead of server time"
+            : worker.progress === "stale" ? "stale; investigate"
+            : "progress status unavailable";
+          return <li key={worker.workerId}>{worker.component}: {status} · {new Date(worker.lastSuccessAt).toLocaleString()}</li>;
+        })}
+      </ul>
+      {history.length > 0 && (
+        <details>
+          <summary>Historical worker instances ({history.length})</summary>
+          <p>Each listed component has another instance reporting recent progress.</p>
+          <ul>
+            {history.map(worker => (
+              <li key={worker.workerId}>{worker.component}: last reported {new Date(worker.lastSuccessAt).toLocaleString()}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </details>
+  );
+}
+
 type Recovery = {
   id: string;
   state: string;
@@ -260,25 +295,7 @@ export function OperationalConsole() {
                 </tbody>
               </table>
             </div>
-            <details>
-              <summary>Worker progress</summary>
-              {!health.data.workers.length && (
-                <p>No worker progress has been recorded.</p>
-              )}
-              <ul>
-                {health.data.workers.map((worker) => (
-                  <li key={worker.workerId}>
-                    {worker.component}:{" "}
-                    {Date.parse(health.data!.observedAt) -
-                      Date.parse(worker.lastSuccessAt) <
-                    90000
-                      ? "recent progress"
-                      : "stale; investigate"}{" "}
-                    · {new Date(worker.lastSuccessAt).toLocaleString()}
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <WorkerProgress workers={health.data.workers} />
           </details>
         </>
       )}

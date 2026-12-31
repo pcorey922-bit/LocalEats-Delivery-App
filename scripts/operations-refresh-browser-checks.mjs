@@ -5,10 +5,16 @@ async function verifyServiceHealthPolling(page, origin, health, name) {
   const inboxPath = `${origin}/api/admin/webhook-inbox?state=reconciliation`;
   let reads = 0;
   let heldRead;
+  const workers = [
+    { workerId: 'finance-current', component: 'finance', progress: 'recent' },
+    { workerId: 'finance-old', component: 'finance', progress: 'stale' },
+    { workerId: 'order-timing-stale', component: 'order-timing', progress: 'stale' },
+    { workerId: 'push-ahead', component: 'push', progress: 'future' },
+  ].map(worker => ({ ...worker, lastSuccessAt: health.observedAt }));
   await page.route(healthPath, async route => {
     const observedAt = new Date(Date.parse(health.observedAt) + ++reads * 60000).toISOString();
     await heldRead;
-    await route.fulfill({ json: { ...health, observedAt } });
+    await route.fulfill({ json: { ...health, observedAt, workers } });
   });
   await page.route(inboxPath, route => route.fulfill({ json: [{
     id: 'fixture-poll-event', eventType: 'checkout.session.completed',
@@ -17,6 +23,20 @@ async function verifyServiceHealthPolling(page, origin, health, name) {
   await page.reload();
   const serviceStatus = page.getByText(/Last updated:/).first();
   await serviceStatus.waitFor();
+  const progress = page.getByText('Worker progress', { exact: true });
+  const serviceDetails = page.getByText('Technical work queues and background processing', { exact: true });
+  await serviceDetails.click();
+  await progress.click();
+  await page.getByText(/^finance: recent progress/).waitFor();
+  await page.getByText(/^order-timing: stale; investigate/).waitFor();
+  await page.getByText(/^push: heartbeat timestamp ahead of server time/).waitFor();
+  assert.equal(await page.getByText(/^finance: stale; investigate/).count(), 0);
+  const history = page.getByText('Historical worker instances (1)', { exact: true });
+  await history.click();
+  await page.getByText(/^finance: last reported/).waitFor();
+  await history.click();
+  await progress.click();
+  await serviceDetails.click();
   const recovery = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Payment event recovery \(webhooks\)$/ }) });
   await recovery.locator(':scope > summary').click();
   const event = recovery.locator('details').filter({ hasText: 'fixture-poll-event' });
