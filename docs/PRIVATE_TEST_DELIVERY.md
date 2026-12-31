@@ -465,15 +465,15 @@ Render reported `c384895ee6b44abc231289db9a9b051c00f378a4` live on December
 passed with both ordering gates closed. Use the existing owner session
 for the next steps. A new order or payment is unnecessary.
 
-1. On Android Chrome, open Operations and apply the already delivered
-   December 28 TEST order in Operational ledger. Match the report scope
-   to the intended order privately. Open a section and leave the applied
-   filter visible across three consecutive 15-second polls. Watch the
-   controls for flicker and verify the scope, scroll position, focus and
-   expanded state persist. Report the result without the order ID. In the
-   same read-only session, record provider push sending status and whether
-   each required worker shows recent progress. Keep all controls and gates
-   as they are.
+1. Reuse the owner-confirmed Galaxy S22 Ultra Chrome pass for Operations
+   polling stability and the completed TEST order's ledger filter on
+   `c384895`. After approval and deployment of
+   `31110efc84ffe790732b62c4670f52fcd4738829`, verify the exact release and
+   closed gates with the [website procedure](#website-release-to-the-existing-service-approval-required).
+   In the authenticated owner session, read provider push sending status
+   and recent progress for every required worker. Focus UI acceptance on
+   the changed Restaurant workspace. Preserve the saved schedule and keep
+   all money and ordering controls untouched.
 2. Reuse the recorded physical Android pickup, handoff, tracking and
    assignment closure evidence for its original versions. For a new
    signed build, match the source SHA, audience, signing certificate and
@@ -831,6 +831,29 @@ response, read the saved order, driver status and receipt before another
 action. Verify that delivery completion removed customer location tracking
 and recorded both earnings. Any provider evidence recording still follows the
 separate reconciliation approval procedure above.
+
+## December 31 closed-gate deployment approval
+
+Request explicit approval to deploy
+`31110efc84ffe790732b62c4670f52fcd4738829` to the existing Render staging
+service only. Both Validate workflows and all four native compile jobs
+passed on this revision. It includes the role workspace UI updates, keyboard
+Restaurant tabs, restaurant-hours authorization and recovery, and immutable
+Stripe TEST reconciliation evidence validation. There are no new database
+migrations, dependency changes, or Render configuration changes.
+
+The planned rollback target is the currently healthy
+`c384895ee6b44abc231289db9a9b051c00f378a4`. Confirm Render retains that
+release before using **Manual Deploy → Deploy a specific commit**. Preserve
+private staging, both closed ordering gates, Stripe TEST mode and disabled
+live charges, payouts, and provider push sending. Verify the protected push
+setting in the existing Operations session before deploying. Leave the database
+and provider configuration in place. After the release is Live, run the strict
+23-check verifier below against the exact candidate. Confirm recent
+authenticated worker progress and the protected push status. Stop if any
+gate or check fails, capture the failure, and obtain explicit authorization
+before using rollback. No new TEST order, payment, or reconciliation write
+is part of this approval.
 
 ## Website release to the existing service (approval required)
 

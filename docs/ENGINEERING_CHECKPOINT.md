@@ -1,5 +1,35 @@
 # December 31 — Launch regression and closed-gate acceptance preparation
 
+**Hosted Operations acceptance — PASS, owner-confirmed.** The Galaxy S22
+Ultra Chrome check for stable dashboard controls and the completed TEST
+order's ledger filter across polling has passed on the live Operations fix
+`c384895ee6b44abc231289db9a9b051c00f378a4`. Reuse this acceptance. It does
+not establish hosted rejection of unauthorized writes or verify new
+provider evidence.
+
+**Next closed-gate staging candidate.**
+`31110efc84ffe790732b62c4670f52fcd4738829` passed both Validate workflows and
+all four native compile jobs. The serial local API rerun passed 333 tests,
+with two PostgreSQL-only cases covered by CI. The four-role Chromium
+workflow and the production build passed. The diff from the live revision
+contains no migration, dependency, or deployment configuration changes.
+Retain the currently healthy `c384895` release as the planned rollback
+target and confirm it is available in Render before changing releases.
+Deployment requires exact-SHA approval and the existing manual Render
+procedure. The 23 read-only checks passed again against the live baseline.
+[Push Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919851762)
+· [PR Validate](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919858366)
+· [Native compile](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919858359)
+
+The authorization review confirmed that Stripe charge preview is limited
+to a configured active owner and rechecks access after provider I/O.
+Financial writes recheck active administrator authority before recording
+evidence. Local coverage rejects role revocation, mismatched provider
+evidence, and duplicate balance or audit entries. The historical cancelled
+order and its recovery rows are preserved. The completed order's internal
+ledger passed earlier. Its exact Stripe source and fee evidence still need
+owner read-only inspection before any separately approved recording.
+
 Both Validate workflows passed on `f6b1e52`. The initial iOS Customer job
 was cancelled before a hosted runner acquired it. GitHub reported macOS
 arm64 capacity constraints. A failed-job rerun passed, leaving both Android
@@ -18,13 +48,27 @@ hosted setting, provider operation or financial record changed.
 For device preparation, GitHub lists the previously tested signed Customer
 APK through January 5. The original Driver v258 artifact no longer resolves
 by its recorded artifact ID. Keep any installed v258 as prior evidence.
-The replacement Driver packaging run uses the CI-green app source
-`f6b1e52` and the live closed-gate backend `c384895`, with the existing
-signing setup. A configured signed-out iOS simulator run uses the same
-source and backend. These requests do not sign an iOS build or provide
-physical-device evidence. [Customer APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378/artifacts/15975460817)
-· [Driver packaging](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919551119)
-· [iOS simulator](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919595756)
+The signed Driver APK v440 uses the CI-green app source `f6b1e52` and the
+live closed-gate backend `c384895`. It passed all ten Android 15 emulator
+smoke checks. The configured iOS Customer simulator passed on the same
+source/backend pair. The configured iOS Driver installed on both attempts,
+including the fresh-runner retry. Both RoCoEats and the built-in Settings
+control timed out at cold launch on the retry. The device reported Booted
+without confirming completion through `bootstatus`. This points to a
+simulator-host startup problem. Keep iOS Driver launch, signing, and
+physical-device acceptance open.
+[Customer APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/47619853378/artifacts/15975460817)
+· [Driver APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919551119/artifacts/18310699135)
+· [Driver Android emulator](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919964433)
+· [iOS simulator retry report](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919595756/artifacts/18311088669)
+
+The release preflight rerun passed 19 staging and native-configuration
+checks and 28 native permissions, APK-policy, and simulator-harness checks.
+Signed Customer v444, built from `31110ef` against live backend `c384895`,
+passed all ten Android 15 emulator smoke checks. The artifact check used
+the existing signing setup. Physical acceptance of v444 remains open.
+[Customer v444 APK](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52921950295/artifacts/18312002003)
+· [Customer Android emulator](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52922460269)
 
 This pass adds keyboard-operable Restaurant workspace tabs, session-aware
 opening-hours reads and transaction-bound authorization for schedule and
@@ -40,14 +84,12 @@ covered all four workspaces, including restaurant keyboard navigation and
 failed settings reads, the simulator checkout and handoff, stable Operations
 polling and the ledger filter. The two API regressions passed. A combined
 local validation run under parallel load reached the platform test runner's
-existing 120-second limit, so the aggregate API result requires the serial
-rerun or the new revision's Validate result.
+existing 120-second limit. The subsequent serial run and both GitHub
+Validate runs passed.
 
 Reuse the completed Android delivery, assignment closure, driver earnings
-and order-scoped ledger evidence below. The next authenticated hosted
-check on the currently live build is Operations button stability and the
-completed order's ledger scope across three consecutive 15-second polls.
-Use the current [owner acceptance steps](PRIVATE_TEST_DELIVERY.md#current-closed-gate-acceptance).
+and order-scoped ledger evidence below. Use the current
+[owner acceptance steps](PRIVATE_TEST_DELIVERY.md#current-closed-gate-acceptance).
 
 # December 30 — Workspace interface and responsive accessibility
 
@@ -67,10 +109,10 @@ and touch target sizes. The isolated delivery workflow passed with simulated
 services, including checkout touch interactions, restaurant status updates,
 authorization, driver handoff, and desktop and phone Operations polling.
 Public information and guest service browser checks also passed.
-Hosted and physical-device acceptance of this UI revision are
-pending. No hosted deployment, setting, or financial record was changed for
-this work. The prior Operations polling and order-filter acceptance remains a
-separate pending physical check.
+Hosted and physical-device acceptance of the full UI revision remain
+pending. The separate polling and order-filter check passed on the earlier
+live Operations fix. No hosted deployment, setting, or financial record
+was changed for this work.
 
 # December 28 — Resume the picked-up TEST assignment
 
