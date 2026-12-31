@@ -146,6 +146,17 @@ export async function recordDisputeEvent(tx: Transaction, event: Stripe.Event) {
     eventCreated: event.created,
   });
 }
+function assertSavedBalanceMatches(
+  saved: typeof providerBalanceEntriesTable.$inferSelect,
+  orderId: string,
+  { status: _status, ...values }: BalanceProof,
+) {
+  if (saved.orderId !== orderId ||
+      Object.entries(values).some(([key, value]) => saved[key as keyof typeof saved] !== value)) {
+    throw new CommerceError(409, "Provider balance entry conflicts with its immutable record");
+  }
+}
+
 export async function recordProviderBalance(
   tx: Transaction,
   orderId: string,
@@ -163,17 +174,8 @@ export async function recordProviderBalance(
     .select()
     .from(providerBalanceEntriesTable)
     .where(eq(providerBalanceEntriesTable.id, proof.id));
-  if (
-    !saved ||
-    Object.entries(values).some(
-      ([key, value]) => saved[key as keyof typeof saved] !== value,
-    ) ||
-    saved.orderId !== orderId
-  )
-    throw new CommerceError(
-      409,
-      "Provider balance entry conflicts with its immutable record",
-    );
+  if (!saved) throw new CommerceError(409, "Provider balance entry could not be recorded");
+  assertSavedBalanceMatches(saved, orderId, proof);
   if (kind === "payment_fee" && proof.feeCents !== 0)
     await postJournal(tx, {
       id: `provider_fee:${proof.id}`,
@@ -384,6 +386,9 @@ export async function inspectOriginalTestCharge(
     const balance = verifyOriginalCharge(payment, proof);
     await requirePaymentJournal(tx, orderId);
     await assertOriginalChargeRecordMatches(tx, orderId, balance);
+    const [recorded] = await tx.select().from(providerBalanceEntriesTable)
+      .where(eq(providerBalanceEntriesTable.id, balance.id));
+    if (recorded) assertSavedBalanceMatches(recorded, orderId, balance);
     return {
       orderId,
       paymentIntentId: proof.id,

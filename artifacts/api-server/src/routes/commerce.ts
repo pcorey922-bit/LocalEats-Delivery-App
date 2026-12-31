@@ -37,7 +37,7 @@ import {
   payoutProvisioningTable,
 } from "@workspace/db";
 import { getActiveProfile, requireRole } from "../lib/current-profile";
-import { requireLockedAdministrator } from "../lib/transaction-access";
+import { requireLockedActiveProfile, requireLockedAdministrator } from "../lib/transaction-access";
 import { requireAuth } from "../middlewares/require-auth";
 import {
   audit,
@@ -371,6 +371,14 @@ router.put(
       .strict()
       .parse(req.body);
     await db.transaction(async (tx) => {
+      const actor = await requireLockedActiveProfile(tx, profile.id);
+      if (actor.role !== "restaurant")
+        throw new CommerceError(403, "Active restaurant access is required");
+      const [ownedRestaurant] = await tx.select({ id: restaurantsTable.id })
+        .from(restaurantsTable)
+        .where(and(eq(restaurantsTable.id, restaurant.id), eq(restaurantsTable.ownerProfileId, actor.id)))
+        .for("no key update");
+      if (!ownedRestaurant) throw new CommerceError(403, "Restaurant ownership changed");
       await tx
         .update(restaurantsTable)
         .set({

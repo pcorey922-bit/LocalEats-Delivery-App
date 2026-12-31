@@ -5456,6 +5456,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const entries=await db.select().from(providerBalanceEntriesTable).where(eq(providerBalanceEntriesTable.orderId,order.id));assert.equal(entries.length,1);
     const journals=await db.select().from(ledgerTransactionsTable).where(eq(ledgerTransactionsTable.orderId,order.id));assert.equal(journals.filter(j=>j.kind==='provider_fee').length,1);
     const afterReconciliation = await snapshots();
+    process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = ids.admin;
+    try {
+      const changedProof = { ...proof, balance: { ...proof.balance, feeCents: 101, netCents: order.totalCents - 101 } };
+      for (const verify of [
+        () => inspectOriginalTestCharge(order.id, ids.admin, async () => changedProof),
+        () => reconcilePayment(order.id, actor, "Reject changed immutable fee evidence", async () => changedProof),
+      ]) {
+        await assert.rejects(verify, (error: any) => error?.status === 409 &&
+          error.message === "Provider balance entry conflicts with its immutable record");
+      }
+      assert.deepEqual(await snapshots(), afterReconciliation);
+    } finally {
+      if (previousOwners === undefined) delete process.env.LOCALEATS_ADMIN_CLERK_USER_IDS;
+      else process.env.LOCALEATS_ADMIN_CLERK_USER_IDS = previousOwners;
+    }
     const recovered = await api(balancesPath, ids.admin);
     assert.equal(recovered.status, 200);
     assert.equal(recovered.data.length, 1);
@@ -6421,6 +6436,61 @@ test("order fulfillment rechecks revoked authority before changing order state",
   );
   assert.equal((await api(path, ids.restaurant, "PATCH", { status: "preparing" })).status, 200);
   await api(`${path}/cancel`, ids.admin, "POST", { reason: "Close isolated fulfillment authority fixture" });
+});
+
+test("restaurant hours and capacity writes reject revocation before committing", async (t) => {
+  const path = "/restaurants/me/availability/settings";
+  const saved = await api(path, ids.restaurant);
+  assert.equal(saved.status, 200);
+  const payload = {
+    acceptingOrders: !saved.data.acceptingOrders,
+    maxOpenOrders: saved.data.maxOpenOrders === 1 ? 2 : 1,
+    hours: saved.data.hours.map((hour: { weekday: number; isClosed: boolean; openTime: string; closeTime: string }) => ({
+      weekday: hour.weekday,
+      isClosed: !hour.isClosed,
+      openTime: "09:00",
+      closeTime: "23:00",
+    })),
+  };
+  const snapshot = async () => ({
+    hours: await db.select().from(restaurantHoursTable)
+      .where(eq(restaurantHoursTable.restaurantId, ids.business)).orderBy(restaurantHoursTable.weekday),
+    restaurant: (await db.select({
+      acceptingOrders: restaurantsTable.acceptingOrders,
+      maxOpenOrders: restaurantsTable.maxOpenOrders,
+    }).from(restaurantsTable).where(eq(restaurantsTable.id, ids.business)))[0],
+    audits: (await db.select({ id: auditLogsTable.id }).from(auditLogsTable)
+      .where(and(eq(auditLogsTable.resourceId, ids.business), eq(auditLogsTable.action, "restaurant.availability")))).length,
+  });
+  const before = await snapshot();
+  const setRestaurantRole = (role: "restaurant" | "customer") => db.update(profilesTable)
+    .set({ role }).where(eq(profilesTable.id, ids.restaurant));
+  const setRestaurantOwner = (ownerProfileId: string) => db.update(restaurantsTable)
+    .set({ ownerProfileId }).where(eq(restaurantsTable.id, ids.business));
+  const scenarios = [
+    [() => setRestaurantRole("customer"), () => setRestaurantRole("restaurant")],
+    [() => setRestaurantOwner(ids.other), () => setRestaurantOwner(ids.restaurant)],
+  ] as const;
+  for (const [revoke, restore] of scenarios) {
+    const transaction = db.transaction.bind(db);
+    let reachedBoundary = false;
+    const mock = t.mock.method(db, "transaction", async (callback, config) => {
+      if (!reachedBoundary) {
+        reachedBoundary = true;
+        await revoke();
+      }
+      return transaction(callback, config);
+    });
+    try {
+      const response = await api(path, ids.restaurant, "PUT", payload);
+      assert.equal(reachedBoundary, true);
+      assert.equal(response.status, 403, JSON.stringify(response.data));
+      assert.deepEqual(await snapshot(), before);
+    } finally {
+      mock.mock.restore();
+      await restore();
+    }
+  }
 });
 
 test("checkout expiry survives a delayed worker response and fences stale attempts", async () => {
