@@ -13,7 +13,8 @@ import {
   requireOrderingEnabled,
 } from "../lib/commerce-policy";
 import { driverApplicationsTable, driverPresenceTable } from "@workspace/db";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, notInArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import {
@@ -686,20 +687,28 @@ router.post(
 router.get("/admin/financial-operations", requireAuth, async (req, res) => {
   const profile = await getActiveProfile(req, res);
   if (!profile || !requireRole(profile, ["admin"], res)) return;
+  const openOnly = req.query.openOnly === "true";
+  const operations = financialOperationsTable;
+  const held = alias(operations, "held_financial_operation");
+  const blockedByReconciliation = exists(db.select({ id: held.id }).from(held)
+    .where(and(eq(held.orderId, operations.orderId), eq(held.state, "reconciliation"))));
+  res.setHeader("Cache-Control", "no-store");
   res.json(
     await db
       .select({
-        id: financialOperationsTable.id,
-        orderId: financialOperationsTable.orderId,
-        kind: financialOperationsTable.kind,
-        state: financialOperationsTable.state,
-        attempts: financialOperationsTable.attempts,
-        errorCode: financialOperationsTable.errorCode,
-        firstAttemptAt: financialOperationsTable.firstAttemptAt,
-        createdAt: financialOperationsTable.createdAt,
+        id: operations.id,
+        orderId: operations.orderId,
+        kind: operations.kind,
+        state: operations.state,
+        attempts: operations.attempts,
+        errorCode: operations.errorCode,
+        firstAttemptAt: operations.firstAttemptAt,
+        createdAt: operations.createdAt,
+        blockedByReconciliation: sql<boolean>`${operations.state} in ('queued', 'pending', 'processing') and ${blockedByReconciliation}`,
       })
-      .from(financialOperationsTable)
-      .orderBy(desc(financialOperationsTable.createdAt))
+      .from(operations)
+      .where(openOnly ? notInArray(operations.state, ["succeeded", "cancelled"]) : undefined)
+      .orderBy(desc(operations.createdAt), desc(operations.id))
       .limit(200),
   );
 });

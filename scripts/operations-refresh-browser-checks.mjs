@@ -1,5 +1,38 @@
 import assert from 'node:assert/strict';
 
+async function verifyFinancialRecoveryQueue(page, origin) {
+  const path = `${origin}/api/admin/financial-operations?openOnly=true`;
+  const baseRow = { kind: 'expire_checkout', state: 'queued', attempts: 0, errorCode: null };
+  const readMethods = [];
+  let denied = false;
+  await page.route(path, route => {
+    readMethods.push(route.request().method());
+    return denied
+      ? route.fulfill({ status: 403, json: { error: 'Administrator access required' } })
+      : route.fulfill({ json: [
+        { ...baseRow, id: 'fixture-held-expiry', blockedByReconciliation: true },
+        { ...baseRow, id: 'fixture-queued-expiry', blockedByReconciliation: false },
+      ] });
+  });
+  try {
+    await page.reload();
+    const blocked = page.getByText('fixture-held-expiry', { exact: true }).locator('..');
+    const queued = page.getByText('fixture-queued-expiry', { exact: true }).locator('..');
+    await blocked.getByText(/Blocked by another operation in reconciliation/).waitFor();
+    await queued.getByText(/Waiting for the first worker attempt/).waitFor();
+    assert.equal(await blocked.getByRole('button').count(), 0);
+    denied = true;
+    const deniedRead = page.waitForResponse(response => response.url() === path && response.status() === 403);
+    await page.clock.fastForward(5001);
+    await deniedRead;
+    await blocked.waitFor({ state: 'detached' });
+    await queued.waitFor({ state: 'detached' });
+    assert.ok(readMethods.length >= 2 && readMethods.every(method => method === 'GET'));
+  } finally {
+    await page.unroute(path);
+  }
+}
+
 async function verifyServiceHealthPolling(page, origin, health, name) {
   const healthPath = `${origin}/api/admin/operational-health`;
   const inboxPath = `${origin}/api/admin/webhook-inbox?state=reconciliation`;
@@ -443,6 +476,7 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
       await verifyServiceHealthPolling(page, origin, health, name);
       await verifyLedgerSelection(page, origin);
       await verifyTelephoneQueue(page, origin, orderId);
+      await verifyFinancialRecoveryQueue(page, origin);
     } finally {
       await page.close();
     }
@@ -452,4 +486,5 @@ export async function verifyOperationsRefresh({ actor, api, origin, orderId = 'f
   console.log('PASS: ledger drafts and applied scopes survive polls and auth restoration, and late or mismatched responses cannot replace the selected scope.');
   console.log('PASS: telephone queue polling keeps refresh visually stable, manual refresh stays single-flight, and denied reads hide protected records.');
   console.log('PASS: guest contact denial clears cached contact details until a successful authorized read.');
+  console.log('PASS: financial recovery shows queued and blocked work distinctly, uses GET only, and hides rows when access is denied.');
 }

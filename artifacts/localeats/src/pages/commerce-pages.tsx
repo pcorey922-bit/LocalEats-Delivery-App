@@ -860,7 +860,7 @@ function FinancialOperations() {
   });
   const query = useQuery({
     queryKey: ["admin-financial-operations"],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customFetch<
         Array<{
           id: string;
@@ -869,10 +869,14 @@ function FinancialOperations() {
           state: string;
           attempts: number;
           errorCode: string | null;
+          blockedByReconciliation?: boolean;
         }>
-      >("/api/admin/financial-operations"),
+      >("/api/admin/financial-operations?openOnly=true", { signal }),
     refetchInterval: 5000,
+    retry: false,
   });
+  const readStatus = (query.error as { status?: number } | null)?.status;
+  const visibleOperations = readStatus === 401 || readStatus === 403 ? [] : query.data;
   return (
     <section>
       <h2>Financial recovery queue</h2>
@@ -887,7 +891,7 @@ function FinancialOperations() {
           Provider reconciliation completed. Review the updated operation state.
         </p>
       )}
-      {query.data
+      {visibleOperations
         ?.filter((op) => !["succeeded", "cancelled"].includes(op.state))
         .map((op) => (
           <article key={op.id} className="roco-card">
@@ -897,12 +901,16 @@ function FinancialOperations() {
             <p>{op.id}</p>
             <p>
               Attempts: {op.attempts} ·{" "}
-              {op.errorCode ?? "Awaiting provider confirmation"}
+              {op.errorCode ?? (op.blockedByReconciliation
+                ? "Blocked by another operation in reconciliation for this order"
+                : op.state === "queued" && op.attempts === 0
+                  ? "Waiting for the first worker attempt"
+                  : "Awaiting provider confirmation")}
             </p>
             {["reconciliation", "failed"].includes(op.state) && (
               <button
                 className="roco-button"
-                disabled={reconcile.isPending}
+                disabled={reconcile.isPending || query.isError}
                 onClick={() => reconcile.mutate(op.id)}
               >
                 Check saved request against provider records

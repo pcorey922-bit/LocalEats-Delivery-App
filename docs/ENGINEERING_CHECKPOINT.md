@@ -1,3 +1,34 @@
+# Financial recovery queue visibility and release preflight
+
+The Operations list used to request the newest 200 financial operations and
+then hide completed rows in the browser. Newer history could hide an older
+unresolved operation. The dashboard now requests open records and the API
+filters before applying its limit. The admin read reports when another
+operation on the same order is in reconciliation. A queued job with zero
+attempts and no such hold displays that it is waiting for its first worker
+attempt. A denied read clears the rows from view, and a failed read disables
+reconciliation controls until a successful refresh. Existing worker and
+reconciliation rules remain in effect.
+
+The local platform suite passed 149 tests, including a queue with 200 newer
+completed records and the original-order hold isolation. Two tests requiring
+multiple PostgreSQL connections were skipped in the embedded database.
+Phone and desktop Chromium passed the queue's read-only polling and denied
+access regression. Typechecks and API and website production builds passed.
+
+The recorded December 24 checkout and expiry explain the historical queue
+case. The latest hosted row's identity has no new authenticated evidence.
+Use the owner Operations read when already in that session. Recovery rows
+are left in place. No hosted queries, provider calls, retries, financial
+writes, or deployments were performed for this update.
+
+The existing signed Android Customer v444 and Driver v440 artifacts still
+resolve and are listed to expire January 30, 2027. Keep their accepted
+emulator results. The Intel iOS Driver smoke failure is in simulator boot,
+before install, while unsigned iOS compile coverage is already recorded.
+Physical iOS is an external dependency until an Apple team can provision the
+app IDs and a test iPhone is available. See the [current acceptance register](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist).
+
 # December delivery — Owner Stripe TEST verification passed
 
 **Final reconciliation acceptance: COMPLETE.** On January 2, 2027, at

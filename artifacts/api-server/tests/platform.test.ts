@@ -315,6 +315,11 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     const attemptedId = `checkout:closed:${ambiguous.id}`;
     const blockedExpiry = `expire:closed:${ambiguous.id}`;
     const independentExpiry = `expire:closed:${separate.id}`;
+    const recentHistory = Array.from({ length: 200 }, (_, i) => ({
+      id: `completed:closed:${separate.id}:${i}`, orderId: separate.id,
+      resourceId: separate.id, kind: "expire_checkout", provider: "stripe_test",
+      payload: {}, state: i % 2 ? "cancelled" : "succeeded", createdAt: new Date(),
+    }));
     const prior = process.env.ROCOEATS_ORDERING_ENABLED;
     const [freshPayment] = await db.update(paymentsTable).set({ provider: "stripe_test" })
       .where(eq(paymentsTable.orderId, fresh.id)).returning();
@@ -344,6 +349,21 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       assert.equal((await operation(attemptedId)).errorCode, "CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME");
       assert.equal((await operation(attemptedId)).state, "reconciliation");
       assert.equal((await operation(blockedExpiry)).attempts, 0);
+      await db.insert(financialOperationsTable).values(recentHistory);
+      const path = "/admin/financial-operations?openOnly=true";
+      assert.equal((await api(path, ids.other)).status, 403);
+      const open = await fetch(`${origin}/api${path}`, { headers: { "x-test-user": ids.admin } });
+      assert.equal(open.status, 200);
+      assert.equal(open.headers.get("cache-control"), "no-store");
+      const queue = await open.json();
+      assert.ok(queue.every((row: { state: string }) => !["succeeded", "cancelled"].includes(row.state)));
+      const queued = (id: string) => queue.find((row: { id: string }) => row.id === id);
+      assert.equal(queued(blockedExpiry).blockedByReconciliation, true);
+      assert.equal(queued(blockedExpiry).attempts, 0);
+      assert.equal(queued(freshId).blockedByReconciliation, false);
+      assert.equal(queued(attemptedId).blockedByReconciliation, false);
+      assert.equal((await operation(blockedExpiry)).attempts, 0);
+      assert.deepEqual(executed, [independentExpiry]);
       await assert.rejects(executeStripeOperation(pristine), /ordering is not open/i);
       process.env.ROCOEATS_ORDERING_ENABLED = "true";
       await processFinancialOperation(async job => {
@@ -356,7 +376,7 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
     } finally {
       if (prior === undefined) delete process.env.ROCOEATS_ORDERING_ENABLED;
       else process.env.ROCOEATS_ORDERING_ENABLED = prior;
-      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [freshId, attemptedId, blockedExpiry, independentExpiry]));
+      await db.delete(financialOperationsTable).where(inArray(financialOperationsTable.id, [freshId, attemptedId, blockedExpiry, independentExpiry, ...recentHistory.map(row => row.id)]));
     }
   });
   await t.test("checkout workers skip untouched expired reservations and leave them for inventory recovery", async () => {
