@@ -1,10 +1,40 @@
+# December delivery — Owner Stripe TEST verification passed
+
+The owner followed the focused read-only check for the December 25 TEST
+payment on the order delivered December 28. The selected order showed
+**Delivered** and payment **Succeeded**. Stripe confirmed the available
+USD balance transaction belonged to the paid charge. Gross was **$19.19**,
+fee **$0.86**, and net **$18.33**. The saved-evidence panel displayed no
+previously recorded Stripe charge or balance transaction. The owner did not
+use reconciliation controls. Full order and provider identifiers stay in
+the owner's private records.
+
+The exact order-scoped December 28 ledger had one payment and one allocation,
+no further page, and zero fee journals. The empty saved-evidence panel also
+showed no linked fee journal during the latest check. Before any posting,
+privately match the selected order ID to the delivered December receipt and
+refresh only its internal ledger to rule out an intervening journal. The
+preview is bound server-side to the selected order's saved TEST payment.
+The read-only result closes provider evidence for this exercise. Exact current
+ledger scope and separate approval still gate the accounting write.
+
+If the scoped ledger still has no fee journal and approval is granted, post
+only the December order's existing charge using **Reconcile Stripe test
+charge** once. The approved action revalidates the original provider evidence
+before writing. Expect one $0.86 provider-fee debit and one $0.86 offsetting
+platform-cash credit, $18.33 net platform cash, a balanced trial balance,
+zero missing payment baselines, and one journal each for payment, allocation,
+and provider fee. The $2.99 Driver payable and $13.03 Restaurant payable
+remain unchanged. Leave the already reconciled November order and the unpaid
+December 24 checkout untouched. See the [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist).
+
 # January 2 — Consolidated candidate and remaining acceptance
 
 The [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md) is the current
 status register. It distinguishes the November order whose fee was posted
 on December 14, the expired December 24 checkout, and the paid December
-delivery with a verified internal ledger and an unconfirmed provider-fee
-disposition. Use its prioritized checklist before scheduling any owner
+delivery with a verified internal ledger and an outstanding fee posting.
+Use its prioritized checklist before scheduling any owner
 test. Historical next-action notes below remain evidence of their time.
 
 Both Validate workflows and all four native compile jobs passed on
@@ -19,9 +49,9 @@ In private staging, enabling provider sending also requires an exact
 device delivery ID. Missing or malformed scope keeps sending disabled.
 The controlled path leaves unrelated delivery attempts untouched. No
 hosted deployment, provider request, fee recording, or delivery activation
-was performed. The authorized provider-read exercise still needs the
-owner session for the completed December order. Preserve the older
-cancelled order and its held operations.
+was performed in that engineering batch. The owner subsequently completed
+the provider-read exercise above. Preserve the older cancelled order and its
+held operations.
 
 The signed Android v444 Customer and v440 Driver artifacts remain available
 and their emulator evidence is unchanged. The iOS smoke workflow can run
