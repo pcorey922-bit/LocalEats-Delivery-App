@@ -1,5 +1,15 @@
 # December delivery — Owner Stripe TEST verification passed
 
+**Final reconciliation acceptance: COMPLETE.** On January 2, 2027, at
+02:54:48 Eastern, the owner confirmed the exact delivered order's ledger
+after the authorized fee posting. It was balanced with zero missing payment
+baselines and exactly one journal each for payment, allocation, and
+`provider_fee`. The $19.19 gross payment less the $0.86 Stripe fee left
+$18.33 platform cash. Payables were $13.03 to the restaurant and $2.99 to
+the driver. Platform gross revenue was $3.17, or $2.31 after the Stripe fee.
+Retain this evidence. Reopen the reconciliation or provider check only if
+specific evidence establishes a discrepancy.
+
 The owner followed the focused read-only check for the December 25 TEST
 payment on the order delivered December 28. The selected order showed
 **Delivered** and payment **Succeeded**. Stripe confirmed the available
@@ -11,21 +21,11 @@ the owner's private records.
 
 The owner refreshed the ledger for the exact December delivery. It showed
 one December 25 payment, one December 28 allocation, zero fee journals, a
-balanced trial balance, and zero missing payment baselines. The owner then
-authorized one internal $0.86 TEST fee posting for this order. Final submission
-still requires the owner to match the selected order ID to that exact ledger.
-Prior provider-read evidence remains valid. The preview is bound server-side
-to the selected order's saved TEST payment.
-
-The approved action is **Reconcile Stripe test charge** once for the December
-order. It revalidates the original provider evidence before writing. Posting
-and the post-write ledger await owner confirmation. Expect one $0.86
-provider-fee debit and one $0.86 offsetting
-platform-cash credit, $18.33 net platform cash, a balanced trial balance,
-zero missing payment baselines, and one journal each for payment, allocation,
-and provider fee. The $2.99 Driver payable and $13.03 Restaurant payable
-remain unchanged. Leave the already reconciled November order and the unpaid
-December 24 checkout untouched. See the [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist).
+balanced trial balance, and zero missing payment baselines before the owner
+authorized one internal $0.86 TEST fee posting for this order. The reconciliation
+control uses the selected order's saved TEST payment and revalidates the
+original provider evidence before posting. The already reconciled November
+order and the unpaid December 24 checkout remain untouched.
 
 The owner also reported an `expire_checkout` row queued with zero attempts.
 This matches the known signature from the cancelled December 24 order. Its
@@ -35,13 +35,21 @@ label “Awaiting provider confirmation” for rows with no error code. The labe
 alone provides no evidence of provider contact. The latest row's exact scope
 was not separately supplied. Leave it untouched. The claim filter and the
 order-lock recheck isolate the historical hold from the delivered order.
+The historical checkout is held at `CHECKOUT_PAUSED_WITH_UNKNOWN_OUTCOME`.
+Its recorded Stripe 400 responses make the original request failure known,
+but those logs alone do not satisfy the application's unique provider-receipt
+requirement for clearing the hold. The receipt lookup rejects a missing or
+ambiguous match, and an untouched queued expiry is ineligible for manual
+reconciliation. Keep both historical rows pending separately authorized
+disposition. No provider lookup, retry or hosted write was performed during
+this review.
 
 # January 2 — Consolidated candidate and remaining acceptance
 
 The [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md) is the current
 status register. It distinguishes the November order whose fee was posted
 on December 14, the expired December 24 checkout, and the paid December
-delivery with a verified internal ledger and an outstanding fee posting.
+delivery with completed Stripe TEST fee reconciliation.
 Use its prioritized checklist before scheduling any owner
 test. Historical next-action notes below remain evidence of their time.
 
