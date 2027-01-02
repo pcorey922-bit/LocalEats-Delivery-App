@@ -91,11 +91,11 @@ When the owner separately approves provider setup (all steps work in phone dashb
 5. After readiness verifies backend capability and closed gates, use the existing
    signer for each audience. Check BUILD_READINESS client flag and exact source;
    compiled resources/configuration still do not prove device receipt.
-6. Only after separate owner authorization, enable `ROCOEATS_PUSH_DELIVERY_ENABLED=true`
-   for the controlled device exercise, then return it to false afterward. New sends
-   stop; already-in-progress acknowledgements remain auditable. In that exercise: explicit notification consent,
-   enroll current account, confirm its server registration, then verify one existing
-   authorized notification in foreground/background/terminated states. No test
+6. Only after separate owner authorization, use the
+   [one-delivery staging procedure](PRIVATE_TEST_DELIVERY.md#notification-only-acceptance-preparation-not-authorized-to-run-yet).
+   Confirm explicit notification consent and current-account registration.
+   Verify consented receipt in the authorized device state. Each additional
+   delivery requires its own scope. No test
    payment/order creation is implied. In-app inbox remains authoritative; never
    infer delivery from a provider acknowledgement. Restaurant/admin profiles use
    their authorized shared app/in-app inbox; no browser system-push support is claimed.

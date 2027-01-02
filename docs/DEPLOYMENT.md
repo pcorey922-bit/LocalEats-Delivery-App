@@ -150,7 +150,11 @@ The custom scheme is not a substitute for verified universal/app links for OAuth
 `ROCOEATS_PUSH_DELIVERY_ENABLED` defaults to `false`; only exact `true` permits
 new provider sends. Credentials and device enrollment are separate from delivery
 activation. Keep it absent/false until the owner separately authorizes a controlled
-real-device exercise. Operations reports configuration and sending status separately.
+real-device exercise. In private staging the sender also requires
+`ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID` to identify one approved delivery.
+Missing or malformed scope keeps sending disabled. Otherwise only that delivery
+is eligible, subject to its existing lifetime and device authorization.
+Operations reports configuration and sending status separately.
 Disabled delivery does not consume attempts; in-app notifications remain available.
 Acknowledgements for sends already in progress are retained, and expired final
 claims can still recover without another send. No schema migration is required.
@@ -212,6 +216,24 @@ Before public release, obtain and verify:
 - Native CI compilation, signed device builds, internal Play/TestFlight testing,
   and business/operational acceptance. No merge, live deployment, live charge,
   real fund movement, or store submission is authorized by passing a unit test.
+
+### Production infrastructure handoff
+
+Record the owner and approved values for each item before requesting any
+production account or hosted change. Leave the closed-gate staging service
+available for acceptance and rollback.
+
+| Area | Required owner evidence |
+| --- | --- |
+| Runtime and DNS | Approved separate production service, TLS/domain ownership, trusted origins, health checks, and pinned deploy and rollback revisions. |
+| Database and recovery | Separate managed PostgreSQL, backup retention and recovery objectives, and a measured restore in a disposable target before public use. The repository CI rehearsal covers the restore procedure. |
+| Credentials and alerts | Owner access to the per-environment secret store, rotation and incident contacts, and verified alert delivery for readiness, worker failures and stuck financial jobs. |
+| Payments | Approved business and tax inputs, a separately authorized provider-account plan, and reviewed reconciliation and dispute procedures. Record approvals separately for live charges, banking and payouts. |
+| Apps and data handling | Apple and Google account ownership, signed builds and device results, store privacy declarations, deletion handling and support contacts. Verify sandbox push before designing release-provider acceptance. |
+
+Use the [closed-gate acceptance steps](PRIVATE_TEST_DELIVERY.md#current-closed-gate-acceptance)
+for remaining hosted and device checks. Approval of a staging release leaves
+commercial activation under its own approval.
 
 ## Single-origin deployment image
 

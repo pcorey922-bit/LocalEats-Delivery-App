@@ -1,3 +1,34 @@
+# January 2 — Consolidated candidate and remaining acceptance
+
+Both Validate workflows and all four native compile jobs passed on
+`02692414012695c029a5b20f20653f5f386bf9f8`. Keep the authenticated Operations
+acceptance on live `31110ef` and the earlier physical ledger and handoff
+evidence. The newer worker presentation still requires a separately
+approved deploy if included in the next staging release.
+
+The follow-up scopes the read-only Stripe TEST display to the selected
+order and saved PaymentIntent, including the saved amount and currency.
+In private staging, enabling provider sending also requires an exact
+device delivery ID. Missing or malformed scope keeps sending disabled.
+The controlled path leaves unrelated delivery attempts untouched. No
+hosted deployment, provider request, fee recording, or delivery activation
+was performed. The authorized provider-read exercise still needs the
+owner session for the completed December order. Preserve the older
+cancelled order and its held operations.
+
+The signed Android v444 Customer and v440 Driver artifacts remain available
+and their emulator evidence is unchanged. The iOS smoke workflow can run
+on a separate GitHub Intel macOS image after the observed arm64 launch
+failures. The compile matrix remains on its existing runner. Apple
+development signing and actual iOS device acceptance still require the
+owner. Use the [grouped phone acceptance](PRIVATE_TEST_DELIVERY.md#current-closed-gate-acceptance)
+and the [infrastructure handoff](DEPLOYMENT.md#production-infrastructure-handoff).
+
+Local verification passed both app typechecks and production builds, 333
+API tests with two local PostgreSQL-only skips, and the four-role Chromium
+workflow. The new cases prove that mismatched payment evidence stays
+hidden and a staged push attempt leaves unrelated delivery rows alone.
+
 # December 31 — Launch regression and closed-gate acceptance preparation
 
 **Closed-gate staging deploy — live and independently verified.** The owner

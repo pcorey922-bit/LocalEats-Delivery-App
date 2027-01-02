@@ -422,7 +422,7 @@ This can use the existing general support workflow without a payment/new order o
 changing the completed delivery. It still creates nonfinancial support/notification
 records and performs provider sends, so requires separate explicit owner approval.
 
-1. After separate credential-setup approval (backend644e038 is already verified), configure protected provider credentials with
+1. After separate credential-setup approval, configure protected provider credentials with
    `ROCOEATS_PUSH_DELIVERY_ENABLED` absent/false. Never put keys in chat. Use the
    existing phone instructions in ANDROID_STAGING_TEST.md; no paid service is needed
    for Android FCM. Build matching Firebase-client APKs only after protected client
@@ -433,12 +433,21 @@ records and performs provider sends, so requires separate explicit owner approva
    account/app ownership and notification permission; existing Android on-duty
    notification permission alone is not push enrollment. New token recovery requires
    explicit current-client consent; legacy registrations need explicit Enable again.
-3. Only when separately approved, open the controlled sending window. Keep ALL
-   ordering/payment/payout/municipal gates closed. Driver workspace -> **Get support**
+3. Confirm the deployed revision includes the private staging delivery-ID gate.
+   Keep sending disabled while creating the separately approved fixture.
+   Keep all ordering, payment, payout and municipal gates closed. Driver workspace → **Get support**
    (general section, not an existing delivery) -> subject "Push acceptance TEST" ->
    message "Controlled notification check only; no financial action requested." ->
    **Send support request**. Its admin-recipient notification can reach the enrolled
    owner Driver/Customer apps without an order, refund or reconciliation operation.
+   In **Operations → Notification delivery recovery → Awaiting provider**,
+   privately match the intended notification to a single device delivery.
+   Use one enrolled test installation for this exercise and stop if the
+   delivery identity or remaining lifetime is ambiguous. With separate send
+   approval, set `ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID` to that exact
+   delivery ID and `ROCOEATS_PUSH_DELIVERY_ENABLED=true` together. The worker
+   can send only that row in private staging, within its existing five-minute
+   lifetime. Other queued alerts stay untouched by the provider sender.
 4. Record separately: saved in-app notification, provider-accepted outbox receipt,
    actual background/lock-screen OS notification and tap into the authenticated
    current-account inbox. A visible foreground inbox item alone can be polling and
@@ -446,7 +455,8 @@ records and performs provider sends, so requires separate explicit owner approva
    Android explicit Force stop blocks push until relaunch and is not equivalent to
    backgrounding. Do not retry alerts older than the existing five-minute lifetime
    or modify timestamps/allowance to manufacture acceptance.
-5. Disable provider sending afterward, verify Operations reportsdisabled, and opt
+5. Disable provider sending and clear the scoped delivery ID afterward.
+   Verify Operations reports Disabled, and opt
    out of test device registrations as agreed. Retain support/outbox evidence; do
    not delete records to hide failed/unknown delivery. No financial action belongs
    to this test. Offers/order-specific push and each other recipient role require
@@ -465,6 +475,35 @@ after the owner approved the exact release. All 23 public readiness checks
 and both native backend contract checks passed with both ordering gates
 closed. Use the existing owner session for protected acceptance. A new order
 or payment is unnecessary.
+
+Group the next authenticated and physical checks in one owner session.
+Use the owner's own Chrome and devices. Keep hosted write, provider send,
+and deployment approvals separate.
+
+- Read the Restaurant profile and opening hours and switch between tabs
+  without saving. For the completed December TEST order, use the original
+  private receipt to open **Inspect saved Stripe TEST payment**, then read
+  **Verify Stripe TEST charge**. Confirm the scoped order, source match,
+  balance availability, gross, fee and net. If a fee entry is already
+  recorded, compare it with the exact provider transaction. Report only
+  sanitized results. The cancelled checkout and its two recovery rows
+  stay held, and the already reconciled November payment needs no repeat.
+  Recording the new fee evidence is a separate approval after the read.
+- The signed Android [Customer v444](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52921950295/artifacts/18312002003)
+  and [Driver v440](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919551119/artifacts/18310699135)
+  artifacts are available until January 30 UTC. Use the normal [phone
+  installer](ANDROID_STAGING_TEST.md#download-and-installation-on-samsung-galaxy-s22-ultra).
+  Verify the correct app and version, real sign-in return, the expected
+  workspace, and reopening with Driver availability and sharing off.
+  Reuse the recorded delivery and GPS evidence for the earlier signed
+  version. Start no new order, payment, or location-sharing exercise here.
+- iOS needs the owner's Apple development team, development profiles for
+  both audience identifiers in `config/native-audiences.json`, and a
+  registered physical device. Use the approved private staging config and
+  development signing in Xcode, verify app identity and auth return on the
+  signed build, and record the scope. Keep APNs sandbox credentials and
+  actual sending under separate approval. Simulator launch and unsigned
+  device compilation leave this step open.
 
 1. Reuse the owner-confirmed Galaxy S22 Ultra Chrome pass for Operations
    polling stability and the completed TEST order's ledger filter on

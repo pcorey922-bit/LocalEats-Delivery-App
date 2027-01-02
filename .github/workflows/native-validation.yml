@@ -24,6 +24,11 @@ on:
         type: choice
         options: [both, customer, driver]
         default: both
+      ios_runner:
+        description: Hosted runner for configured simulator smoke
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
 permissions:
   contents: read
 jobs:
@@ -99,7 +104,7 @@ jobs:
           path: artifacts/localeats/android/app/build/outputs/apk/debug/app-debug.apk
   ios:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'compile' || inputs.target == 'ios-smoke'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.target == 'ios-smoke' && inputs.ios_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
