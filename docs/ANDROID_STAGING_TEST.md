@@ -1,5 +1,10 @@
 ## December 21 — Driver v258 physical acceptance
 
+Use the [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md#mobile-and-providers)
+to preserve prior physical and emulator passes and select only a missing
+device scope. Artifact age or a newer source commit alone does not require
+another installation or complete device run.
+
 On the Galaxy S22 Ultra, the signed Driver v258 APK passed installation,
 browser-to-native authentication, owner-driver availability, foreground and
 native background GPS, network-loss detection and expiry, recovery after

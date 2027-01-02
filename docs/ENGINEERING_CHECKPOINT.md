@@ -1,5 +1,12 @@
 # January 2 — Consolidated candidate and remaining acceptance
 
+The [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md) is the current
+status register. It distinguishes the November order whose fee was posted
+on December 14, the expired December 24 checkout, and the paid December
+delivery with a verified internal ledger and an unconfirmed provider-fee
+disposition. Use its prioritized checklist before scheduling any owner
+test. Historical next-action notes below remain evidence of their time.
+
 Both Validate workflows and all four native compile jobs passed on
 `02692414012695c029a5b20f20653f5f386bf9f8`. Keep the authenticated Operations
 acceptance on live `31110ef` and the earlier physical ledger and handoff

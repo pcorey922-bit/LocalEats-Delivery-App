@@ -470,76 +470,28 @@ or the component fixtures. Keep live keys, real bank details and paid services o
 
 ## Current closed-gate acceptance
 
-Render deployed `31110efc84ffe790732b62c4670f52fcd4738829` on December 31
-after the owner approved the exact release. All 23 public readiness checks
-and both native backend contract checks passed with both ordering gates
-closed. Use the existing owner session for protected acceptance. A new order
-or payment is unnecessary.
-
-Group the next authenticated and physical checks in one owner session.
-Use the owner's own Chrome and devices. Keep hosted write, provider send,
-and deployment approvals separate.
-
-- Read the Restaurant profile and opening hours and switch between tabs
-  without saving. For the completed December TEST order, use the original
-  private receipt to open **Inspect saved Stripe TEST payment**, then read
-  **Verify Stripe TEST charge**. Confirm the scoped order, source match,
-  balance availability, gross, fee and net. If a fee entry is already
-  recorded, compare it with the exact provider transaction. Report only
-  sanitized results. The cancelled checkout and its two recovery rows
-  stay held, and the already reconciled November payment needs no repeat.
-  Recording the new fee evidence is a separate approval after the read.
-- The signed Android [Customer v444](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52921950295/artifacts/18312002003)
-  and [Driver v440](https://github.com/pcorey922-bit/LocalEats-Delivery-App/actions/runs/52919551119/artifacts/18310699135)
-  artifacts are available until January 30 UTC. Use the normal [phone
-  installer](ANDROID_STAGING_TEST.md#download-and-installation-on-samsung-galaxy-s22-ultra).
-  Verify the correct app and version, real sign-in return, the expected
-  workspace, and reopening with Driver availability and sharing off.
-  Reuse the recorded delivery and GPS evidence for the earlier signed
-  version. Start no new order, payment, or location-sharing exercise here.
-- iOS needs the owner's Apple development team, development profiles for
-  both audience identifiers in `config/native-audiences.json`, and a
-  registered physical device. Use the approved private staging config and
-  development signing in Xcode, verify app identity and auth return on the
-  signed build, and record the scope. Keep APNs sandbox credentials and
-  actual sending under separate approval. Simulator launch and unsigned
-  device compilation leave this step open.
-
-1. Reuse the owner-confirmed Galaxy S22 Ultra Chrome pass for Operations
-   polling stability and the completed TEST order's ledger filter on
-   `c384895`. On `31110ef` the owner confirmed provider push sending,
-   TEST payouts and processed checkout retention were disabled and all
-   seven worker types reported recent progress. Reuse those checks. Focus
-   new UI acceptance on the changed Restaurant workspace. Preserve the
-   saved schedule and keep money and ordering controls untouched.
-2. Reuse the recorded physical Android pickup, handoff, tracking and
-   assignment closure evidence for its original versions. For a new
-   signed build, match the source SHA, audience, signing certificate and
-   approved backend revision before installation. Follow the
-   [phone installation procedure](ANDROID_STAGING_TEST.md#download-and-installation-on-samsung-galaxy-s22-ultra).
-   Signed iOS installation, provisioning and actual-device verification
-   remain open. Simulators cover only the documented smoke checks.
-3. Use separate invited role sessions for any outstanding access review.
-   Keep hosted denied-write testing, provider push delivery and any
-   financial evidence write separate from this read-only session. The
-   completed order's internal ledger and pending driver earnings have
-   already passed. Any further fee recording requires approval after
-   the owner previews the exact Stripe TEST charge and balance evidence.
+Use the [current release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md) and
+its [prioritized owner checklist](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist).
+They account for the completed December delivery, its exact internal ledger,
+the November provider fee posting, the Galaxy Operations pass and the
+signed Android device evidence. The next financial decision depends only on
+the completed December order's own fee record. No new order, payment,
+deployment or broad device rerun is part of this checklist.
 
 ## Consolidated owner acceptance
+
+
+This section preserves earlier procedures and the evidence they cite. The
+[current owner checklist](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist)
+supersedes the chronological next-action instructions below. Use any
+individual procedure only for a named, still-open evidence gap and its
+separate authorization.
 
 The December 21 signed Driver v258 acceptance on the Galaxy S22 Ultra covered
 authentication, availability, foreground and native background tracking,
 reconnection, and restart with sharing and availability off on `3d8f95f`.
 Dispatch showed fresh GPS during a 4-minute 40-second lock. Reuse that evidence
 in steps 2 and 3. [Device evidence and open checks](ENGINEERING_CHECKPOINT.md#december-21--signed-driver-v258-physical-acceptance)
-
-The next owner action is the read-only role preflight in step 1 using the
-existing invited non-owner sessions with ordering closed. Verify each expected
-workspace and confirm an invited non-admin is denied Operations. Hosted
-unauthorized-write rejection remains a separate open check. The highest-priority
-delivery acceptance is step 5, which requires explicit approval for one
-supervised private TEST delivery window.
 
 On December 14, the owner deployed `d27d982764a48b1cb2f771851947757d41c3bc36`
 to the existing staging service, and the strict hosted verifier passed all 23

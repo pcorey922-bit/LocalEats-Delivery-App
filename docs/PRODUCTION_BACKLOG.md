@@ -1,4 +1,10 @@
-# December 8 — Active release work
+# Production backlog and historical checkpoints
+
+Use the [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md) for current
+release gates and the prioritized owner checklist. The dated notes below
+preserve earlier observations and do not restart their acceptance steps.
+
+## December 8 — Active release work
 
 Checkout publication and cancellation verify Stripe TEST session identity.
 Registered customer tracking is connected to the shared order history, and
