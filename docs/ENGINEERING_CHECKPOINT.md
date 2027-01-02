@@ -9,24 +9,32 @@ previously recorded Stripe charge or balance transaction. The owner did not
 use reconciliation controls. Full order and provider identifiers stay in
 the owner's private records.
 
-The exact order-scoped December 28 ledger had one payment and one allocation,
-no further page, and zero fee journals. The empty saved-evidence panel also
-showed no linked fee journal during the latest check. Before any posting,
-privately match the selected order ID to the delivered December receipt and
-refresh only its internal ledger to rule out an intervening journal. The
-preview is bound server-side to the selected order's saved TEST payment.
-The read-only result closes provider evidence for this exercise. Exact current
-ledger scope and separate approval still gate the accounting write.
+The owner refreshed the ledger for the exact December delivery. It showed
+one December 25 payment, one December 28 allocation, zero fee journals, a
+balanced trial balance, and zero missing payment baselines. The owner then
+authorized one internal $0.86 TEST fee posting for this order. Final submission
+still requires the owner to match the selected order ID to that exact ledger.
+Prior provider-read evidence remains valid. The preview is bound server-side
+to the selected order's saved TEST payment.
 
-If the scoped ledger still has no fee journal and approval is granted, post
-only the December order's existing charge using **Reconcile Stripe test
-charge** once. The approved action revalidates the original provider evidence
-before writing. Expect one $0.86 provider-fee debit and one $0.86 offsetting
+The approved action is **Reconcile Stripe test charge** once for the December
+order. It revalidates the original provider evidence before writing. Posting
+and the post-write ledger await owner confirmation. Expect one $0.86
+provider-fee debit and one $0.86 offsetting
 platform-cash credit, $18.33 net platform cash, a balanced trial balance,
 zero missing payment baselines, and one journal each for payment, allocation,
 and provider fee. The $2.99 Driver payable and $13.03 Restaurant payable
 remain unchanged. Leave the already reconciled November order and the unpaid
 December 24 checkout untouched. See the [release acceptance audit](RELEASE_ACCEPTANCE_AUDIT.md#prioritized-owner-checklist).
+
+The owner also reported an `expire_checkout` row queued with zero attempts.
+This matches the known signature from the cancelled December 24 order. Its
+previously confirmed sibling `checkout` reconciliation hold prevents the
+worker from claiming expiry work for that order. The queue uses the fallback
+label “Awaiting provider confirmation” for rows with no error code. The label
+alone provides no evidence of provider contact. The latest row's exact scope
+was not separately supplied. Leave it untouched. The claim filter and the
+order-lock recheck isolate the historical hold from the delivered order.
 
 # January 2 — Consolidated candidate and remaining acceptance
 
