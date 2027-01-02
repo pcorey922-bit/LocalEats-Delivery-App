@@ -26,6 +26,21 @@ import {
 import { logger } from "./logger";
 import { nativePushTopic } from './native-push-app';
 import { apnsCredentials } from "./apns-credentials";
+
+function pushDeliveryPolicy() {
+  const privateStaging = process.env.ROCOEATS_PRIVATE_STAGING === "true";
+  const requested = process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID;
+  const testDeliveryId = privateStaging && requested &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested)
+    ? requested.toLowerCase()
+    : undefined;
+  return {
+    testDeliveryId,
+    deliveryEnabled: process.env.ROCOEATS_PUSH_DELIVERY_ENABLED === "true" &&
+      (!privateStaging || !!testDeliveryId),
+  };
+}
+
 export function pushConfiguration() {
   const androidCredentialStatus = fcmCredentialStatus(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   const iosCredentialStatus = apnsCredentials().status;
@@ -35,7 +50,7 @@ export function pushConfiguration() {
     ios: iosCredentialStatus === "locally_valid",
     iosCredentialStatus,
     testMode: true,
-    deliveryEnabled: process.env.ROCOEATS_PUSH_DELIVERY_ENABLED === "true",
+    deliveryEnabled: pushDeliveryPolicy().deliveryEnabled,
   };
 }
 async function sendApns(token: string, notificationId: string, appId: string, expiresAt?: Date) {
@@ -149,7 +164,9 @@ export async function fanOutPushNotifications() {
     return batch.length;
   });
 }
-type PushConfiguration = Pick<ReturnType<typeof pushConfiguration>, 'android' | 'ios' | 'deliveryEnabled' | 'testMode'>;
+type PushConfiguration = Pick<ReturnType<typeof pushConfiguration>, 'android' | 'ios' | 'deliveryEnabled' | 'testMode'> & {
+  testDeliveryId?: string;
+};
 type PushSender = (
   platform: string,
   token: string,
@@ -231,7 +248,7 @@ async function recoverExhaustedClaim() {
 }
 export async function processPushDelivery(
   send: PushSender = sendPush,
-  config: PushConfiguration = pushConfiguration(),
+  config: PushConfiguration = { ...pushConfiguration(), ...pushDeliveryPolicy() },
 ) {
   // A crash during attempt five must not strand a processing row forever. Mark
   // the unknown outcome for audited operator recovery; NEVER send attempt six.
@@ -258,6 +275,7 @@ export async function processPushDelivery(
       )
       .where(
         and(
+          config.testDeliveryId ? eq(deliveries.id, config.testDeliveryId) : undefined,
           inArray(deliveries.state, ["pending", "processing"]),
           lt(deliveries.attempts, 5),
           lte(deliveries.nextAttemptAt, sql`clock_timestamp()`),

@@ -3977,6 +3977,8 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
   });
   await t.test('push credentials do not authorize sends; disabled delivery preserves attempts and late acknowledged outcomes', async()=>{
     const previousKey=process.env.FIREBASE_SERVICE_ACCOUNT_JSON,previousGate=process.env.ROCOEATS_PUSH_DELIVERY_ENABLED;
+    const previousStaging = process.env.ROCOEATS_PRIVATE_STAGING;
+    const previousTarget = process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID;
     const [device]=await db.insert(notificationDevicesTable).values({profileId:ids.customer,platform:'android',appId:'com.rocoeats.app.staging',token:'synthetic_push_gate_fixture'}).returning();
     const [notice]=await db.insert(notificationsTable).values({profileId:ids.customer,eventKey:randomUUID(),title:'Push gate fixture',body:'Synthetic local evidence only'}).returning();
     const [delivery]=await db.insert(pushDeliveriesTable).values({notificationId:notice.id,deviceId:device.id}).returning();
@@ -3998,15 +4000,43 @@ test("real relational HTTP platform flows", { timeout: 120000 }, async (t) => {
       }
       const paused=await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id,delivery.id));
       assert.equal(sends,0);assert.equal(paused[0].state,'pending');assert.equal(paused[0].attempts,0);assert.equal(paused[0].leaseToken,null);
+      const [otherNotice] = await db.insert(notificationsTable).values({
+        profileId: ids.customer, eventKey: randomUUID(), title: "Unrelated queued notice", body: "Synthetic local fixture",
+      }).returning();
+      const [otherDelivery] = await db.insert(pushDeliveriesTable).values({
+        notificationId: otherNotice.id, deviceId: device.id, nextAttemptAt: new Date(0),
+      }).returning();
+      process.env.ROCOEATS_PRIVATE_STAGING = "true";
       process.env.ROCOEATS_PUSH_DELIVERY_ENABLED='true';
-      assert.equal(await processPushDelivery(async()=>{sends++;process.env.ROCOEATS_PUSH_DELIVERY_ENABLED='false';}),true);
+      for (const target of [undefined, "all", randomUUID()]) {
+        if (target === undefined) delete process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID;
+        else process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID = target;
+        assert.equal(await processPushDelivery(async () => { sends++; }), false);
+      }
+      process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID = delivery.id;
+      assert.equal(await processPushDelivery(async (_platform, _token, notificationId) => {
+        assert.equal(notificationId, notice.id);
+        sends++;
+        process.env.ROCOEATS_PUSH_DELIVERY_ENABLED = "false";
+      }), true);
       const completed=await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id,delivery.id));
       assert.equal(sends,1);assert.equal(completed[0].state,'provider_accepted','Disabling must retain an in-flight simulated provider acknowledgement');
+      const [unrelated] = await db.select().from(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, otherDelivery.id));
+      assert.equal(unrelated.attempts, 0);
+      assert.equal(unrelated.state, "pending");
       assert.equal(await processPushDelivery(async()=>{sends++;}),false);assert.equal(sends,1);
+      if (previousStaging === undefined) delete process.env.ROCOEATS_PRIVATE_STAGING;
+      else process.env.ROCOEATS_PRIVATE_STAGING = previousStaging;
       const health=await api('/notification-devices/config',ids.customer);assert.equal(health.data.deliveryEnabled,false);assert.equal(health.data.android,true);
+      assert.equal(JSON.stringify(health.data).includes(delivery.id), false);
+      await db.delete(pushDeliveriesTable).where(eq(pushDeliveriesTable.id, otherDelivery.id));
     } finally {
       if(previousKey===undefined)delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;else process.env.FIREBASE_SERVICE_ACCOUNT_JSON=previousKey;
       if(previousGate===undefined)delete process.env.ROCOEATS_PUSH_DELIVERY_ENABLED;else process.env.ROCOEATS_PUSH_DELIVERY_ENABLED=previousGate;
+      if (previousStaging === undefined) delete process.env.ROCOEATS_PRIVATE_STAGING;
+      else process.env.ROCOEATS_PRIVATE_STAGING = previousStaging;
+      if (previousTarget === undefined) delete process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID;
+      else process.env.ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID = previousTarget;
       await db.delete(notificationDevicesTable).where(eq(notificationDevicesTable.id,device.id));
     }
   });
