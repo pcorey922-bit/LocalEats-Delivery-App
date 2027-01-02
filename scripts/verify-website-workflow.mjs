@@ -720,7 +720,10 @@ try {
   await inspection.getByRole('button', { name: 'Close inspection' }).click();
   await inspection.getByRole('region', { name: 'Saved payment evidence' }).waitFor({ state: 'hidden' });
   let recorded = false;
+  const otherOrder = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+  let savedEvidenceOrderId = otherOrder;
   const previewEvidence = route => route.fulfill({ json: {
+    orderId: savedEvidenceOrderId,
     payment: { paymentIntentId: 'pi_browser_fixture', amountCents: 1919, currency: 'USD', status: 'succeeded' },
     charges: recorded ? [{
       chargeId: 'ch_browser_fixture', balanceTransactionId: 'txn_browser_fixture', amountCents: 1919,
@@ -731,17 +734,34 @@ try {
   await admin.route(`**${verificationPath}`, previewEvidence);
   await inspection.getByLabel('Payment verification order ID').fill(order.id);
   await inspection.getByRole('button', { name: 'Inspect saved payment' }).click();
+  await inspection.getByRole('alert').filter({ hasText: 'Saved payment evidence did not confirm the selected order.' }).waitFor();
+  assert.equal(await inspection.getByText('pi_browser_fixture', { exact: true }).count(), 0);
+  savedEvidenceOrderId = order.id;
+  await inspection.getByRole('button', { name: 'Retry saved payment evidence', exact: true }).click();
   await inspection.getByText('No Stripe charge or balance transaction has been recorded for this order.').waitFor();
-  assert.deepEqual(reviewReads, ['GET', 'GET']);
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET']);
+  let previewOrderId = otherOrder;
+  let previewPaymentIntentId = 'pi_browser_fixture';
   const previewProvider = route => route.fulfill({ json: {
+    orderId: previewOrderId, paymentIntentId: previewPaymentIntentId, currency: 'usd',
     chargeId: 'ch_browser_fixture', balanceTransactionId: 'txn_browser_fixture',
     amountCents: 1919, feeCents: 86, netCents: 1833,
   } });
   await admin.route(`**${previewPath}`, previewProvider);
+  const mismatchedPreview = inspection.getByRole('alert').filter({ hasText: 'Stripe TEST evidence did not match the selected order and saved payment.' });
+  await inspection.getByRole('button', { name: 'Verify Stripe TEST charge', exact: true }).click();
+  await mismatchedPreview.waitFor();
+  assert.equal(await inspection.getByText('ch_browser_fixture', { exact: true }).count(), 0);
+  previewOrderId = order.id;
+  previewPaymentIntentId = 'pi_other_browser_fixture';
+  await inspection.getByRole('button', { name: 'Verify Stripe TEST charge', exact: true }).click();
+  await mismatchedPreview.waitFor();
+  assert.equal(await inspection.getByText('ch_browser_fixture', { exact: true }).count(), 0);
+  previewPaymentIntentId = 'pi_browser_fixture';
   await inspection.getByRole('button', { name: 'Verify Stripe TEST charge', exact: true }).click();
   await inspection.getByText('Stripe confirmed the balance transaction source matches the paid charge. The balance is available.').waitFor();
   await inspection.getByText('Recording these amounts requires separate approval.').waitFor();
-  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET']);
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET', 'GET', 'GET', 'GET']);
   assert.equal(recorded, false);
   await admin.unroute(`**${previewPath}`, previewProvider);
   const mobileViewport = admin.viewportSize();
@@ -845,7 +865,7 @@ try {
   for (const text of ['ch_browser_fixture', 'txn_browser_fixture', 'provider_fee:txn_browser_fixture', '$19.19 gross · $0.86 fee · $18.33 net']) {
     await recordedEvidence.getByText(text, { exact: true }).waitFor();
   }
-  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET', 'POST', 'GET']);
+  assert.deepEqual(reviewReads, ['GET', 'GET', 'GET', 'GET', 'GET', 'GET', 'POST', 'GET']);
   console.log('PASS: an ambiguous reconciliation response refreshes saved charge evidence and the scoped ledger without a second write. Provider recording is simulated.');
   await admin.unroute(`**${reconciliationPath}`, simulateRecording);
   await admin.unroute(`**${verificationPath}`, previewEvidence);

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "../../../../lib/api-client-react/src/custom-fetch";
 
 type SavedPaymentEvidence = {
+  orderId: string;
   payment: { paymentIntentId: string | null; amountCents: number; currency: string; status: string } | null;
   charges: Array<{
     chargeId: string;
@@ -16,34 +17,59 @@ type SavedPaymentEvidence = {
   }>;
 };
 type ChargePreview = {
+  orderId: string;
+  paymentIntentId: string;
   chargeId: string;
   balanceTransactionId: string;
   amountCents: number;
   feeCents: number;
   netCents: number;
+  currency: string;
 };
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const savedPaymentKey = (orderId: string) => ["saved-payment-verification", orderId];
 
+function matchesPayment(
+  evidence: ChargePreview,
+  orderId: string,
+  payment: NonNullable<SavedPaymentEvidence["payment"]>,
+) {
+  return evidence.orderId === orderId && evidence.paymentIntentId === payment.paymentIntentId &&
+    evidence.amountCents === payment.amountCents && evidence.currency?.toLowerCase() === payment.currency.toLowerCase();
+}
+
 export function SavedPaymentVerification({ orderId }: { orderId: string }) {
+  const orderPath = `/api/admin/orders/${encodeURIComponent(orderId)}`;
   const result = useQuery({
     queryKey: savedPaymentKey(orderId),
-    queryFn: ({ signal }) => customFetch<SavedPaymentEvidence>(
-      `/api/admin/orders/${encodeURIComponent(orderId)}/payment-verification`,
-      { signal },
-    ),
+    queryFn: async ({ signal }) => {
+      const saved = await customFetch<SavedPaymentEvidence>(`${orderPath}/payment-verification`, { signal });
+      if (saved.orderId !== orderId) throw new Error("Saved payment evidence did not confirm the selected order.");
+      return saved;
+    },
     gcTime: 0,
     retry: false,
   });
   const preview = useMutation({
-    mutationFn: () => customFetch<ChargePreview>(
-      `/api/admin/orders/${encodeURIComponent(orderId)}/payment-reconciliation-preview`,
-    ),
+    mutationFn: async (payment: NonNullable<SavedPaymentEvidence["payment"]>) => {
+      const verified = await customFetch<ChargePreview>(`${orderPath}/payment-reconciliation-preview`);
+      if (!matchesPayment(verified, orderId, payment)) {
+        throw new Error("Stripe TEST evidence did not match the selected order and saved payment.");
+      }
+      return verified;
+    },
   });
   if (result.isPending) return <p role="status">Loading saved payment evidence…</p>;
-  if (result.isError) return <p role="alert">{result.error.message}</p>;
+  if (result.isError) return <>
+    <p role="alert">{result.error.message}</p>
+    <button type="button" className="roco-button secondary" disabled={result.isFetching} onClick={() => void result.refetch()}>
+      Retry saved payment evidence
+    </button>
+  </>;
   const { payment, charges } = result.data;
   if (!payment) return <p>No Stripe TEST payment is saved for this order.</p>;
+  const verified = preview.data;
+  const matchesSavedPayment = verified && matchesPayment(verified, orderId, payment);
   return (
     <div style={{ overflowWrap: "anywhere" }}>
       <dl>
@@ -72,19 +98,20 @@ export function SavedPaymentVerification({ orderId }: { orderId: string }) {
       {payment.paymentIntentId && ["succeeded", "refunded"].includes(payment.status) && (
         <>
           <button type="button" className="roco-button secondary"
-            disabled={preview.isPending} onClick={() => preview.mutate()}>
+            disabled={preview.isPending} onClick={() => preview.mutate(payment)}>
             Verify Stripe TEST charge
           </button>
           {preview.isPending && <p role="status">Verifying the original charge in Stripe TEST…</p>}
           {preview.isError && <p role="alert">{preview.error.message}</p>}
-          {preview.isSuccess && (
+          {verified && !matchesSavedPayment && <p role="alert">The saved payment changed. Verify the charge again before recording evidence.</p>}
+          {matchesSavedPayment && (
             <div role="status">
               <p>Stripe confirmed the balance transaction source matches the paid charge. The balance is available.</p>
               <dl>
-                <dt>Verified charge</dt><dd><code>{preview.data.chargeId}</code></dd>
-                <dt>Verified balance transaction</dt><dd><code>{preview.data.balanceTransactionId}</code></dd>
+                <dt>Verified charge</dt><dd><code>{verified.chargeId}</code></dd>
+                <dt>Verified balance transaction</dt><dd><code>{verified.balanceTransactionId}</code></dd>
                 <dt>Stripe TEST amounts</dt>
-                <dd>{usd.format(preview.data.amountCents / 100)} gross · {usd.format(preview.data.feeCents / 100)} fee · {usd.format(preview.data.netCents / 100)} net</dd>
+                <dd>{usd.format(verified.amountCents / 100)} gross · {usd.format(verified.feeCents / 100)} fee · {usd.format(verified.netCents / 100)} net</dd>
               </dl>
               <p>Recording these amounts requires separate approval.</p>
             </div>
