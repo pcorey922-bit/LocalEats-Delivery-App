@@ -209,12 +209,16 @@ async function summarize(
     .where(eq(notificationsTable.id, notificationId));
 }
 
-async function recoverExhaustedClaim() {
+async function recoverExhaustedClaim(attemptLimit: number, testDeliveryId?: string) {
   return db.transaction(async (tx) => {
     const expired = and(
-      eq(deliveries.state, "processing"),
-      gte(deliveries.attempts, 5),
-      lte(deliveries.leaseExpiresAt, sql`clock_timestamp()`),
+      testDeliveryId ? eq(deliveries.id, testDeliveryId) : undefined,
+      gte(deliveries.attempts, attemptLimit),
+      or(
+        and(eq(deliveries.state, "processing"), lte(deliveries.leaseExpiresAt, sql`clock_timestamp()`)),
+        // An earlier build may already have queued a retry for this test row.
+        testDeliveryId ? eq(deliveries.state, "pending") : undefined,
+      ),
     );
     // Match completion/admin-retry lock order: notification BEFORE delivery.
     // Never take a live lease or hold this lock across provider I/O.
@@ -250,10 +254,11 @@ export async function processPushDelivery(
   send: PushSender = sendPush,
   config: PushConfiguration = { ...pushConfiguration(), ...pushDeliveryPolicy() },
 ) {
-  // A crash during attempt five must not strand a processing row forever. Mark
-  // the unknown outcome for audited operator recovery; NEVER send attempt six.
+  // An exact private staging scope authorizes one attempt. The normal worker
+  // keeps its existing five-attempt budget. Neither retries an exhausted claim.
+  const attemptLimit = config.testDeliveryId ? 1 : 5;
   // Clearing the lease token fences a delayed acknowledgement from the old worker.
-  if (await recoverExhaustedClaim()) return true;
+  if (await recoverExhaustedClaim(attemptLimit, config.testDeliveryId)) return true;
   // Credentials describe capability, never consent to contact a device. Keep
   // pending attempts intact while disabled; an already-sent ACK still commits.
   if (config.deliveryEnabled !== true) return false;
@@ -277,7 +282,7 @@ export async function processPushDelivery(
         and(
           config.testDeliveryId ? eq(deliveries.id, config.testDeliveryId) : undefined,
           inArray(deliveries.state, ["pending", "processing"]),
-          lt(deliveries.attempts, 5),
+          lt(deliveries.attempts, attemptLimit),
           lte(deliveries.nextAttemptAt, sql`clock_timestamp()`),
           or(
             isNull(deliveries.leaseExpiresAt),
@@ -319,6 +324,7 @@ export async function processPushDelivery(
     errorCode: string | null = null;
   let attemptedToken:string|null=null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const exhausted = claimed.delivery.attempts + 1 >= attemptLimit;
   try {
     // Recheck that the enrollment still belongs to an active recipient
     // before calling the provider. Payloads carry no order/customer data.
@@ -360,7 +366,7 @@ export async function processPushDelivery(
     const permanent = invalidToken(error);
     state = expired ? 'failed' : permanent
       ? "invalid_token"
-      : claimed.delivery.attempts >= 4
+      : exhausted
         ? "failed"
         : "pending";
     errorCode = expired ? 'NOTIFICATION_EXPIRED' : permanent
@@ -377,7 +383,7 @@ export async function processPushDelivery(
       .for("update");
     if(state==='invalid_token'&&attemptedToken){
       const [latest]=await tx.select({token:notificationDevicesTable.token}).from(notificationDevicesTable).where(and(eq(notificationDevicesTable.id,claimed.delivery.deviceId),eq(notificationDevicesTable.profileId,claimed.notification.profileId))).for('update').limit(1);
-      if(latest&&latest.token!==attemptedToken){state=claimed.delivery.attempts>=4?'failed':'pending';errorCode='DEVICE_TOKEN_REFRESHED';}
+      if(latest&&latest.token!==attemptedToken){state=exhausted?'failed':'pending';errorCode='DEVICE_TOKEN_REFRESHED';}
     }
     const [updated] = await tx
       .update(deliveries)

@@ -227,6 +227,8 @@ router.post(
           409,
           "Only exhausted transient failures can be retried; invalid devices must register again",
         );
+      if (process.env.ROCOEATS_PRIVATE_STAGING === "true" && pushConfiguration().deliveryEnabled)
+        throw new CommerceError(409, "Close the private staging push window before queuing another attempt");
       await tx
         .update(pushJobs)
         .set({

@@ -446,8 +446,11 @@ records and performs provider sends, so requires separate explicit owner approva
    delivery identity or remaining lifetime is ambiguous. With separate send
    approval, set `ROCOEATS_PRIVATE_TEST_PUSH_DELIVERY_ID` to that exact
    delivery ID and `ROCOEATS_PUSH_DELIVERY_ENABLED=true` together. The worker
-   can send only that row in private staging, within its existing five-minute
-   lifetime. Other queued alerts stay untouched by the provider sender.
+   can make one provider attempt for that row in private staging, within its
+   existing five-minute lifetime. Other queued alerts stay untouched by the
+   provider sender. If the acknowledgement is missing or the worker stops,
+   record the unknown result. Close the send gate before any separately
+   approved and audited retry.
 4. Record separately: saved in-app notification, provider-accepted outbox receipt,
    actual background/lock-screen OS notification and tap into the authenticated
    current-account inbox. A visible foreground inbox item alone can be polling and

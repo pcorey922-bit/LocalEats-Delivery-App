@@ -1,3 +1,32 @@
+# Controlled notification attempt and external Apple dependencies
+
+**Physical iOS deferred.** The owner reports Apple Developer enrollment is
+blocked by registration and authentication errors and no test iPhone is
+available. Preserve the unsigned iOS compile and simulator evidence. Reopen
+signed-device acceptance when both Apple provisioning and a test iPhone are
+available. The Android, website and production handoff checklist can proceed
+independently.
+
+The private staging push worker previously scoped a test to one delivery ID
+but retained its usual retry budget. A lost acknowledgement or worker exit
+could therefore cause another provider request for that same approved row.
+An exact staged delivery now gets one attempt. Unconfirmed and interrupted
+attempts stay visible for review, and an audited retry cannot be queued while
+the private staging send gate is active. The regular retry budget is unchanged.
+The in-app notification remains available. This update uses provider stubs and
+does not exercise actual FCM or APNs delivery.
+
+Local API typecheck and production build passed. The final platform run passed
+149 tests and skipped two PostgreSQL concurrency tests in the embedded database.
+Coverage includes an unconfirmed single attempt, an abandoned claim, a queued
+retry left by an earlier build, and refusal to reset attempts while the staged
+send gate is active.
+
+Both Validate workflows and the Android and iOS compile matrix passed on
+`f1b1657354b34f35dd565a6f2f7c3bc549c0d5cb`. The read-only recovery queue fix
+remains undeployed. Preserve the owner-confirmed December reconciliation,
+the closed staging gates, and the original held December 24 recovery rows.
+
 # Financial recovery queue visibility and release preflight
 
 The Operations list used to request the newest 200 financial operations and
